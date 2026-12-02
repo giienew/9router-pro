@@ -37,6 +37,7 @@ import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels } from "../s
 import { resolveAntiFlakyConfig, inspectChatResponse, inspectChatResponseFull } from "open-sse/rtk/flakyGuard.js";
 import { withKeyAdmission, recheckKeyQuotaAfterCompletion } from "../services/keyAdmission.js";
 import { requestIdFromRequest, attachRequestId } from "../utils/requestId.js";
+import { getPreferredConnectionId, recordAffinity } from "@/lib/conversationAffinity.js";
 
 export async function handleChat(request, clientRawRequest = null) {
   // D6: one id for this client request. It rides on clientRawRequest
@@ -322,6 +323,16 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   }
   const modelInfo = await getModelInfo(modelStr);
 
+  // B5 prefix guard (set by getModelInfo on the bare-alias path, and
+  // for reserved-prefix models whose provider holds no credentials):
+  // refuse here, at resolution time, instead of grinding through the
+  // per-model rate limit and credential selection only to 404 below.
+  // Same message the credential stage returns, so clients see no change.
+  if (modelInfo.noCredentials) {
+    log.warn("AUTH", `No active credentials for provider: ${modelInfo.provider}`);
+    return errorResponse(HTTP_STATUS.NOT_FOUND, `No active credentials for provider: ${modelInfo.provider}`);
+  }
+
   // If provider is null, this might be a combo name - check and handle
   if (!modelInfo.provider) {
     const comboModels = await getComboModels(modelStr);
@@ -457,7 +468,12 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   }
 
   while (true) {
-    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestedModel: requestedModel || model, preferredConnectionId: pinnedConnectionId || undefined, connections: memberConnections || undefined });
+    // B6 cache-aware session affinity: prefer the connection that served
+    // this conversation's earlier turns, so the vendor's prompt cache
+    // stays warm. Falls back to pinnedConnectionId, then to normal
+    // selection — a locked/excluded preferred account is simply not in
+    // the available pool, so selection proceeds exactly as before.
+    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestedModel: requestedModel || model, preferredConnectionId: (getPreferredConnectionId({ rawKey: apiKey, model, body }) ?? pinnedConnectionId) || undefined, connections: memberConnections || undefined });
 
     // All accounts unavailable
     if (!credentials || credentials.allRateLimited) {
@@ -639,6 +655,12 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
           log.warn("FLAKY", `[${provider}/${model}] ${verdict.reason} response — retries exhausted, passing through`);
         }
       }
+      // B6: this turn succeeded on credentials.connectionId — pin the
+      // conversation to it so the next turn reuses the warm prompt cache.
+      // Fail-open (recordAffinity swallows errors); flaky retries that
+      // `continue` above never record, so a garbage-serving account is
+      // never pinned.
+      recordAffinity({ rawKey: apiKey, model, body, provider, connectionId: credentials.connectionId });
       return flakyAttempts > 0 ? withFlakyRetriesHeader(result.response, flakyAttempts) : result.response;
     }
 

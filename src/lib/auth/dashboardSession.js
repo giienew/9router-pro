@@ -14,6 +14,56 @@ const SESSION_MAX_AGE_SEC = 24 * 60 * 60;
 // ensurePasswordReady) — it must never verify as-is.
 const BCRYPT_HASH_RE = /^\$2[ab]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
+// The one known default dashboard password (pro.32 audit A2). It is the
+// value the CLI "Reset Password to Default" promises, so it lives here as
+// the single server-side source of truth — the CLI copy in
+// cli/src/cli/menus/settings.js (DEFAULT_PASSWORD) must match it exactly.
+// It is NEVER returned by any API response; only its bcrypt hash is stored.
+// A login with it is only usable locally and always forces a change
+// (settings.passwordMustChange) — see login route + isDefaultPasswordPending.
+export const DEFAULT_DASHBOARD_PASSWORD = "123456";
+
+// True while the stored password is the reset default and has not been
+// changed yet. Any successful password change clears the flag (see the
+// settings PATCH route); the flag itself is server-managed and stripped
+// from client PATCH bodies, so it cannot be forged away.
+export function isDefaultPasswordPending(settings) {
+  return settings?.passwordMustChange === true;
+}
+
+// Reset to the known default (CLI "Reset Password to Default"): hash the
+// default into settings.password, mark it must-change, and bump the token
+// epoch so every pre-reset session dies. Old sessions are revoked even
+// though the password hash changes (the fingerprint check would also
+// catch it) — the bump is the belt-and-braces revocation.
+export async function resetPasswordToDefault() {
+  const settings = await getSettings();
+  const hashed = await hashDashboardPassword(DEFAULT_DASHBOARD_PASSWORD);
+  return updateSettings({
+    password: hashed,
+    passwordMustChange: true,
+    tokenVersion: getTokenVersion(settings) + 1,
+  });
+}
+
+// First-run password set (POST /api/init): store a user-chosen password
+// as the initial password. The caller must have verified no password is
+// stored yet — this helper re-checks and refuses to overwrite an existing
+// one, so it can never be used to change a set password. The flag is
+// cleared: a chosen password is not the default and needs no forced change.
+export async function setFirstRunPassword(password) {
+  const settings = await ensurePasswordReady();
+  if (settings?.password) {
+    throw new Error("Password already set");
+  }
+  const hashed = await hashDashboardPassword(password);
+  return updateSettings({
+    password: hashed,
+    passwordMustChange: false,
+    tokenVersion: getTokenVersion(settings) + 1,
+  });
+}
+
 export function isBcryptHash(value) {
   return typeof value === "string" && BCRYPT_HASH_RE.test(value);
 }
@@ -69,6 +119,10 @@ function passwordFingerprint(settings) {
 //   in plaintext and never left unhashed.
 // - no stored password + no env value: nothing to migrate; there is no
 //   usable password and verification fails closed (no public default).
+//   That state is recoverable only through the first-run path
+//   (POST /api/init, sets the initial password when none is stored) or
+//   the CLI reset (which stores the known default) — never by inventing
+//   a password here.
 export async function ensurePasswordReady() {
   const settings = await getSettings();
   const stored = settings?.password;

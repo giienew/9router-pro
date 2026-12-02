@@ -7,7 +7,7 @@ import {
   isAnthropicCompatibleProvider,
   isOpenAICompatibleProvider,
 } from "@/shared/constants/providers";
-import { getProviderConnections, getCombos, getCustomModels, getModelAliases, getInjectVariants, resolveComboContextWindow } from "@/lib/localDb";
+import { getProviderConnections, getCombos, getCustomModels, getModelAliases, getInjectVariants, getSettings, resolveComboContextWindow } from "@/lib/localDb";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
 import { getKeyAccessContext, filterModelsListForKey } from "@/sse/services/keyAccess.js";
 import { enforceBlockedIp } from "@/lib/spamAbuse.js";
@@ -22,7 +22,7 @@ import { resolveGrokCliModels } from "open-sse/services/grokCliModels.js";
 import { resolveCursorModels } from "open-sse/services/cursorModels.js";
 import { resolveZedModels } from "open-sse/shared/zedAuth.js";
 import { updateProviderCredentials } from "@/sse/services/tokenRefresh";
-import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
+import { resolveConnectionProxyConfig, resolveEffectiveProxyPoolId } from "@/lib/network/connectionProxy";
 import { capabilitiesFromServiceKind, getCapabilitiesForModel, aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { fetchLiveModelFeed, findLiveLimits } from "@/lib/liveModelFeed";
@@ -131,7 +131,22 @@ const LIVE_MODEL_RESOLVERS = {
     return result?.models?.length ? { models: result.models } : null;
   },
   "grok-cli": async (conn) => {
-    const proxy = await resolveConnectionProxyConfig(conn.providerSpecificData || {});
+    // A5: route through the effective proxy pool, not just the
+    // per-connection pool — the provider-level pool from settings
+    // (providerStrategies) wins over the per-connection pool, and an
+    // explicit per-connection "__none__" (DIRECT) is never overridden.
+    // Same precedence as credential selection in auth.js.
+    const settings = await getSettings().catch(() => ({}));
+    const providerOverride = (settings.providerStrategies || {})["grok-cli"] || {};
+    const effectivePoolId = await resolveEffectiveProxyPoolId(
+      providerOverride,
+      "grok-cli",
+      conn.providerSpecificData?.proxyPoolId,
+    );
+    const proxy = await resolveConnectionProxyConfig({
+      ...(conn.providerSpecificData || {}),
+      proxyPoolId: effectivePoolId,
+    });
     const result = await resolveGrokCliModels({
       ...conn,
       connectionId: conn.id,

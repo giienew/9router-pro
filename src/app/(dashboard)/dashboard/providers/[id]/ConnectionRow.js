@@ -9,17 +9,23 @@ import CooldownTimer from "./CooldownTimer";
 export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onEdit, onDelete, oneByOneStatus = null, autoPing = null, providerProxyPoolId = null, providerProxyRotating = false }) {
   const proxyPoolMap = new Map((proxyPools || []).map((pool) => [pool.id, pool]));
   const boundProxyPoolId = connection.providerSpecificData?.proxyPoolId || null;
-  const boundProxyPool = boundProxyPoolId ? proxyPoolMap.get(boundProxyPoolId) : null;
+  // "__none__" is a real marker, not "no pool": this key is explicitly
+  // DIRECT and must never inherit a provider-level pool — same treatment
+  // as ConnectionsCard.js ("Direct (explicit — ignores provider pool)").
+  const isExplicitDirect = boundProxyPoolId === "__none__";
+  const boundProxyPool = !isExplicitDirect && boundProxyPoolId ? proxyPoolMap.get(boundProxyPoolId) : null;
   // Provider-level pool (settings providerStrategies): it routes this key
   // at request time unless the key carries an explicit "__none__" (DIRECT).
   // Shown as inherited here — the per-key dropdown is gone; the
   // ProviderProxyCard above the list is the single control.
   const providerProxyPool = providerProxyPoolId ? proxyPoolMap.get(providerProxyPoolId) : null;
-  const effectiveProxyPool = boundProxyPool || providerProxyPool;
-  const effectiveProxyPoolId = boundProxyPoolId || providerProxyPoolId || null;
+  const effectiveProxyPool = isExplicitDirect ? null : (boundProxyPool || providerProxyPool);
+  const effectiveProxyPoolId = isExplicitDirect ? null : (boundProxyPoolId || providerProxyPoolId || null);
   const hasLegacyProxy = connection.providerSpecificData?.connectionProxyEnabled === true && !!connection.providerSpecificData?.connectionProxyUrl;
-  const hasAnyProxy = !!effectiveProxyPoolId || hasLegacyProxy || providerProxyRotating;
-  const proxyDisplayText = boundProxyPool
+  const hasAnyProxy = !!effectiveProxyPoolId || hasLegacyProxy || !!boundProxyPoolId || providerProxyRotating;
+  const proxyDisplayText = isExplicitDirect
+    ? "Direct (explicit — ignores provider pool)"
+    : boundProxyPool
     ? `Pool: ${boundProxyPool.name}`
     : boundProxyPoolId
       ? `Pool: ${boundProxyPoolId} (inactive/missing)`
@@ -73,7 +79,9 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
     : null;
 
   let proxyBadgeVariant = "default";
-  if (effectiveProxyPool?.isActive === true || providerProxyRotating) {
+  // Explicit-direct keys ignore the provider pool (incl. rotating), so
+  // they never show success/error for it — default, like ConnectionsCard.
+  if (effectiveProxyPool?.isActive === true || (!isExplicitDirect && providerProxyRotating)) {
     proxyBadgeVariant = "success";
   } else if (effectiveProxyPoolId || hasLegacyProxy) {
     proxyBadgeVariant = "error";

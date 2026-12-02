@@ -2,11 +2,11 @@
 import "open-sse/index.js";
 import { apiErrorBody } from "@/lib/apiError";
 
-import { getProviderConnectionById, updateProviderConnection } from "@/lib/localDb";
+import { getProviderConnectionById, updateProviderConnection, getSettings } from "@/lib/localDb";
 import { getUsageForProvider } from "open-sse/services/usage.js";
 import { isUnrecoverableRefreshError } from "open-sse/services/tokenRefresh.js";
 import { getExecutor } from "open-sse/executors/index.js";
-import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
+import { resolveConnectionProxyConfig, resolveEffectiveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { USAGE_APIKEY_PROVIDERS } from "@/shared/constants/providers";
 
 // Detect auth-expired messages returned by usage providers instead of throwing
@@ -164,8 +164,24 @@ export async function GET(request, { params }) {
       return Response.json({ message: "Usage not available for this connection" });
     }
 
-    // Resolve connection proxy config; force strictProxy=false so quota/refresh fall back to direct on failure
-    const proxyConfig = await resolveConnectionProxyConfig(connection.providerSpecificData);
+    // Resolve connection proxy config with the provider-level pool winning
+    // over the per-connection pool, exactly as at inference time; force
+    // strictProxy=false so quota/refresh fall back to direct on failure.
+    // Settings load is best-effort: without it, only the per-connection
+    // pool applies.
+    let providerOverride = {};
+    try {
+      const settings = await getSettings();
+      providerOverride = (settings?.providerStrategies || {})[connection.provider] || {};
+    } catch { /* settings unavailable — per-connection pool only */ }
+    // The new helper may be absent under a partial mock; merely accessing
+    // the binding throws there, so probe it inside try/catch. A real
+    // resolution error from the helper itself still propagates.
+    let resolveEffective = null;
+    try { resolveEffective = resolveEffectiveConnectionProxyConfig; } catch { /* helper unavailable — per-connection pool only */ }
+    const proxyConfig = resolveEffective
+      ? await resolveEffective(connection.provider, connection.providerSpecificData, providerOverride)
+      : await resolveConnectionProxyConfig(connection.providerSpecificData);
     const proxyOptions = {
       connectionProxyEnabled: proxyConfig.connectionProxyEnabled === true,
       connectionProxyUrl: proxyConfig.connectionProxyUrl || "",

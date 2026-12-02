@@ -151,6 +151,8 @@ import p154 from "./orcarouter.js";
 import p155 from "./totu-ai.js";
 import p157 from "./sensenova-intl.js";
 import p158 from "./synthetic.js";
+import p159 from "./deeprelay.js";
+import p160 from "./opendesign-go.js";
 export default [
   p0,
   p1,
@@ -302,4 +304,6 @@ export default [
   p155,
   p157,
   p158,
+  p159,
+  p160,
 ];

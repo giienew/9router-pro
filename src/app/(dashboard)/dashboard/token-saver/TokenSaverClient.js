@@ -46,6 +46,7 @@ export default function TokenSaverClient() {
   const [cavemanLevel, setCavemanLevel] = useState("full");
   const [ponytailEnabled, setPonytailEnabled] = useState(false);
   const [ponytailLevel, setPonytailLevel] = useState("full");
+  const [reaEnabled, setReaEnabled] = useState(false);
   const [pxpipeEnabled, setPxpipeEnabled] = useState(false);
   const [pxpipeMinChars, setPxpipeMinChars] = useState(25000);
   const [pxpipeStatus, setPxpipeStatus] = useState({
@@ -350,6 +351,11 @@ export default function TokenSaverClient() {
     patchSetting({ ponytailEnabled: value });
   };
 
+  const handleReaEnabled = (value) => {
+    setReaEnabled(value);
+    patchSetting({ reaEnabled: value });
+  };
+
   const handlePonytailLevel = (level) => {
     setPonytailLevel(level);
     patchSetting({ ponytailLevel: level });
@@ -432,6 +438,7 @@ export default function TokenSaverClient() {
           setCavemanLevel(data.cavemanLevel || "full");
           setPonytailEnabled(!!data.ponytailEnabled);
           setPonytailLevel(data.ponytailLevel || "full");
+          setReaEnabled(!!data.reaEnabled);
           setPxpipeEnabled(!!data.pxpipeEnabled);
           if (typeof data.pxpipeMinChars === "number") setPxpipeMinChars(data.pxpipeMinChars);
           refreshHeadroomStatus();
@@ -745,6 +752,22 @@ export default function TokenSaverClient() {
             <Toggle
               checked={ponytailEnabled}
               onChange={() => handlePonytailEnabled(!ponytailEnabled)}
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">REA (Ori Token Saver)</p>
+            <p className="text-sm text-text-muted">
+              Strip built-in security-policy paragraphs from CLI system
+              prompts and append shared REA guidance — fewer tokens per
+              request. Off by default.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <Toggle
+              checked={reaEnabled}
+              onChange={() => handleReaEnabled(!reaEnabled)}
             />
           </div>
         </div>

@@ -1,7 +1,8 @@
 // Re-export from open-sse with localDb integration
-import { getModelAliases, getComboByName, getProviderNodes } from "@/lib/localDb";
+import { getModelAliases, getComboByName, getProviderNodes, getProviderConnections } from "@/lib/localDb";
 import { parseModel as parseModelCore, resolveModelAliasFromMap, getModelInfoCore } from "open-sse/services/model.js";
 import REGISTRY from "open-sse/providers/registry/index.js";
+import { FREE_PROVIDERS, resolveProviderId } from "@/shared/constants/providers.js";
 
 // Local provider alias overrides (HMR-friendly, applied on top of open-sse map)
 const LOCAL_PROVIDER_ALIASES = {
@@ -14,6 +15,67 @@ for (const entry of REGISTRY) {
   RESERVED_PROVIDER_PREFIXES.add(entry.id);
   if (entry.alias) RESERVED_PROVIDER_PREFIXES.add(entry.alias);
   for (const alias of entry.aliases || []) RESERVED_PROVIDER_PREFIXES.add(alias);
+}
+
+// Provider-node types, in the same lookup order the per-type queries used
+// before (openai-compatible, then anthropic-compatible, then embedding).
+const NODE_TYPE_ORDER = ["openai-compatible", "anthropic-compatible", "custom-embedding"];
+
+// Find a user-defined provider node by its prefix, across node types.
+// One query over the (small) providerNodes table instead of one per type.
+async function findNodeByPrefix(prefix) {
+  const nodes = await getProviderNodes().catch(() => []);
+  for (const type of NODE_TYPE_ORDER) {
+    const matched = (nodes || []).find((node) => node?.prefix === prefix && node?.type === type);
+    if (matched) return matched;
+  }
+  return null;
+}
+
+// Fail-open: a DB read failure must never block routing — credential
+// selection below reports the real error instead.
+async function hasActiveConnections(providerId) {
+  try {
+    const connections = await getProviderConnections({ provider: providerId, isActive: true });
+    return Array.isArray(connections) && connections.length > 0;
+  } catch {
+    return true;
+  }
+}
+
+function isNoAuthProvider(providerId) {
+  return FREE_PROVIDERS[resolveProviderId(providerId)]?.noAuth === true;
+}
+
+/**
+ * Resolve a parsed `prefix/model` pair to the provider that serves it.
+ *
+ * Non-reserved prefixes route to a matching node as before. A reserved
+ * prefix (a built-in provider id/alias such as `cf`, `dahl`, `glm`,
+ * `tokenharbor`) keeps built-in priority — EXCEPT when the built-in
+ * provider has no active connections while a node with that prefix
+ * does (A1): /v1/models advertises the node as `tokenharbor/<model>`,
+ * so routing it to the credential-less built-in id 404d every request
+ * even though the node's keys were live. The node must itself hold
+ * active connections: a bare node with no keys never steals the prefix,
+ * so the `cf` built-in-first case keeps routing to `cloudflare-ai`.
+ */
+async function resolveProviderModel(parsed) {
+  const node = await findNodeByPrefix(parsed.providerAlias);
+  if (!node) return { provider: parsed.provider, model: parsed.model };
+
+  if (!RESERVED_PROVIDER_PREFIXES.has(parsed.providerAlias)) {
+    return { provider: node.id, model: parsed.model };
+  }
+
+  const [builtinHasConnections, nodeHasConnections] = await Promise.all([
+    hasActiveConnections(parsed.provider),
+    hasActiveConnections(node.id),
+  ]);
+  if (!builtinHasConnections && nodeHasConnections) {
+    return { provider: node.id, model: parsed.model };
+  }
+  return { provider: parsed.provider, model: parsed.model };
 }
 
 export function parseModel(modelStr) {
@@ -33,37 +95,20 @@ export async function resolveModelAlias(alias) {
 }
 
 /**
- * Get full model info (parse or resolve)
+ * Get full model info (parse or resolve).
+ *
+ * The returned object is `{ provider, model }` plus, on the bare-alias
+ * path only, `noCredentials: true` when the resolved provider holds no
+ * active connections and is not a no-auth free provider (B5 prefix
+ * guard) — chat.js refuses those at resolution time instead of
+ * grinding through rate limits and credential selection to 404.
+ * Other handlers ignore the extra field.
  */
 export async function getModelInfo(modelStr) {
   const parsed = parseModel(modelStr);
 
   if (!parsed.isAlias) {
-    // Provider-node prefixes are user-defined. They must not override built-in
-    // provider ids/aliases such as `cf`, `cloudflare-ai`, `openai`, or `hf`.
-    if (!RESERVED_PROVIDER_PREFIXES.has(parsed.providerAlias)) {
-      const openaiNodes = await getProviderNodes({ type: "openai-compatible" });
-      const matchedOpenAI = openaiNodes.find((node) => node.prefix === parsed.providerAlias);
-      if (matchedOpenAI) {
-        return { provider: matchedOpenAI.id, model: parsed.model };
-      }
-
-      const anthropicNodes = await getProviderNodes({ type: "anthropic-compatible" });
-      const matchedAnthropic = anthropicNodes.find((node) => node.prefix === parsed.providerAlias);
-      if (matchedAnthropic) {
-        return { provider: matchedAnthropic.id, model: parsed.model };
-      }
-
-      const embeddingNodes = await getProviderNodes({ type: "custom-embedding" });
-      const matchedEmbedding = embeddingNodes.find((node) => node.prefix === parsed.providerAlias);
-      if (matchedEmbedding) {
-        return { provider: matchedEmbedding.id, model: parsed.model };
-      }
-    }
-    return {
-      provider: parsed.provider,
-      model: parsed.model
-    };
+    return resolveProviderModel(parsed);
   }
 
   // Check if this is a combo name before resolving as alias
@@ -75,7 +120,32 @@ export async function getModelInfo(modelStr) {
     return { provider: null, model: parsed.model };
   }
 
-  return getModelInfoCore(modelStr, getModelAliases);
+  // Alias path: resolve the raw target first so the node-aware
+  // resolution above sees the target's own provider prefix. Aliases
+  // used to resolve via resolveModelAliasFromMap only, with no node
+  // check — an alias pointing at `tokenharbor/<model>` 404d, unlike
+  // combos/variants which are converted at save time.
+  const aliases = await getModelAliases().catch(() => ({}));
+  const rawTarget = aliases?.[parsed.model];
+  let resolved;
+  if (typeof rawTarget === "string" && rawTarget.includes("/")) {
+    resolved = await resolveProviderModel(parseModel(rawTarget));
+  } else if (rawTarget && typeof rawTarget === "object" && rawTarget.provider && rawTarget.model) {
+    resolved = await resolveProviderModel(parseModel(`${rawTarget.provider}/${rawTarget.model}`));
+  } else {
+    // Built-in aliases (e.g. grok-build) and bare-name inference live
+    // in the core resolver.
+    resolved = await getModelInfoCore(modelStr, getModelAliases);
+  }
+
+  // B5 prefix guard: a bare model alias whose resolved provider has no
+  // credentials is refused at resolution time. No-auth free providers
+  // serve through a virtual connection, so they are never flagged.
+  if (resolved?.provider && !isNoAuthProvider(resolved.provider)) {
+    const hasConnections = await hasActiveConnections(resolveProviderId(resolved.provider));
+    if (!hasConnections) return { ...resolved, noCredentials: true };
+  }
+  return resolved;
 }
 
 /**

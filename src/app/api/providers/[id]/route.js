@@ -40,8 +40,15 @@ async function normalizeProxyPoolUpdate(proxyPoolIdInput) {
     return { hasProxyPoolField: false, proxyPoolId: null };
   }
 
-  if (proxyPoolIdInput === null || proxyPoolIdInput === "" || proxyPoolIdInput === "__none__") {
+  if (proxyPoolIdInput === null || proxyPoolIdInput === "") {
     return { hasProxyPoolField: true, proxyPoolId: null };
+  }
+
+  // "__none__" is a real marker, not "no pool": it means this key is
+  // explicitly DIRECT and must never inherit a provider-level pool.
+  // Persist it as-is so the guard in resolveEffectiveProxyPoolId can fire.
+  if (proxyPoolIdInput === "__none__") {
+    return { hasProxyPoolField: true, proxyPoolId: "__none__" };
   }
 
   const proxyPoolId = String(proxyPoolIdInput).trim();

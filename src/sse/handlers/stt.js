@@ -9,7 +9,7 @@ import { getKeyAccessContext, enforceKeyAccessResolved } from "../services/keyAc
 import { handleSttCore } from "open-sse/handlers/sttCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
-import { AI_PROVIDERS } from "@/shared/constants/providers";
+import { AI_PROVIDERS, resolveProviderId } from "@/shared/constants/providers";
 import * as log from "../utils/logger.js";
 import { withKeyAdmission } from "../services/keyAdmission.js";
 import { recordModalityUsage, estimateTokensFromText } from "../services/modalityUsage.js";
@@ -61,6 +61,35 @@ async function resolveCustomModelTransport(provider, model) {
   } catch {
     return null; // DB unreadable → built-in registry marker still applies
   }
+}
+
+// A5: effective proxy for Codex STT. getProviderCredentials already
+// resolved the provider-level pool (settings providerStrategies) over the
+// per-connection pool at pick time — via resolveEffectiveProxyPoolId — and
+// stored it as providerSpecificData.connectionProxyPoolId. The old code
+// re-resolved from the raw connection psd, discarding that and letting a
+// stale per-connection pool (or one the operator overrode to DIRECT) win.
+// Reuse auth's already-resolved id for this pick (re-resolving here would
+// also double-advance a round-robin rotation onto a different pool than
+// auth picked). The one case the stored id cannot express is a
+// provider-level "__none__" (explicit DIRECT): it stores as null, which
+// the fallback would mistake for "no pool" and refill with the
+// per-connection pool — so an explicit provider-level pick, including
+// "__none__", wins outright.
+async function resolveCodexSttProxyOptions(credentials, settings, provider) {
+  const rawPsd = credentials._connection?.providerSpecificData || credentials.providerSpecificData || {};
+  const providerId = resolveProviderId(provider);
+  const providerOverride = (settings?.providerStrategies || {})[providerId] || {};
+  // Precedence mirrors resolveEffectiveProxyPoolId (auth.js): an explicit
+  // per-connection "__none__" (DIRECT on purpose) is never overridden,
+  // then the provider-level pick wins, then auth's already-resolved id for
+  // this pick (which carries a rotation pick), then the per-connection pool.
+  const effectivePoolId = rawPsd.proxyPoolId === "__none__"
+    ? "__none__"
+    : (providerOverride.proxyPoolId
+      ? providerOverride.proxyPoolId
+      : (credentials.providerSpecificData?.connectionProxyPoolId ?? rawPsd.proxyPoolId ?? null));
+  return resolveConnectionProxyConfig({ ...rawPsd, proxyPoolId: effectivePoolId ?? "" });
 }
 
 export async function handleStt(request) {
@@ -144,7 +173,7 @@ async function handleSttImpl(request, requestId = null) {
       const isCodex = provider === "codex";
       if (isCodex) credentials = await checkAndRefreshToken(provider, credentials);
       const proxyOptions = isCodex
-        ? await resolveConnectionProxyConfig(credentials._connection?.providerSpecificData || credentials.providerSpecificData)
+        ? await resolveCodexSttProxyOptions(credentials, settings, provider)
         : undefined;
       const args = { provider, model, formData, credentials, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport, signal: request.signal, proxyOptions };
       result = await handleSttCore(args);
@@ -154,7 +183,10 @@ async function handleSttImpl(request, requestId = null) {
         if (credentials.accessToken !== previous) result = await handleSttCore({ ...args, credentials });
       }
       if (result.success) {
-        if (isCodex) await clearAccountError(credentials.connectionId, credentials, model);
+        // A7: success clears the error state for every provider, not just
+        // Codex — a non-Codex STT turn that served proves its credential
+        // alive the same way any other handler's success does.
+        await clearAccountError(credentials.connectionId, credentials, model);
         recordSttUsage(result.response, { provider, model, connectionId: credentials.connectionId, usageCtx });
         return result.response;
       }

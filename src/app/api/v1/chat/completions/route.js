@@ -3,6 +3,7 @@ import { initTranslators } from "open-sse/translator/index.js";
 import { getSettings } from "@/lib/localDb";
 import { getAdapter } from "@/lib/db/driver.js";
 import { buildCacheKey, cacheableResponse, getCached, putCached } from "@/lib/responseCache.js";
+import { getRamHit, putRamHit } from "@/lib/exactPromptRamCache.js";
 import { isSemanticCacheable, extractPromptText, scopeForKey, findSemanticHit, putSemanticEntry, DEFAULT_SEMANTIC_THRESHOLD } from "@/lib/semanticCache.js";
 
 let initialized = false;
@@ -39,6 +40,10 @@ export async function POST(request) {
   // original request still reaches the handler untouched on a miss.
   let cacheKey = null;
   let cacheCfg = null;
+  // B6 RAM cache (pro.32): same key/body as the DB exact cache, scoped per
+  // caller key. Checked before the DB so repeats answer from memory.
+  let cacheBody = null;
+  let rawKey = null;
   // R13 semantic cache: same opt-in gate as the exact cache, plus its own
   // semantic.enabled flag. Scope = hash of the caller API key (never raw).
   let semanticBody = null;
@@ -48,14 +53,29 @@ export async function POST(request) {
     cacheCfg = settings.responseCache || {};
     if (cacheCfg.enabled) {
       const body = await request.clone().json();
+      cacheBody = body;
+      const auth = request.headers.get("authorization") || "";
+      rawKey = auth.startsWith("Bearer ") ? auth.slice(7) : null;
       cacheKey = buildCacheKey(body);
       if (cacheCfg.semantic?.enabled && isSemanticCacheable(body)) {
         semanticBody = body;
-        const auth = request.headers.get("authorization") || "";
-        semanticScope = scopeForKey(auth.startsWith("Bearer ") ? auth.slice(7) : null);
+        semanticScope = scopeForKey(rawKey);
       }
     }
   } catch { /* unparsable body or settings error: passthrough */ }
+
+  // B6 RAM hit: same opt-in gate, same key — answers in ~ms, 0 upstream.
+  if (cacheKey && cacheBody) {
+    try {
+      const ramHit = getRamHit(rawKey, cacheBody);
+      if (ramHit) {
+        return new Response(JSON.stringify(ramHit), {
+          status: 200,
+          headers: { "Content-Type": "application/json", "X-9Router-Cache": "RAM" },
+        });
+      }
+    } catch { /* RAM read failure must never block the request */ }
+  }
 
   if (cacheKey) {
     try {
@@ -105,6 +125,8 @@ export async function POST(request) {
         if (cacheableResponse(json)) {
           const db = await getAdapter();
           await putCached(db, cacheKey, json, cacheCfg.ttlSeconds, cacheCfg.maxEntries);
+          // B6: also seed the RAM layer (same key, per-caller scope).
+          if (cacheBody) putRamHit(rawKey, cacheBody, json);
           if (semanticBody) {
             const prompt = extractPromptText(semanticBody);
             if (prompt) await putSemanticEntry(db, semanticScope, semanticBody.model, prompt, json, cacheCfg.semantic?.ttlSeconds);

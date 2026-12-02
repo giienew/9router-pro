@@ -245,12 +245,14 @@ export default function BasicChatPageClient() {
     setIsHydrated(true);
   }, []);
 
-  // API keys for sending: Basic Chat talks to the public LLM pipeline
-  // (/v1/chat/completions), which authenticates by API key — the same
-  // pattern as the prompt-injection tester. The old code posted to
-  // /api/dashboard/chat/completions, a route that never existed (404 on
-  // every send). Keys are dashboard-gated; only names + last 4 chars are
-  // ever rendered, the value itself only goes into the Authorization header.
+  // API keys for sending: Basic Chat talks to the router through the
+  // server-side proxy POST /api/basic-chat/completions, which runs the
+  // request with the internal service token (same pattern as the
+  // prompt-injection tester). Router keys are hashed at rest and /api/keys
+  // only returns keyMasked/last4, so the browser never holds a usable raw
+  // key — the picker below works off key id + name, and the send carries
+  // only keyId. The old code posted to /v1 directly with the selected key's
+  // raw value, which left this list permanently empty.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -258,7 +260,7 @@ export default function BasicChatPageClient() {
         const res = await fetch("/api/keys", { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
         if (cancelled || !Array.isArray(data.keys)) return;
-        const usable = data.keys.filter((k) => k?.key);
+        const usable = data.keys.filter((k) => k?.id);
         setApiKeys(usable);
         const saved = globalThis.localStorage.getItem(STORAGE_KEYS.apiKeyId) || "";
         if (!saved && usable.length > 0) setActiveApiKeyId(usable[0].id);
@@ -648,13 +650,13 @@ export default function BasicChatPageClient() {
     const model = activeModel || activeProviderGroup?.models?.[0] || null;
     if (!model) return;
 
-    // The LLM pipeline authenticates by API key (requireApiKey defaults
-    // true). With keys available but none picked, fail here with a clear
-    // message instead of a bare 401 mid-stream. With no keys at all, send
-    // without a header and let the server decide (local mode works when
-    // requireApiKey is off; otherwise its 401 surfaces below).
-    const apiKey = apiKeys.find((k) => k.id === activeApiKeyId)?.key || null;
-    if (apiKeys.length > 0 && !apiKey) {
+    // The chat proxy authenticates server-side by keyId (requireApiKey
+    // defaults true). With keys available but none picked, fail here with
+    // a clear message instead of a bare 401 mid-stream. With no keys at
+    // all, the proxy itself returns the 401 — the picker already points
+    // at Endpoint & Key when none exists.
+    const selectedKey = apiKeys.find((k) => k.id === activeApiKeyId) || null;
+    if (apiKeys.length > 0 && !selectedKey) {
       setLoadError("Pilih API key dulu untuk mengirim (buat di Endpoint & Key bila belum ada).");
       return;
     }
@@ -721,17 +723,16 @@ export default function BasicChatPageClient() {
       }));
 
     try {
-      const response = await fetch("/v1/chat/completions", {
+      const response = await fetch("/api/basic-chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
-          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
         },
         body: JSON.stringify({
+          keyId: selectedKey?.id || null,
           model: model.requestModel || model.id,
           messages: requestMessages,
-          stream: true,
         }),
         signal: abortRef.current.signal,
       });
@@ -896,7 +897,7 @@ export default function BasicChatPageClient() {
               ) : (
                 apiKeys.map((k) => (
                   <option key={k.id} value={k.id}>
-                    {k.name || k.id} (…{String(k.key).slice(-4)})
+                    {k.name || k.id}{k.last4 ? ` (…${k.last4})` : ""}
                   </option>
                 ))
               )}

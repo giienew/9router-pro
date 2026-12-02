@@ -62,6 +62,7 @@ export {
 // API keys
 export {
   getApiKeys, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, deleteApiKey, validateApiKey, isKeyExpired,
+  getApiKeyEncById, decryptStoredApiKey,
 } from "./repos/apiKeysRepo.js";
 
 // Combos
@@ -164,7 +165,7 @@ export async function exportDb(options = {}) {
       ? db.all(`SELECT * FROM providerNodes`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt })).filter((n) => !providerSet || providerSet.has(n.id))
       : [],
     proxyPools: wants("proxyPools") ? db.all(`SELECT * FROM proxyPools`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, isActive: r.isActive === 1, testStatus: r.testStatus, createdAt: r.createdAt, updatedAt: r.updatedAt })) : [],
-    apiKeys: wants("apiKeys") ? db.all(`SELECT * FROM apiKeys`).map((r) => ({ id: r.id, key: r.key, name: r.name, machineId: r.machineId, isActive: r.isActive === 1, createdAt: r.createdAt, access: keyAccessFromColumns(r.accessRestricted, r.accessAllow) })) : [],
+    apiKeys: wants("apiKeys") ? db.all(`SELECT * FROM apiKeys`).map((r) => ({ id: r.id, key: r.key, name: r.name, machineId: r.machineId, isActive: r.isActive === 1, createdAt: r.createdAt, access: keyAccessFromColumns(r.accessRestricted, r.accessAllow), keyEnc: r.keyEnc || null })) : [],
     combos: wants("combos") ? db.all(`SELECT * FROM combos`).map((r) => ({ id: r.id, name: r.name, kind: r.kind, models: parseJson(r.models, []), createdAt: r.createdAt, updatedAt: r.updatedAt })) : [],
     modelAliases: {},
     customModels: [],
@@ -240,6 +241,27 @@ export async function importDb(payload, options = {}) {
     pruneOldBackups();
   } catch (e) {
     console.warn("[DB] Pre-import backup pruning failed (continuing):", e?.message || e);
+  }
+
+  // keyEnc round-trip: the reveal envelope rides the backup (exportDb
+  // includes it), so the target must have the column before the restore
+  // INSERT below names it — otherwise a restore onto a DB that never
+  // created a key throws "no such column" and the import fails. Same lazy
+  // ADD COLUMN as apiKeysRepo's ensureKeyEncColumn, kept local here so
+  // db/index.js does not import the repo barrel. Best-effort: if the
+  // column cannot be added, the restore still proceeds, just without
+  // envelopes (keys stay uncopyable until regenerate).
+  let hasKeyEncColumn = false;
+  try {
+    const cols = db.all(`PRAGMA table_info(apiKeys)`) || [];
+    hasKeyEncColumn = cols.some((c) => c?.name === "keyEnc");
+    if (!hasKeyEncColumn) {
+      const exec = typeof db.exec === "function" ? db.exec.bind(db) : db.run.bind(db);
+      exec(`ALTER TABLE apiKeys ADD COLUMN keyEnc TEXT`);
+      hasKeyEncColumn = true;
+    }
+  } catch {
+    hasKeyEncColumn = false;
   }
 
   db.transaction(() => {
@@ -318,10 +340,21 @@ export async function importDb(payload, options = {}) {
         access = checked.value;
       }
       const cols = keyAccessToColumns(access);
-      db.run(
-        `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
-        [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow]
-      );
+      // Reveal envelope: a backup without keyEnc (older version) restores
+      // NULL, exactly as before; a present envelope is restored verbatim
+      // so the key stays copyable after a backup/restore cycle.
+      const keyEnc = typeof k.keyEnc === "string" && k.keyEnc ? k.keyEnc : null;
+      if (hasKeyEncColumn) {
+        db.run(
+          `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, keyEnc) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, keyEnc]
+        );
+      } else {
+        db.run(
+          `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
+          [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow]
+        );
+      }
     }
     // Alias-prefix combo members are normalized to routable node ids
     // (same AUTO rule as variant/combo saves). The node read happens

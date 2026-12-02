@@ -37,8 +37,16 @@ export {
   getMitmAlias,
   setMitmAliasAll,
   getApiKeys,
+  getApiKeyById,
+  getApiKeyByKey,
   createApiKey,
+  updateApiKey,
   deleteApiKey,
   validateApiKey,
+  isKeyExpired,
   isCloudEnabled,
 } from "@/lib/localDb";
+
+// Key-reveal envelope helpers live in the repo directly: @/lib/localDb
+// does not re-export them in pro.31 (add them there to drop this block).
+export { getApiKeyEncById, decryptStoredApiKey } from "@/lib/db/repos/apiKeysRepo.js";

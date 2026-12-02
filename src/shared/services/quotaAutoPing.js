@@ -7,7 +7,7 @@ import { getCodexUsage } from "open-sse/services/usage/codex.js";
 import { getExecutor } from "open-sse/executors/index.js";
 import { CLAUDE_CLI_SPOOF_HEADERS } from "open-sse/providers/shared.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
-import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
+import { resolveConnectionProxyConfig, resolveEffectiveProxyPoolId } from "@/lib/network/connectionProxy";
 import { refreshAndUpdateCredentials } from "@/app/api/usage/[connectionId]/route.js";
 import { QUOTA_AUTOPING_CONFIG } from "@/shared/constants/config";
 import { getDuePingSlot, normalizePingSchedule } from "@/shared/services/quotaPingSchedule";
@@ -191,7 +191,7 @@ function shouldSkipAfterFailure(state, key, nowMs = Date.now()) {
   return failedAt && nowMs - failedAt < C.failureCooldownMs;
 }
 
-async function pingConnection(conn, provider, providerConfig, handler, deps, state = g, schedule = null, reactive = true) {
+async function pingConnection(conn, provider, providerConfig, handler, deps, state = g, schedule = null, reactive = true, providerOverride = {}) {
   const key = cacheKey(provider, conn.id);
 
   // resetAt is stable for time-based windows; Codex polls every tick because inactive windows slide forward.
@@ -202,7 +202,17 @@ async function pingConnection(conn, provider, providerConfig, handler, deps, sta
   // Avoid hammering provider auth/quota endpoints if a ping failed recently.
   if (shouldSkipAfterFailure(state, key)) return;
 
-  const proxyCfg = await deps.resolveConnectionProxyConfig(conn.providerSpecificData);
+  // Provider-level proxy pool wins over the per-connection pool here too,
+  // exactly as at inference time. A deps object without
+  // resolveEffectiveProxyPoolId (e.g. a test double) falls back to the
+  // per-connection pool only.
+  const effectivePoolId = typeof deps.resolveEffectiveProxyPoolId === "function"
+    ? await deps.resolveEffectiveProxyPoolId(providerOverride || {}, provider, conn.providerSpecificData?.proxyPoolId)
+    : conn.providerSpecificData?.proxyPoolId;
+  const proxyCfg = await deps.resolveConnectionProxyConfig({
+    ...(conn.providerSpecificData || {}),
+    proxyPoolId: effectivePoolId,
+  });
   const proxyOptions = buildProxyOptions(proxyCfg);
 
   let connection = conn;
@@ -270,6 +280,7 @@ function createDefaultDeps() {
     getProviderConnections,
     updateProviderConnection,
     resolveConnectionProxyConfig,
+    resolveEffectiveProxyPoolId,
     refreshAndUpdateCredentials,
     proxyAwareFetch,
     getExecutor,
@@ -301,7 +312,8 @@ export async function runQuotaAutoPingTick(deps = createDefaultDeps(), state = g
         try {
           const schedule = getConnectionSchedule(settings, providerConfig, conn.id);
           const reactive = enabledMap[conn.id] === true;
-          await pingConnection(conn, provider, providerConfig, handler, deps, state, schedule, reactive);
+          const providerOverride = (settings?.providerStrategies || {})[provider] || {};
+          await pingConnection(conn, provider, providerConfig, handler, deps, state, schedule, reactive, providerOverride);
         } catch (e) {
           state.failureCache[cacheKey(provider, conn.id)] = Date.now();
           console.warn(`[AutoPing] ${provider}:${conn.id}: ${e.message}`);

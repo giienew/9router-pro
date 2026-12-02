@@ -24,7 +24,7 @@ const SETTINGS_RESPONSE_HEADERS = {
 // Secrets must never be mass-assigned from request body (CWE-915).
 // ssoLastTestOk is server-managed (SSO test gate) — a client must never be
 // able to forge a test pass through PATCH.
-const PROTECTED_SETTING_KEYS = ["password", "tokenVersion", "mitmSudoEncrypted", "ssoLastTestOk", "internalApiKey"];
+const PROTECTED_SETTING_KEYS = ["password", "passwordMustChange", "tokenVersion", "mitmSudoEncrypted", "ssoLastTestOk", "internalApiKey"];
 
 export async function GET() {
   try {
@@ -87,6 +87,13 @@ export async function PATCH(request) {
 
       const salt = await bcrypt.genSalt(10);
       body.password = await bcrypt.hash(body.newPassword, salt);
+      // A2: any successful password change clears the reset-default flag —
+      // the stored password is now user-chosen, so the next login must not
+      // force a change (and the default is no longer remotely refused
+      // because it is no longer the stored password). The flag is
+      // server-managed (stripped from client bodies above), so only this
+      // path can clear it.
+      body.passwordMustChange = false;
       // Revoke every pre-change session: bump the token epoch so tokens
       // issued before this change fail verification afterwards.
       body.tokenVersion = getTokenVersion(settings) + 1;

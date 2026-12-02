@@ -14,6 +14,7 @@ export {
   getProxyPools, getProxyPoolById,
   createProxyPool, updateProxyPool, deleteProxyPool, validateProxyUrl, toPublicProxyPool,
   getApiKeys, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, deleteApiKey, validateApiKey, isKeyExpired,
+  getApiKeyEncById, decryptStoredApiKey,
   getCombos, getComboById, getComboByName,
   createCombo, updateCombo, deleteCombo,
   COMBO_CONTEXT_WINDOW_MODES, cleanComboContextWindow, resolveComboContextWindow,

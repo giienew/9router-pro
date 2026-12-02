@@ -79,6 +79,9 @@ const DEFAULT_SETTINGS = {
   cavemanLevel: "full",
   ponytailEnabled: false,
   ponytailLevel: "full",
+  // REA (Ori Token Saver): strip built-in security-policy paragraphs from
+  // CLI system prompts + append shared REA guidance. Off by default.
+  reaEnabled: false,
   pxpipeEnabled: false,
   pxpipeAutoInstall: true,
   pxpipeMinChars: 25000,

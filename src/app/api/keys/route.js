@@ -3,6 +3,7 @@ import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, 
 import { getAdapter } from "@/lib/db/driver.js";
 import { recordQuotaPressure } from "@/lib/trustEvents.js";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
+import { getAllDailyCaps, getDailySpend, setDailyCap } from "@/lib/dailySpendCap.js";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { validateCustomKey } from "@/shared/utils/apiKey";
 import { maskApiKey, toMaskedApiKeyRecord } from "@/shared/utils/maskApiKey.js";
@@ -17,6 +18,7 @@ export async function GET() {
     try {
       const quotas = await getAllKeyQuotas();
       const allLimits = await getAllKeyLimits();
+      const dailyCaps = await getAllDailyCaps();
       for (const key of keys) {
         const quota = quotas[key.id] || null;
         key.quota = quota;
@@ -34,6 +36,10 @@ export async function GET() {
           ...getKeyLimitUsage(key.id),
           tpmUsed: limits?.tpm ? await getKeyUsageInWindow(key.key, 1 / 60) : 0,
         };
+        // B7 daily spend cap (UTC calendar day): visible on every key in
+        // the list, with today's spend so the dashboard can show remaining.
+        key.dailyCapUsd = dailyCaps[key.id] ?? null;
+        key.dailySpentUsd = key.dailyCapUsd ? Math.round((await getDailySpend(key.id, key.key)) * 100) / 100 : 0;
       }
     } catch {}
     // NOTE (audit item 3): usageHistory rows are keyed by the PLAINTEXT
@@ -119,7 +125,7 @@ export async function POST(request) {
 
 // PATCH /api/keys — R11 bulk edit (backward-compatible: GET/POST and the
 // single-key PUT in [id] are untouched). Body: { ids: [...], updates: {
-// isActive?, expiresAt?, quota?, limits?, access? } }. Per-key results:
+// isActive?, expiresAt?, quota?, limits?, access?, dailyCapUsd? } }. Per-key results:
 // successes in `updated`, failures in `failed` — one bad key never aborts
 // the rest. `quota: null` / `limits: null` clear, mirroring single-key PUT.
 export async function PATCH(request) {
@@ -177,6 +183,11 @@ export async function PATCH(request) {
         }
       }
     }
+    // B7: bulk daily spend cap (USD, UTC calendar day). Positive number
+    // sets it, explicit null clears it. 0/garbage must 400, never clear.
+    if (updates.dailyCapUsd !== undefined && updates.dailyCapUsd !== null && !isPosNum(updates.dailyCapUsd)) {
+      return NextResponse.json({ error: "Bulk dailyCapUsd must be a positive number" }, { status: 400 });
+    }
     const updated = [];
     const failed = [];
     for (const id of ids) {
@@ -200,6 +211,9 @@ export async function PATCH(request) {
         if (updates.limits !== undefined) {
           if (updates.limits === null) await setKeyLimits(id, null);
           else await setKeyLimits(id, { ...(await getKeyLimits(id) || {}), ...updates.limits });
+        }
+        if (updates.dailyCapUsd !== undefined) {
+          await setDailyCap(id, updates.dailyCapUsd === null ? null : Number(updates.dailyCapUsd));
         }
         updated.push(id);
       } catch (e) {

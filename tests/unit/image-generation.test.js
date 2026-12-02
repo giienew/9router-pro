@@ -364,7 +364,11 @@ describe("handleImageGenerationCore", () => {
 
     const fetchCall = global.fetch.mock.calls[0];
     const requestBody = JSON.parse(fetchCall[1].body);
-    expect(requestBody.model).toBe(model);
+    // Upstream 0.5.111 dropped the gpt-5.6-*-image ids: the handler shims
+    // their Responses host to the new canonical gpt-6-sol (codex.js
+    // CODEX_IMAGE_SHIM_HOST), so the requested id is gpt-6-sol even
+    // though the caller asked for a 5.6 host.
+    expect(requestBody.model).toBe("gpt-6-sol");
     expect(requestBody.tools).toEqual([
       { type: "image_generation", output_format: "png", size: "1024x1024" },
     ]);
@@ -409,7 +413,9 @@ describe("handleImageGenerationCore", () => {
     expect(result.success).toBe(true);
     const fetchCall = global.fetch.mock.calls[0];
     const requestBody = JSON.parse(fetchCall[1].body);
-    expect(requestBody.model).toBe("gpt-5.6-terra");
+    // Tool-model hosts moved from gpt-5.6-terra to gpt-6-sol with the
+    // upstream 0.5.111 Codex shim (CODEX_IMAGES_MAIN_MODEL).
+    expect(requestBody.model).toBe("gpt-6-sol");
     expect(requestBody.tools).toEqual([
       { type: "image_generation", output_format: "png", size: "1024x1024", action: "generate", model: "gpt-image-2.5" },
     ]);

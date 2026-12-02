@@ -19,6 +19,7 @@
 // (rpm/rph/rpd/concurrency) are in-memory and apply to every modality
 // regardless.
 import { getApiKeyByKey, checkKeyQuota, getKeyLimits, getKeyUsageInWindow, isKeyExpired } from "@/lib/localDb";
+import { checkDailyCap, dailyCapExceededMessage } from "@/lib/dailySpendCap.js";
 import { peekKeyLimits, admitKeyRequest } from "@/lib/keyRateLimiter.js";
 import { extractApiKey } from "./auth.js";
 import { errorResponse } from "open-sse/utils/error.js";
@@ -87,6 +88,15 @@ export async function admitKey(request) {
       }
       log.warn("QUOTA", `Key "${keyRecord.name}" over quota (${quota.used}/${quota.quota.limit})`);
       return { response: errorResponse(429, `API key token quota exceeded (${quota.used}/${quota.quota.limit} tokens in the last ${quota.quota.windowHours}h)`) };
+    }
+    // Daily spend cap (pro.32 B7): calendar-day (UTC) USD cap, independent
+    // of the rolling-window quota above. Fail-open inside checkDailyCap —
+    // a lookup error admits the request, an actually-over-cap key gets a 429.
+    const daily = await checkDailyCap(keyRecord.id, rawKey);
+    if (daily.blocked) {
+      if (release) release();
+      log.warn("QUOTA", `Key "${keyRecord.name}" over daily spend cap ($${daily.spent}/$${daily.cap} on ${daily.day} UTC)`);
+      return { response: errorResponse(429, dailyCapExceededMessage(daily.spent, daily.cap, daily.day)) };
     }
     return { release, keyRecord, rawKey, hasQuota: !!quota.quota };
   } catch {

@@ -438,10 +438,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.5.109-pro.31",
+    "User-Agent": "9Router/0.5.109-pro.32",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.5.109-pro.31",
-    "X-CORE-VERSION": "0.5.109-pro.31",
+    "X-CLIENT-VERSION": "0.5.109-pro.32",
+    "X-CORE-VERSION": "0.5.109-pro.32",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
     "X-PLATFORM-VERSION": "v24.22.1",
@@ -451,10 +451,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.5.109-pro.31",
+    "User-Agent": "9Router/0.5.109-pro.32",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.5.109-pro.31",
-    "X-CORE-VERSION": "0.5.109-pro.31",
+    "X-CLIENT-VERSION": "0.5.109-pro.32",
+    "X-CORE-VERSION": "0.5.109-pro.32",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
     "X-PLATFORM-VERSION": "v24.22.1",
@@ -465,10 +465,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.5.109-pro.31",
+    "User-Agent": "9Router/0.5.109-pro.32",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.5.109-pro.31",
-    "X-CORE-VERSION": "0.5.109-pro.31",
+    "X-CLIENT-VERSION": "0.5.109-pro.32",
+    "X-CORE-VERSION": "0.5.109-pro.32",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
     "X-PLATFORM-VERSION": "v24.22.1",
@@ -484,10 +484,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.5.109-pro.31",
+    "User-Agent": "9Router/0.5.109-pro.32",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.5.109-pro.31",
-    "X-CORE-VERSION": "0.5.109-pro.31",
+    "X-CLIENT-VERSION": "0.5.109-pro.32",
+    "X-CORE-VERSION": "0.5.109-pro.32",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
     "X-PLATFORM-VERSION": "v24.22.1",
@@ -497,10 +497,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.5.109-pro.31",
+    "User-Agent": "9Router/0.5.109-pro.32",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.5.109-pro.31",
-    "X-CORE-VERSION": "0.5.109-pro.31",
+    "X-CLIENT-VERSION": "0.5.109-pro.32",
+    "X-CORE-VERSION": "0.5.109-pro.32",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
     "X-PLATFORM-VERSION": "v24.22.1",
@@ -511,10 +511,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.5.109-pro.31",
+    "User-Agent": "9Router/0.5.109-pro.32",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.5.109-pro.31",
-    "X-CORE-VERSION": "0.5.109-pro.31",
+    "X-CLIENT-VERSION": "0.5.109-pro.32",
+    "X-CORE-VERSION": "0.5.109-pro.32",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
     "X-PLATFORM-VERSION": "v24.22.1",
@@ -679,6 +679,25 @@ exports[`GOLDEN buildHeaders (default executor providers) > dahl → headers (ap
 `;
 
 exports[`GOLDEN buildHeaders (default executor providers) > deepgram → headers (apiKey / oauth) 1`] = `
+{
+  "apiKey": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+  "nonStream": {
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+  "oauth": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+}
+`;
+
+exports[`GOLDEN buildHeaders (default executor providers) > deeprelay → headers (apiKey / oauth) 1`] = `
 {
   "apiKey": {
     "Accept": "text/event-stream",
@@ -1011,7 +1030,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > kimi → headers (ap
     "X-Msh-Device-Model": "Linux x64",
     "X-Msh-Device-Name": "<VOLATILE>",
     "X-Msh-Platform": "9router",
-    "X-Msh-Version": "0.5.109-pro.31",
+    "X-Msh-Version": "0.5.109-pro.32",
     "x-api-key": "<CRED>",
   },
   "nonStream": {
@@ -1022,7 +1041,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > kimi → headers (ap
     "X-Msh-Device-Model": "Linux x64",
     "X-Msh-Device-Name": "<VOLATILE>",
     "X-Msh-Platform": "9router",
-    "X-Msh-Version": "0.5.109-pro.31",
+    "X-Msh-Version": "0.5.109-pro.32",
     "x-api-key": "<CRED>",
   },
   "oauth": {
@@ -1034,7 +1053,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > kimi → headers (ap
     "X-Msh-Device-Model": "Linux x64",
     "X-Msh-Device-Name": "<VOLATILE>",
     "X-Msh-Platform": "9router",
-    "X-Msh-Version": "0.5.109-pro.31",
+    "X-Msh-Version": "0.5.109-pro.32",
     "x-api-key": "<CRED>",
   },
 }
@@ -1394,6 +1413,25 @@ exports[`GOLDEN buildHeaders (default executor providers) > openai → headers (
 `;
 
 exports[`GOLDEN buildHeaders (default executor providers) > opencode-zen → headers (apiKey / oauth) 1`] = `
+{
+  "apiKey": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+  "nonStream": {
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+  "oauth": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+  },
+}
+`;
+
+exports[`GOLDEN buildHeaders (default executor providers) > opendesign-go → headers (apiKey / oauth) 1`] = `
 {
   "apiKey": {
     "Accept": "text/event-stream",
@@ -2080,6 +2118,13 @@ exports[`GOLDEN buildUrl (default executor providers) > deepgram → url (stream
 }
 `;
 
+exports[`GOLDEN buildUrl (default executor providers) > deeprelay → url (stream + non-stream) 1`] = `
+{
+  "nonStream": "https://api.deeprelay.ai/v1/chat/completions",
+  "stream": "https://api.deeprelay.ai/v1/chat/completions",
+}
+`;
+
 exports[`GOLDEN buildUrl (default executor providers) > deepseek → url (stream + non-stream) 1`] = `
 {
   "nonStream": "https://api.deepseek.com/chat/completions",
@@ -2308,6 +2353,13 @@ exports[`GOLDEN buildUrl (default executor providers) > opencode-zen → url (st
 {
   "nonStream": "https://opencode.ai/zen/v1/chat/completions",
   "stream": "https://opencode.ai/zen/v1/chat/completions",
+}
+`;
+
+exports[`GOLDEN buildUrl (default executor providers) > opendesign-go → url (stream + non-stream) 1`] = `
+{
+  "nonStream": "https://amr-link.open-design.ai/v1/chat/completions",
+  "stream": "https://amr-link.open-design.ai/v1/chat/completions",
 }
 `;
 

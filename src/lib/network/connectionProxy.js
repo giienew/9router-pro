@@ -233,9 +233,15 @@ export async function resolveProviderLevelProxyPoolId(providerOverride, provider
   const picked = providerOverride.proxyPoolId || null;
   if (picked) return picked;
   const strategy = providerOverride.rotateStrategy || "none";
-  if (strategy === "none") return null;
+  // A saved pool list with no rotation strategy is not inert: when the
+  // list is non-empty, treat it as the provider pool list and use its
+  // first usable entry (single-pool behaviour) instead of silently
+  // falling back to direct. An empty/absent list still means "no
+  // provider-level pool" — it must NOT borrow the first active pool.
+  if (strategy === "none" && (!Array.isArray(providerOverride.proxyPoolIds) || providerOverride.proxyPoolIds.length === 0)) return null;
   const allPools = await getProxyPools({ isActive: true });
   const poolIds = resolveRotationPoolIds(allPools, providerOverride.proxyPoolIds);
+  if (strategy === "none") return poolIds[0] || null;
   return pickProxyPoolId(poolIds, strategy, providerId);
 }
 
@@ -252,6 +258,26 @@ export async function resolveEffectiveProxyPoolId(providerOverride, providerId, 
   if (connectionPoolId === "__none__") return "__none__";
   const providerPoolId = await resolveProviderLevelProxyPoolId(providerOverride, providerId);
   return providerPoolId || connectionPoolId || null;
+}
+
+/**
+ * Resolve the full proxy config for a non-inference call site (connection
+ * test, live-model listing, quota refresh, usage fetch, auto-ping) with the
+ * SAME precedence inference uses in getProviderCredentials: provider-level
+ * pool wins, per-connection pool is the fallback, an explicit "__none__"
+ * stays DIRECT. `providerOverride` is the settings.providerStrategies
+ * entry for this provider ({} when settings could not be loaded).
+ */
+export async function resolveEffectiveConnectionProxyConfig(providerId, providerSpecificData = {}, providerOverride = null) {
+  const effectivePoolId = await resolveEffectiveProxyPoolId(
+    providerOverride || {},
+    providerId,
+    providerSpecificData?.proxyPoolId
+  );
+  return resolveConnectionProxyConfig({
+    ...(providerSpecificData || {}),
+    proxyPoolId: effectivePoolId,
+  });
 }
 
 /**

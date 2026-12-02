@@ -165,7 +165,7 @@ Commands:
                       (npx 9router connect http://host:20127 — no install needed)
   show [tool…]        Show each CLI tool's current 9router config and models
                       (e.g. 9router show claude)
-  doctor [--port n]   Diagnose this install (Node, port, config, server health)
+  doctor [--port n]   Diagnose this install (Node, port, pid, socket owner, data dir, DB, failed bind)
   setup [--port n]    Guided first-run wizard (port + password, previewed first)
   dry-run --url <u>   Preview what 'connect' would write, without writing
   xai video --prompt "..." --output video.mp4

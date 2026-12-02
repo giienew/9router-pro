@@ -52,11 +52,19 @@ export default function ProviderProxyCard({ providerId, variant = "provider", on
       const data = res.ok ? await res.json() : {};
       const current = data.providerStrategies || {};
       const override = { ...(current[providerId] || {}) };
-      if (poolId === NONE_PROXY_POOL_VALUE) delete override.proxyPoolId;
-      else override.proxyPoolId = poolId;
+      // Single pool and rotation are mutually exclusive. With rotation off,
+      // the pick is written as-is — including "__none__" for "None (direct)",
+      // a real marker meaning this provider is explicitly DIRECT (it must
+      // not fall back to per-connection pools). With rotation on there is
+      // no single pool, so the pick is removed and rotation decides.
+      if (strategy === "none") override.proxyPoolId = poolId;
+      else delete override.proxyPoolId;
       if (strategy === "none") delete override.rotateStrategy;
       else override.rotateStrategy = strategy;
-      if (Array.isArray(poolIds) && poolIds.length > 0) override.proxyPoolIds = poolIds;
+      // A rotation pool list only means something while rotation is on;
+      // with rotation off the list is stale, so drop it instead of
+      // leaving a non-empty list that looks configured but routes nothing.
+      if (strategy !== "none" && Array.isArray(poolIds) && poolIds.length > 0) override.proxyPoolIds = poolIds;
       else delete override.proxyPoolIds;
       const updated = { ...current };
       if (Object.keys(override).length === 0) delete updated[providerId];
@@ -83,14 +91,13 @@ export default function ProviderProxyCard({ providerId, variant = "provider", on
     }
   }, [providerId, onSaved]);
 
-  // Pool and rotation are mutually exclusive: picking a single pool turns
-  // rotation off, enabling rotation clears the single pool. That keeps the
-  // saved state honest about which one actually routes requests.
+  // Pool and rotation are mutually exclusive: picking a single pool — or
+  // explicit direct — turns rotation off. That keeps the saved state honest
+  // about which one actually routes requests.
   const handlePoolChange = (newPoolId) => {
     setProxyPoolId(newPoolId);
-    const strategy = newPoolId !== NONE_PROXY_POOL_VALUE ? "none" : rotateStrategy;
-    if (strategy === "none") setRotateStrategy("none");
-    save(newPoolId, strategy, selectedPoolIds);
+    setRotateStrategy("none");
+    save(newPoolId, "none", selectedPoolIds);
   };
 
   const handleStrategyChange = (newStrategy) => {

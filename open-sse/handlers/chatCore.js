@@ -24,6 +24,7 @@ import { dedupeTools } from "../utils/toolDeduper.js";
 import { takeRenamedToolNames } from "../utils/opencodeFingerprint.js";
 import { injectCaveman } from "../rtk/caveman.js";
 import { injectPonytail } from "../rtk/ponytail.js";
+import { applyRea, getStrippedCodexInstructions } from "../rtk/rea.js";
 import { injectSystemPrompt, injectChatTurns } from "../rtk/systemInject.js";
 import { compressMessages, formatRtkLog } from "../rtk/index.js";
 import { compressWithHeadroom, formatHeadroomLog, formatHeadroomSizeLog, isHeadroomPhantomSavings } from "../rtk/headroom.js";
@@ -61,7 +62,23 @@ export function stripContinuityFields(body) {
   return body;
 }
 
-export async function handleChatCore({ body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, promptInjects, briefLevel, onRtkStats, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, externalSignal, requestId = null }) {
+// REA toggle: an explicit option wins; otherwise read the persisted setting
+// (same 3s-cached getSettings the Token Saver dashboard writes). Fail-open:
+// any error means REA stays off. The dashboard toggle takes effect through
+// this read — src/sse/handlers/chat.js does not pass the flag.
+async function resolveReaEnabled(optIn) {
+  if (optIn === true) return true;
+  if (optIn === false) return false;
+  try {
+    const { getSettings } = await import("@/lib/db/repos/settingsRepo.js");
+    const settings = await getSettings();
+    return settings?.reaEnabled === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function handleChatCore({ body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, reaEnabled, promptInjects, briefLevel, onRtkStats, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, externalSignal, requestId = null }) {
   const { provider, model } = modelInfo;
   const requestStartTime = Date.now();
   // Stable per-session color so all lines of one CLI conversation share a tag
@@ -314,6 +331,24 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   if (tokenSaverEnabled && ponytailEnabled && ponytailLevel) {
     injectPonytail(translatedBody, finalFormat, ponytailLevel);
     xf.push(`ponytail ${ponytailLevel}`);
+  }
+
+  // REA (Ori Token Saver): strip built-in security-policy paragraphs from
+  // CLI system prompts and append the shared REA guidance. Off by default;
+  // fail-open and idempotent (see rtk/rea.js). Runs before Prompt Injection
+  // so injected prompts are never mistaken for the built-in policy text.
+  if (tokenSaverEnabled && (await resolveReaEnabled(reaEnabled))) {
+    // The Codex executor injects the full default instructions when none
+    // are set — pre-seed the stripped variant so the policy section never
+    // reaches the wire.
+    if (provider === "codex") {
+      try {
+        if (!translatedBody.instructions || !String(translatedBody.instructions).trim()) {
+          translatedBody.instructions = getStrippedCodexInstructions();
+        }
+      } catch {}
+    }
+    if (applyRea(translatedBody, finalFormat)) xf.push("rea");
   }
 
   // Prompt Injection (9Router Pro): injections resolved by the caller —

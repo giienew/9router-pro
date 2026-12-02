@@ -2,9 +2,33 @@ import { v4 as uuidv4 } from "uuid";
 import { getAdapter } from "../driver.js";
 import { keyAccessFromColumns, keyAccessToColumns } from "@/shared/utils/keyAccess.js";
 import { hashApiKey, isHashedApiKey, verifyApiKeyHash } from "@/shared/utils/apiKey.js";
+import { encryptValue, decryptValue, isKeyConfigured } from "@/lib/atRestCrypto.js";
 import { KEY_ACCESS_UNRESTRICTED } from "@/shared/constants/keyAccess.js";
 import { invalidateModelsListCache } from "@/sse/services/modelsListCache.js";
 import { isInternalApiToken } from "@/lib/auth/internalToken.js";
+
+// keyEnc column (reveal envelopes) is declared in src/lib/db/schema.js in
+// the live tree, but pro.31's schema does not have it yet — and schema.js
+// is outside this file's scope. Until that one-line addition lands, make
+// sure the column exists here, lazily, before any statement touches it:
+// without this, an INSERT/UPDATE/SELECT naming keyEnc would throw
+// ("no such column") on a pro.31 database. PRAGMA + ADD COLUMN, both
+// best-effort; false means "no envelope support on this DB" and callers
+// fall back to the pre-envelope behaviour (keyEnc stays NULL, keys stay
+// uncopyable until regenerate). Once schema.js declares the column, this
+// is a no-op PRAGMA check.
+function ensureKeyEncColumn(db) {
+  try {
+    if (!db || typeof db.all !== "function") return false;
+    const cols = db.all(`PRAGMA table_info(apiKeys)`) || [];
+    if (cols.some((c) => c?.name === "keyEnc")) return true;
+    const exec = typeof db.exec === "function" ? db.exec.bind(db) : db.run.bind(db);
+    exec(`ALTER TABLE apiKeys ADD COLUMN keyEnc TEXT`);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // Audit item 3 — lazy migration: the live DB stores router keys in
 // PLAINTEXT today. On the first successful validation of a still-plaintext
@@ -15,8 +39,16 @@ import { isInternalApiToken } from "@/lib/auth/internalToken.js";
 function migrateStoredKeyToHash(db, row) {
   try {
     const hashed = hashApiKey(row.key);
-    const res = db.run(`UPDATE apiKeys SET key = ? WHERE id = ? AND key = ?`, [hashed, row.id, row.key]);
-    if ((res?.changes ?? 0) > 0) return { ...row, key: hashed };
+    // Re-audit 2026-11-21: the raw value is in hand RIGHT NOW — store its
+    // envelope too, or the key can never be copied again after this hash.
+    // (4 live keys were still plaintext because they'd never been validated
+    // since the migration landed; their raw values would have been lost.)
+    // Only when the credential key is configured and no envelope exists yet.
+    const enc = !row.keyEnc && isKeyConfigured() ? encryptValue(row.key) : null;
+    const res = enc && ensureKeyEncColumn(db)
+      ? db.run(`UPDATE apiKeys SET key = ?, keyEnc = ? WHERE id = ? AND key = ?`, [hashed, enc, row.id, row.key])
+      : db.run(`UPDATE apiKeys SET key = ? WHERE id = ? AND key = ?`, [hashed, row.id, row.key]);
+    if ((res?.changes ?? 0) > 0) return { ...row, key: hashed, keyEnc: enc || row.keyEnc || null };
   } catch {}
   return null;
 }
@@ -32,6 +64,8 @@ function rowToKey(row) {
     createdAt: row.createdAt,
     expiresAt: row.expiresAt || null,
     access: keyAccessFromColumns(row.accessRestricted, row.accessAllow),
+    // Reveal: boolean only — the envelope itself never leaves the repo.
+    hasReveal: !!row.keyEnc,
   };
 }
 
@@ -56,6 +90,31 @@ export async function getApiKeyById(id) {
   const db = await getAdapter();
   const row = db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]);
   return rowToKey(row);
+}
+
+// Reveal (Appsheet complaint 2026-11-21): read the encrypted copy of a
+// key's raw value. Returns null when the key predates the keyEnc column
+// (unrecoverable) or no credential key is configured. Only the
+// dashboard-gated POST /api/keys/[id]/reveal may call this — never a
+// list/read route, never an API-key-authenticated caller.
+export async function getApiKeyEncById(id) {
+  const db = await getAdapter();
+  if (!ensureKeyEncColumn(db)) return null;
+  const row = db.get(`SELECT keyEnc FROM apiKeys WHERE id = ?`, [id]);
+  return row?.keyEnc || null;
+}
+
+// Decrypt a stored envelope back to the raw key. Returns null when there
+// is no envelope OR decryption fails (wrong/absent credential key) — the
+// two cases are intentionally NOT distinguished here: the caller (reveal
+// route) checks getApiKeyEncById first, so a null here with a present
+// envelope means "decrypt failed", never "key predates the feature".
+// Never throws, never returns the envelope itself.
+export function decryptStoredApiKey(keyEnc) {
+  if (!keyEnc || typeof keyEnc !== "string") return null;
+  const out = decryptValue(keyEnc);
+  if (!out || out === keyEnc) return null;
+  return out;
 }
 
 // Used by the /v1 handlers to read the presented key's access settings.
@@ -113,16 +172,33 @@ export async function createApiKey(name, machineId, opts = {}) {
     access: { restricted: false, allow: [] },
   };
   const cols = keyAccessToColumns(KEY_ACCESS_UNRESTRICTED);
-  db.run(
-    `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, accessRestricted, accessAllow) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [apiKey.id, storedKey, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, expiresAt, cols.accessRestricted, cols.accessAllow]
-  );
+  // Reveal (Appsheet complaint 2026-11-21): store an encrypted copy of
+  // the raw key so it can be copied again later. Only when the credential
+  // key is configured — encryptValue without it returns plaintext, which
+  // must never be stored. NULL means "not copyable" (reveal 410s).
+  const hasKeyEnc = ensureKeyEncColumn(db);
+  const keyEnc = hasKeyEnc && isKeyConfigured() ? encryptValue(key) : null;
+  if (hasKeyEnc) {
+    db.run(
+      `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, accessRestricted, accessAllow, keyEnc) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [apiKey.id, storedKey, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, expiresAt, cols.accessRestricted, cols.accessAllow, keyEnc]
+    );
+  } else {
+    db.run(
+      `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, accessRestricted, accessAllow) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [apiKey.id, storedKey, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, expiresAt, cols.accessRestricted, cols.accessAllow]
+    );
+  }
   invalidateModelsListCache();
   return apiKey;
 }
 
 export async function updateApiKey(id, data) {
   const db = await getAdapter();
+  // Ensure the envelope column exists BEFORE the SELECT below, so a row
+  // read inside the transaction already carries its keyEnc (otherwise a
+  // plain name/active update would silently clear a live envelope).
+  const hasKeyEnc = ensureKeyEncColumn(db);
   let result = null;
   db.transaction(() => {
     const row = db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]);
@@ -136,11 +212,25 @@ export async function updateApiKey(id, data) {
       typeof merged.key === "string" && merged.key && !isHashedApiKey(merged.key)
         ? hashApiKey(merged.key)
         : merged.key;
+    // Reveal: a new plaintext value also rotates the encrypted copy so
+    // the new key stays copyable; without a credential key it clears to
+    // NULL (never plaintext). A round-tripped hash keeps the old envelope.
+    const isNewPlaintext = typeof merged.key === "string" && merged.key && !isHashedApiKey(merged.key);
+    const nextKeyEnc = isNewPlaintext
+      ? (hasKeyEnc && isKeyConfigured() ? encryptValue(merged.key) : null)
+      : (row.keyEnc || null);
     const cols = keyAccessToColumns(merged.access);
-    db.run(
-      `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, expiresAt = ?, accessRestricted = ?, accessAllow = ? WHERE id = ?`,
-      [storedKey, merged.name, merged.machineId, merged.isActive ? 1 : 0, merged.expiresAt || null, cols.accessRestricted, cols.accessAllow, id]
-    );
+    if (hasKeyEnc) {
+      db.run(
+        `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, expiresAt = ?, accessRestricted = ?, accessAllow = ?, keyEnc = ? WHERE id = ?`,
+        [storedKey, merged.name, merged.machineId, merged.isActive ? 1 : 0, merged.expiresAt || null, cols.accessRestricted, cols.accessAllow, nextKeyEnc, id]
+      );
+    } else {
+      db.run(
+        `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, expiresAt = ?, accessRestricted = ?, accessAllow = ? WHERE id = ?`,
+        [storedKey, merged.name, merged.machineId, merged.isActive ? 1 : 0, merged.expiresAt || null, cols.accessRestricted, cols.accessAllow, id]
+      );
+    }
     result = rowToKey(db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]));
   });
   if (result) invalidateModelsListCache();

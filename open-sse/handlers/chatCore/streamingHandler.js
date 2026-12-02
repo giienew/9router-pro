@@ -49,13 +49,44 @@ function buildTransformStream({ provider, sourceFormat, targetFormat, userAgent,
  * Handle streaming response — pipe provider SSE through transform stream to client.
  */
 export async function handleStreamingResponse({ providerResponse, provider, model, sourceFormat, targetFormat, userAgent, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, pxpipe, reqTag, log, credentials }) {
-  if (onRequestSuccess) {
+  // A3: do NOT declare success on entry. A 200 with an HTML error page,
+  // an empty stream, or a stream that dies before delivering anything
+  // must not clear the account's error state — the non-streaming handler
+  // already waits for a parsed successful body, and streaming must wait
+  // for real content the same way. Success is declared at most once,
+  // from the wrapped onStreamComplete below, only when the completed
+  // stream carried real content (text/thinking) or a usage report (a
+  // tool-call-only turn carries neither in the completion payload, but
+  // its usage trailer proves the upstream served the request). The
+  // flaky guard in chat.js is untouched: a degenerate stream is still
+  // retried on another account without marking this one unavailable.
+  let requestSuccessFired = false;
+  const fireRequestSuccess = () => {
+    if (requestSuccessFired || !onRequestSuccess) return;
+    requestSuccessFired = true;
     Promise.resolve()
       .then(onRequestSuccess)
       .catch(err => {
         console.error("[ChatCore] onRequestSuccess failed:", err?.message || err);
       });
-  }
+  };
+  const hasRealContent = (contentObj, usage) => {
+    if (typeof contentObj?.content === "string" && contentObj.content.trim()) return true;
+    if (typeof contentObj?.thinking === "string" && contentObj.thinking.trim()) return true;
+    if (usage && typeof usage === "object") {
+      return Object.values(usage).some((v) => typeof v === "number" && v > 0);
+    }
+    return false;
+  };
+  const wrappedOnStreamComplete = onStreamComplete
+    ? (contentObj, usage, ttftAt) => {
+        try {
+          onStreamComplete(contentObj, usage, ttftAt);
+        } finally {
+          if (hasRealContent(contentObj, usage)) fireRequestSuccess();
+        }
+      }
+    : null;
 
   // When upstream returns HTML/text instead of SSE (e.g. Cloudflare 5xx error
   // page), piping it through the SSE transform stream causes Next.js
@@ -84,7 +115,7 @@ export async function handleStreamingResponse({ providerResponse, provider, mode
     };
   }
 
-  const transformStream = buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, customToolNames, model, connectionId, body, onStreamComplete, apiKey, credentials });
+  const transformStream = buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, customToolNames, model, connectionId, body, onStreamComplete: wrappedOnStreamComplete, apiKey, credentials });
 
   // Terminal bytes when the stream aborts after HTTP 200 was already sent, so the
   // client sees a real error instead of a silently truncated stream.

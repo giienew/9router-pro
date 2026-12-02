@@ -89,6 +89,11 @@ export const TABLES = {
       accessAllow: "TEXT",
       // Per-key policy (P3-26): ISO expiry; NULL = never expires.
       expiresAt: "TEXT",
+      // Encrypted key envelope (AES-256-GCM, PRO_CREDENTIAL_KEY):
+      // makes a key copyable after create/regenerate without storing
+      // plaintext. Canonical home; apiKeysRepo.ensureKeyEncColumn()
+      // backfills it lazily on pro.31 databases.
+      keyEnc: "TEXT",
     },
     indexes: [
       "CREATE INDEX IF NOT EXISTS idx_ak_key ON apiKeys(key)",

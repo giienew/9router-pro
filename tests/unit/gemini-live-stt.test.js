@@ -434,6 +434,11 @@ describe("App-layer custom transport resolution (stt.js)", () => {
         getCustomModels: async () => ([{
           providerAlias: "gemini", id: "probe-sttjs-1", type: "stt", transport: "gemini-live",
         }]),
+        // getModelInfo stays REAL and imports getProviderNodes from
+        // localDb (model.js:27 findNodeByPrefix) — the mock must provide
+        // it or the import binding is undefined and getModelInfo throws
+        // before the stt code runs. No custom nodes exist in this test.
+        getProviderNodes: async () => ([]),
       }));
       vi.doMock(AUTH, () => ({
         extractApiKey: () => null,
@@ -442,6 +447,10 @@ describe("App-layer custom transport resolution (stt.js)", () => {
           apiKey: "AIza-TEST", connectionId: "c1", connectionName: "t", providerSpecificData: {},
         }),
         markAccountUnavailable: async () => ({ shouldFallback: false }),
+        // stt.js calls clearAccountError on the success path (A7); the
+        // mock must provide it or the success return throws and the
+        // handler answers 502 "STT credential or transport failure".
+        clearAccountError: async () => {},
       }));
       // getModelInfo stays REAL: "gemini/..." is a reserved-prefix passthrough,
       // so the parse→route hop in the chain is exercised, not stubbed.

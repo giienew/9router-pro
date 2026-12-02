@@ -291,11 +291,13 @@ export async function GET(request, { params }) {
       // endpoint; the browser only ever sees the user-facing fields.
       // Prefer the verifier the provider's requestDeviceCode generated for
       // itself (qoder rolls its own PKCE pair); fall back to the generic one.
+      // The per-attempt poll URL (Mistral) is stripped from the browser
+      // response the same way and stored server-side next to the verifier.
       const codeVerifier = deviceData.codeVerifier || authData.codeVerifier;
-      const { codeVerifier: _droppedVerifier, ...deviceFields } = deviceData || {};
+      const { codeVerifier: _droppedVerifier, _pollUrl, ...deviceFields } = deviceData || {};
       const pollKey = deviceData?.device_code || deviceData?.user_code;
       if (pollKey && codeVerifier) {
-        storeDeviceCodeSession(pollKey, { codeVerifier, provider });
+        storeDeviceCodeSession(pollKey, { codeVerifier, provider, pollUrl: _pollUrl });
       }
       return NextResponse.json(deviceFields);
     }
@@ -585,6 +587,15 @@ export async function POST(request, { params }) {
       } else if (provider === "kiro") {
         // Kiro needs extraData (clientId, clientSecret) from device code response
         result = await pollForToken(provider, deviceCode, null, extraData);
+      } else if (provider === "mistral") {
+        // Mistral polls a per-attempt console URL stored server-side at
+        // device-code time (never round-tripped through the browser).
+        if (!resolvedVerifier) {
+          return NextResponse.json({ error: "Missing code verifier" }, { status: 400 });
+        }
+        result = await pollForToken(provider, deviceCode, resolvedVerifier, {
+          _pollUrl: stored?.pollUrl,
+        });
       } else if (provider === "qoder" || provider === "qoder-cn") {
         // Qoder needs both the PKCE verifier (codeVerifier) and the machineId
         // captured at device-code time (extraData._qoderMachineId) so

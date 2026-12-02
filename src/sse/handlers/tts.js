@@ -1,6 +1,6 @@
 import {
   extractApiKey, isValidApiKey,
-  getProviderCredentials, markAccountUnavailable,
+  getProviderCredentials, markAccountUnavailable, clearAccountError,
 } from "../services/auth.js";
 import { resolveComboMemberAttemptCap, createAttemptLimiter, accountExhaustedResponse } from "../services/memberFailover.js";
 import { getSettings } from "@/lib/localDb";
@@ -149,6 +149,10 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, st
     const result = await handleTtsCore({ provider, model, input: body.input, credentials, responseFormat, language, style });
 
     if (result.success) {
+      // A7: a successful TTS turn proves the credential alive — clear its
+      // error state like every other handler (chat, embeddings, image,
+      // systemone, video, search, fetch) does on success.
+      await clearAccountError(credentials.connectionId, credentials, model);
       recordModalityUsage({
         provider, model, connectionId: credentials.connectionId, ...usageCtx,
         tokens: { prompt_tokens: estimateTokensFromText(body.input), completion_tokens: 0 },

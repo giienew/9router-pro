@@ -39,7 +39,7 @@ function createSilentWavFile() {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-async function getInternalHeaders() {
+export async function getInternalHeaders() {
   // Router keys are hashed at rest, so a stored user key is no longer a
   // usable plaintext credential. Use the server-side internal service
   // token (accepted by validateApiKey, never exposed via API).

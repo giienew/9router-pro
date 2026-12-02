@@ -4,7 +4,8 @@
  * Also triggered by 409/429 error handler to sync exact resetAt from upstream.
  */
 
-import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
+import { resolveConnectionProxyConfig, resolveEffectiveConnectionProxyConfig } from "@/lib/network/connectionProxy";
+import { getSettings } from "@/lib/localDb";
 import { getAntigravityUsage } from "open-sse/services/usage/google.js";
 import * as log from "../utils/logger.js";
 
@@ -184,9 +185,13 @@ export function getAntigravityQuotaCache() {
 /**
  * Refresh quota for a single antigravity connection from upstream API.
  * Updates in-memory cache only. Cache expiry is the upstream model resetAt.
+ * @param {object|null} [providerOverride] - settings.providerStrategies.antigravity
+ *   entry; when omitted it is loaded from settings, so the provider-level
+ *   proxy pool wins over the per-connection pool here too, exactly as at
+ *   inference time. An explicit per-connection "__none__" still stays DIRECT.
  * @returns {object|null} quotas map or null on failure
  */
-export async function refreshAntigravityQuota(connectionId, accessToken, providerSpecificData) {
+export async function refreshAntigravityQuota(connectionId, accessToken, providerSpecificData, providerOverride = null) {
   const now = Date.now();
   // Coalesce concurrent refreshes before applying the interval gate.
   const inflight = inflightRefresh.get(connectionId);
@@ -200,7 +205,7 @@ export async function refreshAntigravityQuota(connectionId, accessToken, provide
 
   // Record every attempt so failed quota calls cannot amplify an upstream 429 burst.
   lastRefreshAt.set(connectionId, now);
-  const promise = _doRefresh(connectionId, accessToken, providerSpecificData, now);
+  const promise = _doRefresh(connectionId, accessToken, providerSpecificData, now, providerOverride);
   inflightRefresh.set(connectionId, promise);
   try {
     return await promise;
@@ -209,9 +214,26 @@ export async function refreshAntigravityQuota(connectionId, accessToken, provide
   }
 }
 
-async function _doRefresh(connectionId, accessToken, providerSpecificData, now) {
+async function _doRefresh(connectionId, accessToken, providerSpecificData, now, providerOverride = null) {
   try {
-    const proxyCfg = await resolveConnectionProxyConfig(providerSpecificData || {});
+    // Provider-level proxy pool wins over the per-connection pool here too.
+    // A caller-supplied override is used as-is; otherwise it is loaded from
+    // settings (best-effort — without it, only the per-connection pool applies).
+    let override = providerOverride;
+    if (override === null || override === undefined) {
+      try {
+        const settings = await getSettings();
+        override = (settings?.providerStrategies || {}).antigravity || {};
+      } catch { override = {}; }
+    }
+    // The new helper may be absent under a partial mock; merely accessing
+    // the binding throws there, so probe it inside try/catch. A real
+    // resolution error from the helper itself still propagates.
+    let resolveEffective = null;
+    try { resolveEffective = resolveEffectiveConnectionProxyConfig; } catch { /* helper unavailable — per-connection pool only */ }
+    const proxyCfg = resolveEffective
+      ? await resolveEffective("antigravity", providerSpecificData || {}, override)
+      : await resolveConnectionProxyConfig(providerSpecificData || {});
     const proxyOptions = {
       connectionProxyEnabled: proxyCfg.connectionProxyEnabled === true,
       connectionProxyUrl: proxyCfg.connectionProxyUrl || "",
@@ -240,14 +262,16 @@ async function _doRefresh(connectionId, accessToken, providerSpecificData, now) 
 /**
  * Handle Antigravity 409/429 — refresh RAM cache and return model resetAt when exhausted.
  * Called from chat handler error path.
+ * @param {object|null} [providerOverride] - settings.providerStrategies.antigravity
+ *   entry, forwarded to the quota refresh; omitted = loaded from settings.
  * @returns {number|null} resetAt timestamp ms (for resetsAtMs passthrough) or null
  */
-export async function handleAntigravityQuotaError(connectionId, status, model, accessToken, providerSpecificData) {
+export async function handleAntigravityQuotaError(connectionId, status, model, accessToken, providerSpecificData, providerOverride = null) {
   log.info("AG_QUOTA", `${connectionId.slice(0, 8)} | ${status} on ${model} — refreshing quota`);
 
   // Throttle applies to error paths too: one quota request per account/30s.
   // The first 409/429 populates cache; concurrent or repeated errors reuse it.
-  const quotas = await refreshAntigravityQuota(connectionId, accessToken, providerSpecificData);
+  const quotas = await refreshAntigravityQuota(connectionId, accessToken, providerSpecificData, providerOverride);
   const quota = getAntigravityModelQuota(quotas, model);
 
   // Strike breaker: count every 429 whose quota reading is either optimistic

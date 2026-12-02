@@ -3,6 +3,7 @@ import { OAUTH_ENDPOINTS, GITHUB_COPILOT, buildKimiHeaders } from "../../config/
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { dedupRefresh } from "./dedup.js";
 import { buildExternalIdpRefreshParams } from "../../../src/lib/oauth/kiroExternalIdp.js";
+import { buildKiroIdentityHeaders } from "../../shared/kiroIdentity.js";
 import { resolveAwsRegion } from "../../../src/lib/oauth/constants/oauth.js";
 
 let _xaiServiceSingleton = null;
@@ -437,7 +438,10 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
-      "User-Agent": "kiro-cli/1.0.0",
+      // Kiro's client-version gate rejects the old kiro-cli/1.0.0 identity —
+      // the social refresh must identify as the current Kiro IDE like every
+      // other Kiro call (upstream: send the IDE identity on token refresh).
+      ...buildKiroIdentityHeaders({ refreshToken }),
     },
     body: JSON.stringify({
       refreshToken: refreshToken,

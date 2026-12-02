@@ -299,6 +299,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         "minimax-code",
         "minimax-code-global",
         "nous",
+        "mistral",
       ];
       if (deviceCodeProviders.includes(provider)) {
         setIsDeviceCode(true);

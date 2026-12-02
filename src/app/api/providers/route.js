@@ -37,8 +37,15 @@ function normalizeProxyConfig(body = {}) {
 }
 
 async function normalizeProxyPoolId(proxyPoolId) {
-  if (proxyPoolId === undefined || proxyPoolId === null || proxyPoolId === "" || proxyPoolId === "__none__") {
+  if (proxyPoolId === undefined || proxyPoolId === null || proxyPoolId === "") {
     return { proxyPoolId: null };
+  }
+
+  // "__none__" is a real marker, not "no pool": it means this key is
+  // explicitly DIRECT and must never inherit a provider-level pool.
+  // Persist it as-is so the guard in resolveEffectiveProxyPoolId can fire.
+  if (proxyPoolId === "__none__") {
+    return { proxyPoolId: "__none__" };
   }
 
   const normalizedId = String(proxyPoolId).trim();

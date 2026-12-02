@@ -182,7 +182,10 @@ async function toggleHeadroom(currentlyOn) {
 
 /**
  * Reset dashboard password to default via server API (writes the live SQLite DB).
- * After reset, user can log in with the default password "123456".
+ * After reset, user can log in LOCALLY with the default password "123456"
+ * (remote login with the default is refused by design) and must set a new
+ * password before entering the dashboard. Must match
+ * DEFAULT_DASHBOARD_PASSWORD in src/lib/auth/dashboardSession.js.
  */
 async function resetPassword() {
   const ok = await confirm(`Reset dashboard password to default "${DEFAULT_PASSWORD}"?`);
@@ -194,7 +197,7 @@ async function resetPassword() {
 
   const result = await api.resetPassword();
   if (result.success) {
-    showStatus(`Password reset. Default: ${DEFAULT_PASSWORD}`, "success");
+    showStatus(`Password reset. Log in locally with default: ${DEFAULT_PASSWORD}, then set a new password.`, "success");
   } else {
     showStatus(`Failed to reset password: ${result.error}`, "error");
   }

@@ -2,9 +2,9 @@
 import "open-sse/index.js";
 import { apiErrorBody } from "@/lib/apiError";
 
-import { getProviderConnectionById } from "@/lib/localDb";
+import { getProviderConnectionById, getSettings } from "@/lib/localDb";
 import { consumeCodexRateLimitResetCredit, getCodexRateLimitResetCredits } from "open-sse/services/usage.js";
-import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
+import { resolveConnectionProxyConfig, resolveEffectiveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { refreshAndUpdateCredentials } from "../route.js";
 
 const AUTH_EXPIRED_PATTERNS = ["expired", "authentication", "unauthorized", "401", "re-authorize"];
@@ -70,7 +70,22 @@ async function getCodexConnection(connectionId) {
     return { response: Response.json({ error: "Codex reset credits require an OAuth or access-token connection." }, { status: 400 }) };
   }
 
-  const proxyConfig = await resolveConnectionProxyConfig(connection.providerSpecificData);
+  // Provider-level proxy pool wins over the per-connection pool here too,
+  // exactly as at inference time. Settings load is best-effort: without
+  // it, only the per-connection pool applies.
+  let providerOverride = {};
+  try {
+    const settings = await getSettings();
+    providerOverride = (settings?.providerStrategies || {})[connection.provider] || {};
+  } catch { /* settings unavailable — per-connection pool only */ }
+  // The new helper may be absent under a partial mock; merely accessing
+  // the binding throws there, so probe it inside try/catch. A real
+  // resolution error from the helper itself still propagates.
+  let resolveEffective = null;
+  try { resolveEffective = resolveEffectiveConnectionProxyConfig; } catch { /* helper unavailable — per-connection pool only */ }
+  const proxyConfig = resolveEffective
+    ? await resolveEffective(connection.provider, connection.providerSpecificData, providerOverride)
+    : await resolveConnectionProxyConfig(connection.providerSpecificData);
   const proxyOptions = {
     connectionProxyEnabled: proxyConfig.connectionProxyEnabled === true,
     connectionProxyUrl: proxyConfig.connectionProxyUrl || "",

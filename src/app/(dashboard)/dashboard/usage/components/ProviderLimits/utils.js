@@ -699,6 +699,26 @@ export function parseQuotaData(provider, data) {
         }
         break;
 
+      case "mistral":
+        // Vibe / Studio-API budget meters are money budgets: forward
+        // remainingPercentage only (never absolute remaining — the UI
+        // treats it as a percent) plus the currency unit for the
+        // "used / total CUR" label.
+        if (data.quotas) {
+          Object.entries(data.quotas).forEach(([name, quota]) => {
+            normalizedQuotas.push({
+              name,
+              used: quota.used || 0,
+              total: quota.total || 0,
+              resetAt: quota.resetAt || null,
+              remainingPercentage: quota.remainingPercentage,
+              currency: quota.currency || quota.unit || undefined,
+              unit: quota.unit || quota.currency || undefined,
+            });
+          });
+        }
+        break;
+
       case "groq":
         // Requests/Tokens rate-limit windows from response headers — absolute
         // used/total (calculatePercentage derives the bar), like Codex/Kiro.
@@ -755,6 +775,30 @@ export function parseQuotaData(provider, data) {
         // Service already returns dashboard-shaped rows: a credits balance
         // (isCreditBalance → 💰 with the amount as total) plus M Plan rate
         // windows as 0-100 percent rows. Pass through, preserving extras.
+        if (data.quotas) {
+          Object.entries(data.quotas).forEach(([name, quota]) => {
+            normalizedQuotas.push({
+              name,
+              used: quota.used || 0,
+              total: quota.total || 0,
+              remaining: quota.remaining,
+              remainingPercentage: quota.remainingPercentage,
+              resetAt: quota.resetAt || null,
+              message: quota.message,
+              isCreditBalance: quota.isCreditBalance,
+              currency: quota.currency,
+            });
+          });
+        }
+        break;
+
+      case "deeprelay":
+      case "opendesign-go":
+        // Subscription/weekly pools as 0–100 percent rows + a wallet-balance
+        // credit row (isCreditBalance → 💰 with the amount as total).
+        // Forward remainingPercentage + message (burn rate / credit counts);
+        // the generic fallback would derive the bar from used/total and
+        // invert the balance row.
         if (data.quotas) {
           Object.entries(data.quotas).forEach(([name, quota]) => {
             normalizedQuotas.push({

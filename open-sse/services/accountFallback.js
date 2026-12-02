@@ -157,12 +157,21 @@ export function getModelLockKey(model) {
 /**
  * Check if a model lock on a connection is still active.
  * Reads flat field `modelLock_${model}` (or `modelLock___all` when model=null).
+ * Either lock counts: an expired per-model timestamp must not shadow a
+ * still-active account-wide lock (the old `a || b` pick used the expired
+ * per-model value because it is truthy, and never consulted __all).
  */
 export function isModelLockActive(connection, model) {
+  if (!connection) return false;
+  const now = Date.now();
   const key = getModelLockKey(model);
-  const expiry = connection[key] || connection[MODEL_LOCK_ALL];
-  if (!expiry) return false;
-  return new Date(expiry).getTime() > Date.now();
+  const perModelExpiry = connection[key];
+  if (perModelExpiry && new Date(perModelExpiry).getTime() > now) return true;
+  if (model) {
+    const allExpiry = connection[MODEL_LOCK_ALL];
+    if (allExpiry && new Date(allExpiry).getTime() > now) return true;
+  }
+  return false;
 }
 
 /**

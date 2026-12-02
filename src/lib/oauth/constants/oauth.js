@@ -67,6 +67,13 @@ export const GITHUB_CONFIG = { ...PROVIDER_OAUTH["github"] };
 // Kiro OAuth Configuration (multi-method: AWS Builder ID / IDC / Social / Import Token)
 export const KIRO_CONFIG = { ...PROVIDER_OAUTH["kiro"] };
 
+// Mistral OAuth Configuration (Vibe PKCE device flow).
+// POST console.mistral.ai/api/vibe/sign-in {code_challenge, S256} mints a
+// process; the user approves at sign_in_url; polling poll_url yields an
+// exchange_token; POST .../sign-in/{process_id}/exchange mints the key.
+// Endpoints live in the registry oauth block (PROVIDER_OAUTH["mistral"]).
+export const MISTRAL_CONFIG = { ...PROVIDER_OAUTH["mistral"] };
+
 // AWS region allowlist pattern — prevents SSRF via region injection into upstream URLs (GHSA-6mwv-4mrm-5p3m)
 export const AWS_REGION_PATTERN = /^[a-z]{2}-[a-z]+-\d{1,2}$/;
 
