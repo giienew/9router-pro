@@ -29,7 +29,7 @@ describe("DefaultExecutor.buildHeaders() — claude provider", () => {
       headers["Anthropic-Version"] === "2023-06-01" ||
       headers["anthropic-version"] === "2023-06-01";
     expect(hasVersion).toBe(true);
-    expect(headers["User-Agent"]).toBe("claude-cli/2.1.322 (external, sdk-cli)");
+    expect(headers["User-Agent"]).toBe("claude-cli/2.1.337 (external, cli)");
   });
 
   it("includes heavy-agent beta flags for claude-opus-5", () => {
@@ -305,59 +305,82 @@ describe("proxyAwareFetch — api.anthropic.com routing", () => {
   });
 
   it("falls back gracefully when got-scraping throws on non-streaming path", async () => {
-    vi.doMock("got-scraping", () => {
-      const fn = vi.fn().mockRejectedValue(new Error("TLS error"));
-      fn.stream = vi.fn();
-      return { gotScraping: fn };
-    });
+    // got-scraping is deliberately disabled in proxyFetch.js — the live path
+    // is the package's own undici fetch. The directFetch seam is the designed
+    // injection point, so no real network is touched here.
+    // Strip egress proxy env vars: otherwise getEnvProxyUrl would resolve a
+    // proxy and the directFetch branch would not run.
+    const PROXY_ENV_VARS = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"];
+    const savedEnv = {};
+    for (const k of PROXY_ENV_VARS) {
+      if (process.env[k] !== undefined) savedEnv[k] = process.env[k];
+      delete process.env[k];
+    }
+    try {
+      vi.resetModules();
+      const { proxyAwareFetch } = await import("open-sse/utils/proxyFetch.js");
+      const directFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        headers: new Headers(),
+        body: null,
+        text: async () => "{}",
+        json: async () => ({}),
+      });
 
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      headers: new Headers(),
-      body: null,
-      text: async () => "{}",
-      json: async () => ({}),
-    });
+      const res = await proxyAwareFetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+        directFetch,
+      });
 
-    vi.resetModules();
-    const { proxyAwareFetch } = await import("open-sse/utils/proxyFetch.js");
-
-    const res = await proxyAwareFetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-
-    expect(res.ok).toBe(true);
-    globalThis.fetch = originalFetch;
+      expect(directFetch).toHaveBeenCalledOnce();
+      expect(res.ok).toBe(true);
+    } finally {
+      for (const k of PROXY_ENV_VARS) delete process.env[k];
+      Object.assign(process.env, savedEnv);
+    }
   });
 
   it("does NOT route non-Anthropic hosts through gotScraping", async () => {
     const gotScrapingMock = vi.fn();
     vi.doMock("got-scraping", () => ({ gotScraping: gotScrapingMock }));
 
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      headers: new Headers(),
-      body: null,
-      text: async () => "{}",
-      json: async () => ({}),
-    });
+    // Strip egress proxy env vars: otherwise getEnvProxyUrl would resolve a
+    // proxy and the directFetch branch would not run.
+    const PROXY_ENV_VARS = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"];
+    const savedEnv = {};
+    for (const k of PROXY_ENV_VARS) {
+      if (process.env[k] !== undefined) savedEnv[k] = process.env[k];
+      delete process.env[k];
+    }
+    try {
+      vi.resetModules();
+      const { proxyAwareFetch } = await import("open-sse/utils/proxyFetch.js");
+      const directFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        headers: new Headers(),
+        body: null,
+        text: async () => "{}",
+        json: async () => ({}),
+      });
 
-    vi.resetModules();
-    const { proxyAwareFetch } = await import("open-sse/utils/proxyFetch.js");
+      await proxyAwareFetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+        directFetch,
+      });
 
-    await proxyAwareFetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-
-    expect(gotScrapingMock).not.toHaveBeenCalled();
+      expect(gotScrapingMock).not.toHaveBeenCalled();
+      expect(directFetch).toHaveBeenCalledOnce();
+    } finally {
+      for (const k of PROXY_ENV_VARS) delete process.env[k];
+      Object.assign(process.env, savedEnv);
+    }
   });
 });

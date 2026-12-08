@@ -105,4 +105,24 @@ describe("auth quarantine", () => {
     expect(row.quarantineReason).toBeNull();
     expect(row.quarantinedAt).toBeNull();
   });
+
+  it("402 locks EVERY model on the connection for a day, never quarantines, and a success clears it", async () => {
+    const conn = await freshConn("qtest6");
+    const before = Date.now();
+    await auth.markAccountUnavailable(conn.id, 402, "You need a subscription to access this API.", "qtest6", "qtest6/m");
+    const row = await readConn(conn.id);
+    // Account-wide lock (modelLock___all), ~24h out — not a per-model lock.
+    const allUntil = new Date(row["modelLock___all"]).getTime();
+    expect(allUntil).toBeGreaterThan(before + 23 * 60 * 60 * 1000);
+    expect(allUntil).toBeLessThanOrEqual(before + 24 * 60 * 60 * 1000 + 60 * 1000);
+    expect(row["modelLock_qtest6/m"]).toBeFalsy();
+    // 402 is payment, not a dead credential: no quarantine, still active.
+    expect(row.isActive).toBe(true);
+    expect(row.consecutiveAuthFailures || 0).toBe(0);
+    // A topped-up key returns: first success clears the account-wide lock.
+    await auth.clearAccountError(conn.id, await readConn(conn.id), "qtest6/m");
+    const cleared = await readConn(conn.id);
+    expect(cleared["modelLock___all"]).toBeFalsy();
+    expect(cleared.testStatus).toBe("active");
+  });
 });

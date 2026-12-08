@@ -58,6 +58,19 @@ describe("checkFallbackError — request-scoped vs account-scoped failures", () 
     });
   });
 
+  it("holds a billing-exhausted (402) account out for a full day, not 2 minutes", () => {
+    // Mistral billing_no_api_budget_configured / Tokenharbor paid-model 402:
+    // no credit wording, so the 402 status rule fires. Billing exhaustion
+    // is account-wide and does not self-heal in minutes — a 2-minute lock
+    // meant the router kept re-picking exhausted accounts.
+    expect(checkFallbackError(402, "You need a subscription to access this API.")).toEqual({
+      shouldFallback: true, cooldownMs: 24 * 60 * 60 * 1000,
+    });
+    expect(checkFallbackError(402, "Payment Required")).toEqual({
+      shouldFallback: true, cooldownMs: 24 * 60 * 60 * 1000,
+    });
+  });
+
   it("provider-specific text rules still win over the short-circuit", () => {
     expect(checkFallbackError(400, "request illegal", 0, "codebuddy-intl")).toEqual({
       shouldFallback: true, cooldownMs: 2000, newBackoffLevel: 1,

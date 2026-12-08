@@ -495,7 +495,11 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
 
 /**
  * Mark account+model as unavailable — locks modelLock_${model} in DB.
- * All errors (429, 401, 5xx, etc.) lock per model, not per account.
+ * All errors (429, 401, 5xx, etc.) lock per model, not per account —
+ * except billing exhaustion (402), which locks EVERY model on the
+ * connection (modelLock___all): it is account-wide, so rotation must not
+ * serve the same credential under a different model name. A successful
+ * call still clears the account-wide lock via clearAccountError.
  * @param {string} connectionId
  * @param {number} status - HTTP status code from upstream
  * @param {string} errorText
@@ -535,9 +539,11 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
     shouldFallback = true;
     // C-5 (decision): an executor reset never SHORTENS the blind backoff —
     // the cooldown is max(reset, backoff), and the backoff level keeps
-    // escalating instead of resetting to 0. Antigravity quota resets keep
-    // their exact, uncapped value as the reset side of the max.
-    const resetCooldownMs = resolveProviderId(provider) === "antigravity"
+    // escalating instead of resetting to 0. Antigravity quota resets and
+    // Anthropic's unified 5h/7d windows keep their exact, uncapped value
+    // as the reset side of the max.
+    const providerId = resolveProviderId(provider);
+    const resetCooldownMs = providerId === "antigravity" || providerId === "claude"
       ? resetsAtMs - Date.now()
       : Math.min(resetsAtMs - Date.now(), MAX_RATE_LIMIT_COOLDOWN_MS);
     const backoff = checkFallbackError(status, errorText, backoffLevel, resolveProviderId(provider));
@@ -571,7 +577,15 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   }
 
   const reason = typeof errorText === "string" ? errorText.slice(0, 200) : "Provider error";
-  const lockUpdate = buildModelLockUpdate(githubResetAtMs ? null : model, cooldownMs);
+  // Billing exhaustion (402) is account-wide, not model-scoped: lock EVERY
+  // model on the connection (modelLock___all) so rotation cannot serve the same
+  // credential under a different model name. First successful call still clears
+  // the account-wide lock via clearAccountError.
+  // Exception: GitHub. A generic GitHub 402 is per-model (monthly usage for
+  // that model); the same account may still serve other models. Only GitHub's
+  // monthly-exhaustion text (githubResetAtMs) locks the whole account.
+  const isAccountWideBilling = status === 402 && resolveProviderId(provider) !== "github";
+  const lockUpdate = buildModelLockUpdate(githubResetAtMs || isAccountWideBilling ? null : model, cooldownMs);
 
   const update = {
     ...lockUpdate,

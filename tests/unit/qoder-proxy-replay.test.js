@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ProxyAgent } from "undici";
 
 vi.mock("../../open-sse/services/qoderModels.js", () => ({
   getQoderModelConfig: vi.fn(async () => ({ key: "auto", max_output_tokens: 32 })),
@@ -81,7 +82,10 @@ describe("Qoder signed inference transport", () => {
     expect(result.response.ok).toBe(true);
     await result.response.text();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(!!fetchMock.mock.calls[0][1].dispatcher).toBe(useProxy);
+    // The direct path now always carries the capped keep-alive Agent, so a
+    // dispatcher is present either way. What distinguishes the proxy path is
+    // a ProxyAgent; the direct path carries a plain Agent instead.
+    expect(fetchMock.mock.calls[0][1].dispatcher instanceof ProxyAgent).toBe(useProxy);
   });
 
   it("preserves caller cancellation without replaying the request", async () => {

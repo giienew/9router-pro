@@ -132,7 +132,7 @@ describe("catalog sync 0.5.109 → 0.5.119 — pricing + CLI version", () => {
   });
 
   it("advertises the Claude CLI version at the upstream floor", () => {
-    expect(CLAUDE_CLI_VERSION).toBe("2.1.322");
+    expect(CLAUDE_CLI_VERSION).toBe("2.1.337");
   });
 });
 
