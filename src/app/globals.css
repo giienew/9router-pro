@@ -288,19 +288,6 @@ input[type="range"].hue-slider::-moz-range-thumb {
   box-shadow: var(--shadow-neu-inset);
 }
 
-/* Prompt Injection template carousel: swipeable strip, no visible
-   scrollbar, cards snap to the left edge. */
-.pi-carousel {
-  scrollbar-width: none;
-  scroll-snap-type: x mandatory;
-}
-.pi-carousel::-webkit-scrollbar {
-  display: none;
-}
-.pi-carousel > * {
-  scroll-snap-align: start;
-}
-
 /* Segmented toggles, global: one inset track (like the reference's
    Toggle Off) holding a single floating gradient pill for the active
    choice — not two separate slabs with a seam. */

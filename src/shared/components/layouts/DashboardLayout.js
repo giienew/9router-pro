@@ -36,6 +36,11 @@ export default function DashboardLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const pathname = usePathname();
+  // Prompt Injection renders its sections as direct children of the page
+  // scroll container (no max-w-7xl wrapper) so the Templates section can
+  // be a scroll-snap area: the page snaps to it instead of resting with
+  // the first template row half-cut under the floating header pill.
+  const isPromptInjection = pathname === "/dashboard/prompt-injection";
   const notifications = useNotificationStore((state) => state.notifications);
   const removeNotification = useNotificationStore((state) => state.removeNotification);
 
@@ -136,8 +141,16 @@ export default function DashboardLayout({ children }) {
       {/* Main content */}
       <main className="flex flex-col flex-1 h-full min-w-0 relative transition-colors duration-300 isolate">
         <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} />
-        <div className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}>
-          <div className={`${pathname === "/dashboard/basic-chat" ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}`}>{children}</div>
+        <div
+          className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""} ${isPromptInjection ? "snap-y snap-proximity" : ""}`}
+        >
+          {pathname === "/dashboard/basic-chat" ? (
+            <div className="flex-1 w-full h-full flex flex-col">{children}</div>
+          ) : isPromptInjection ? (
+            children
+          ) : (
+            <div className="max-w-7xl mx-auto">{children}</div>
+          )}
         </div>
       </main>
       <WelcomeModal isOpen={welcomeOpen} onClose={closeWelcome} />

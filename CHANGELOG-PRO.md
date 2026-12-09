@@ -4,6 +4,15 @@ Pro releases are tagged `v<upstream>-pro.<n>` (e.g. `v0.5.104-pro.2`) and
 published as GitHub releases in this repo. The dashboard's update checker
 follows these releases.
 
+## v0.5.109-pro.33
+
+- **Claude OAuth fingerprint, upstream v0.5.128**: the Claude request shaping is ported from upstream — live CLI version lookup (6-hour cache, 2.1.337 floor), `CLAUDE_CODE_ENTRYPOINT=cli`, registry user agent `(external, cli)`, updated beta list, one 502 retry, outbound version rewrite in `proxyFetch`, identity guard and header finalization in the default handler, Claude error classification in combo and chat, an exact-reset cooldown in auth, and mid-conversation system-role preservation for opus/fable/sonnet-5-5/haiku-5-5. No MITM import was added.
+- **Billing-exhausted 402 hold-out, XRouter #57**: an HTTP 402 from a topped-out provider no longer parks the connection permanently. The account is held out of rotation on a 24-hour cooldown (`modelLock___all`) and returns automatically on first success after a top-up. Generic GitHub 402s stay model-scoped for 2 minutes; only monthly-exhaustion text locks the whole account until the next UTC month.
+- **proxyFetch dead keep-alive fix, upstream v0.5.116**: keep-alive TTL is capped at 4 seconds; a provably dead socket is replayed once on a fresh socket (never on a bare "fetch failed"); 502/network-error retries force a fresh socket; `stream_options` is stripped on non-streaming requests. The port keeps Pro's connect-timeout fail-fast behavior.
+- **Usage topology, rebuilt for screenshots**: the provider graph now has a larger center icon, a mathematically even circular layout (arc-length spacing, Ramanujan ellipse perimeter, correct node height), and a two-layer flow effect on lines that are carrying requests — a continuous stream plus one bright pulse per line, with flat depth instead of glow. Idle lines stay calm.
+- **Prompt Injection templates, mini grid**: the template carousel is now a compact grid — 8 mini cards per screen (4×2 on desktop, 2×4 on phone) with a scrollable area when there are more, and scroll-snap so a row never rests half-cut under the header.
+- **Tests**: 5,185 passed / 23 failed — the same pre-existing categories as pro.32 (codex/opencode/commandcode executors, image generation, reasoning injector, favicon utils, pair-strategy, live-network mimo-free, audit-m4 throttle, bulk-add-pool, param-support, plus file-level path/module issues), none in files this release touched.
+
 ## v0.5.109-pro.32
 
 - **Mistral provider**: OAuth via the Vibe device flow (PKCE) plus plan-quota display in the dashboard — connect a Mistral account from the Providers page and see its plan limits alongside usage. (Closes #4, requested by @AXGZ21.)

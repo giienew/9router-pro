@@ -169,6 +169,16 @@ Pro is designed to sit in front of an AI agent (Hermes-style setups) as its sing
 | `/v1/models` | ✅ healthy | ⚠️ had a 500 bug | ✅ healthy (upstream base) |
 | Extra services (Prisma/Redis) | none | sometimes required | none |
 
+### Pro (Node.js) vs the Go port — what we measured
+
+People ask whether the Go rewrite of 9Router is faster. We benchmarked Pro (this repo, pro.33) against 9router-go v1.9.18 on the same box, against a copy of the same live database, in December 2026. Honest results — Go wins some, Pro wins others:
+
+- **Startup and memory: Go wins.** Cold start to healthy: Go ~104 ms vs Pro ~1,300 ms. Idle memory: Go ~115 MB vs Pro ~147 MB (bench) / ~290 MB (live, with traffic).
+- **Real chat: barely different.** Non-streaming chat through the same upstream model (dahl GLM): Go was ~20–40% faster at p50, but both were dominated by upstream time (~230 ms or more is the provider, not the router). For AI answer speed, the router language is a small part of the total.
+- **`/v1/models`: Pro wins by ~25x.** Pro answered 129 req/s (p50 29 ms); Go answered 5.2 req/s (p50 876 ms). Pro caches the model list for 60 seconds; Go refetches provider catalogs on every request.
+- **The "32K RPS / 42 MB" claims did not reproduce here.** Best Go throughput we measured was ~2,450 req/s on a trivial health endpoint, and Go's memory grew to ~357 MB after load (also 3–4x its idle). Treat vendor benchmarks as best-case numbers, including ours.
+- **Migration gap: Go cannot use a Pro database as-is.** Pro stores API keys without `lookupHash`/`keyHash` (it verifies through a different hash column), and Pro encrypts provider credentials with `PRO_CREDENTIAL_KEY` while Go uses its own `ROUTER_MASTER_KEY` vault. Moving to Go with a Pro database needs a key/credential migration, not just a binary swap.
+
 ## 🚀 Quick Start (Pro)
 
 ```bash
@@ -225,7 +235,7 @@ It speaks the **OpenAI-compatible `/v1` API**, so it drops in front of the tools
 - **Stack:** Next.js 16 / React 19, one app, one SQLite file. No database server, no Redis, no extra services — the same footprint class as upstream.
 - **API:** OpenAI-compatible `/v1/chat/completions` and `/v1/models`, plus the dashboard's own `/api` routes. Overrides from the per-model editor are published through `/api/models` and `/v1/models`.
 - **Token saving:** RTK and Headroom token savers are built in (inherited from upstream), plus Pro's own hot-path optimizations — snapshot-cached injection resolution and grouped system prompts.
-- **Tested** — the Pro features ship with unit tests (5,166 passing in pro.32); the release gate is live deploy + live check + "stable" before any GitHub or npm release.
+- **Tested** — the Pro features ship with unit tests (5,185 passing in pro.33); the release gate is live deploy + live check + "stable" before any GitHub or npm release.
 
 ## 🤝 Contributing & support
 

@@ -328,21 +328,23 @@ function ConfirmButton({ label, icon, onConfirm }) {
 
 // ------------------------------------------------------------ templates
 
+// Mini template card: name, badges, 2-line preview, tokens + actions.
+// Compact so 8 fit in one viewport (2x4 phone, 4x2 desktop) in a grid.
 function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount = 0 }) {
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
-    <Card padding="sm" className="w-[62vw] max-w-[260px] shrink-0 sm:w-[260px]">
-      <div className="flex flex-col gap-2">
+    <Card padding="xs" className="min-w-0 snap-start">
+      <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <span
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
             style={{ backgroundColor: "#C084FC26", color: "#C084FC" }}
           >
-            <span className="material-symbols-outlined text-[18px]">bookmarks</span>
+            <span className="material-symbols-outlined text-[16px]">bookmarks</span>
           </span>
-          <p className="min-w-0 flex-1 truncate text-sm font-semibold">{template.name}</p>
+          <p className="min-w-0 flex-1 truncate text-[13px] font-semibold">{template.name}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 pl-10">
+        <div className="flex flex-wrap items-center gap-1.5 pl-9">
           {template.builtin && (
             <span className="shrink-0 rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-400">
               Bawaan
@@ -350,68 +352,61 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
           )}
           <EntryBadge entry={template} />
         </div>
-        <p className="line-clamp-3 whitespace-pre-wrap text-[13px] leading-relaxed text-text-muted">
+        <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-relaxed text-text-muted">
           {entryText(template)}
         </p>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-text-muted">
-          <span>
+        <div className="flex items-center justify-between gap-1 border-t border-border-subtle pt-1.5">
+          <span className="min-w-0 truncate text-[11px] text-text-muted">
             ~{estimateTokens(entryText(template))} tokens
+            {usageCount > 0 && (
+              <>
+                {" "}
+                · Used by {usageCount} {usageCount === 1 ? "injection" : "injections"}
+              </>
+            )}
           </span>
-          {usageCount > 0 && (
-            <span>
-              Used by {usageCount} {usageCount === 1 ? "injection" : "injections"}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center justify-end gap-1 border-t border-border-subtle pt-2">
-          <button
-            type="button"
-            onClick={onCopy}
-            title={translate("Copy prompt text")}
-            className={`${actionBtnClass} ${isCopied ? "text-emerald-500 hover:text-emerald-500" : ""}`}
-          >
-            <span className="material-symbols-outlined text-[18px]">{isCopied ? "check" : "content_copy"}</span>
-          </button>
-          {!template.builtin && (
-            <>
-              <button type="button" onClick={onEdit} title={translate("Edit template")} className={actionBtnClass}>
-                <span className="material-symbols-outlined text-[18px]">edit</span>
-              </button>
-              <ConfirmButton label="" icon="delete" onConfirm={onDelete} />
-            </>
-          )}
+          <span className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={onCopy}
+              title={translate("Copy prompt text")}
+              className={`flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5 ${isCopied ? "text-emerald-500 hover:text-emerald-500" : ""}`}
+            >
+              <span className="material-symbols-outlined text-[16px]">{isCopied ? "check" : "content_copy"}</span>
+            </button>
+            {!template.builtin && (
+              <>
+                <button
+                  type="button"
+                  onClick={onEdit}
+                  title={translate("Edit template")}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
+                >
+                  <span className="material-symbols-outlined text-[16px]">edit</span>
+                </button>
+                <ConfirmButton label="" icon="delete" onConfirm={onDelete} />
+              </>
+            )}
+          </span>
         </div>
       </div>
     </Card>
   );
 }
 
-// Template carousel: the same cards, same handlers — only the layout
-// moves. Swipe on phone, arrows + dots on laptop; the strip scrolls
-// inside the page, so the page itself never scrolls sideways.
-function TemplateCarousel({ templates, copiedId, onCopy, onEdit, onDelete, usageCount }) {
-  const trackRef = useRef(null);
-  const [active, setActive] = useState(0);
-  const step = () => {
-    const track = trackRef.current;
-    if (!track || !track.children.length) return 280;
-    return track.children[0].getBoundingClientRect().width + 12;
-  };
-  const scrollTo = (i) => {
-    const track = trackRef.current;
-    if (!track) return;
-    const idx = Math.min(Math.max(0, i), templates.length - 1);
-    track.scrollTo({ left: idx * step(), behavior: "smooth" });
-    setActive(idx);
-  };
-  const onScroll = () => {
-    const track = trackRef.current;
-    if (!track) return;
-    setActive(Math.min(templates.length - 1, Math.round(track.scrollLeft / step())));
-  };
+// Template grid: mini cards, 8 per viewport — 2 cols x 4 rows on phone,
+// 4 cols x 2 rows from sm up. No carousel, no dots, no arrows.
+// When there are more than 8 templates the grid scrolls inside its own
+// two-row-high container, so the page never grows: the first 8 stay
+// visible, the rest scroll in place. 394px = 2 rows of the tallest mini
+// card (~192px: wrapped badges + 2-line preview) + 10px grid gap; when
+// cards are shorter the extra room shows a peek of the next row, which
+// signals that the area scrolls. With 8 or fewer templates the grid is
+// shorter than the cap, so no scrollbar appears.
+function TemplateGrid({ templates, copiedId, onCopy, onEdit, onDelete, usageCount }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div ref={trackRef} onScroll={onScroll} className="pi-carousel -mx-1 flex gap-3 overflow-x-auto px-1 pb-5 pt-1">
+    <div className="custom-scrollbar max-h-[394px] snap-y snap-proximity overflow-y-auto overscroll-contain pr-1">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {templates.map((t) => (
           <TemplateCard
             key={t.id}
@@ -424,39 +419,6 @@ function TemplateCarousel({ templates, copiedId, onCopy, onEdit, onDelete, usage
           />
         ))}
       </div>
-      {templates.length > 1 && (
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-text-muted">Geser untuk melihat semua</span>
-          <span className="flex-1" />
-          <div className="flex items-center gap-1.5">
-            {templates.map((t, i) => (
-              <button
-                key={t.id}
-                type="button"
-                aria-label={`Template ${i + 1}`}
-                onClick={() => scrollTo(i)}
-                className={`h-2 rounded-full transition-all ${i === active ? "w-5 bg-primary" : "w-2 bg-surface-3"}`}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            aria-label="Previous templates"
-            onClick={() => scrollTo(active - 1)}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-text-muted transition-colors hover:text-text-main"
-          >
-            <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-          </button>
-          <button
-            type="button"
-            aria-label="Next templates"
-            onClick={() => scrollTo(active + 1)}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-text-muted transition-colors hover:text-text-main"
-          >
-            <span className="material-symbols-outlined text-[18px]">chevron_right</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -1580,8 +1542,8 @@ export default function PromptInjectionClient() {
   };
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 sm:p-6">
-      <div className="flex flex-col gap-3">
+    <>
+      <div className="mx-auto mb-6 flex w-full max-w-3xl flex-col gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
         <div className="flex items-start gap-3">
           <span
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
@@ -1629,10 +1591,10 @@ export default function PromptInjectionClient() {
       </datalist>
 
       {loading ? (
-        <p className="text-sm text-text-muted">Loading…</p>
+        <p className="mx-auto w-full max-w-3xl px-4 text-sm text-text-muted sm:px-6">Loading…</p>
       ) : (
         <>
-          <section className="flex flex-col gap-3">
+          <section className="mx-auto mb-6 flex w-full max-w-3xl snap-start scroll-mt-6 flex-col gap-3 px-4 sm:px-6">
             <SectionTitle
               icon="edit_note"
               accent="#C084FC"
@@ -1685,7 +1647,7 @@ export default function PromptInjectionClient() {
                 </div>
               </>
             ) : (
-              <TemplateCarousel
+              <TemplateGrid
                 templates={templates}
                 copiedId={copied}
                 onCopy={(t) => copyPrompt(t, `tpl:${t.id}`)}
@@ -1696,7 +1658,7 @@ export default function PromptInjectionClient() {
             )}
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section className="mx-auto mb-6 flex w-full max-w-3xl flex-col gap-3 px-4 sm:px-6">
             <SectionTitle
               icon="input"
               accent="#F472B6"
@@ -1768,7 +1730,7 @@ export default function PromptInjectionClient() {
             </div>
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section className="mx-auto mb-6 flex w-full max-w-3xl flex-col gap-3 px-4 sm:px-6">
             <SectionTitle
               icon="layers"
               accent="#2DD4BF"
@@ -1848,7 +1810,7 @@ export default function PromptInjectionClient() {
             </Card>
           </section>
 
-          <section className="flex flex-col gap-3">
+          <section className="mx-auto mb-6 flex w-full max-w-3xl flex-col gap-3 px-4 sm:px-6">
             <SectionTitle
               icon="science"
               accent="#60A5FA"
@@ -1873,7 +1835,7 @@ export default function PromptInjectionClient() {
             </Card>
           </section>
 
-          <p className="text-center text-xs text-text-muted">
+          <p className="mx-auto w-full max-w-3xl px-4 pb-4 text-center text-xs text-text-muted sm:px-6 sm:pb-6">
             Compression lives in <Link href="/dashboard/token-saver" className="underline">Token Saver</Link> —
             this page handles persona.
           </p>
@@ -1948,6 +1910,6 @@ export default function PromptInjectionClient() {
           </div>
         </Modal>
       )}
-    </div>
+    </>
   );
 }

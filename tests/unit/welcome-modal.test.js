@@ -62,7 +62,7 @@ describe("WelcomeModal content", () => {
 
   it("shows the Pro logo at the top", () => {
     const source = read(MODAL_PATH);
-    expect(source).toContain('src="/logo-pro-v3.png"');
+    expect(source).toContain('src="/logo-pro-v4.png"');
   });
 
   it("exports a versioned storage key and the Telegram URL", () => {

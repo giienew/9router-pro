@@ -42,6 +42,8 @@ function ProviderNode({ data }) {
       style={{
         borderColor: active ? color : "var(--color-border)",
         minWidth: "150px",
+        // Active node sits raised: one soft dark shadow (depth, not glow).
+        boxShadow: active ? "0 6px 18px rgba(0,0,0,0.4)" : undefined,
       }}
     >
       <Handle type="target" position={Position.Top} id="top" className="!bg-transparent !border-0 !w-0 !h-0" />
@@ -93,13 +95,16 @@ ProviderNode.propTypes = {
 };
 
 // Center 9Router node — icon only: the Pro logo image itself (gradient
-// square + syringe + PRO pill, public/logo-pro-v3.png). No circle, no text, no
+// square + syringe + PRO pill, public/logo-pro-v4.png). No circle, no text, no
 // separate pill, no count badge — the logo carries the branding.
+// 176px: deliberately dominant — this is the graph users screenshot, so the
+// center mark must read clearly even at fitView scale on a phone. Flat 1px
+// border ring only (no glow) so the edge stays defined on any background.
 function RouterNode() {
   return (
     <div
       className="relative z-[1]"
-      style={{ width: "120px", height: "120px" }}
+      style={{ width: "176px", height: "176px" }}
     >
       <Handle type="source" position={Position.Top} id="top" className="!bg-transparent !border-0 !w-0 !h-0" />
       <Handle type="source" position={Position.Bottom} id="bottom" className="!bg-transparent !border-0 !w-0 !h-0" />
@@ -107,9 +112,10 @@ function RouterNode() {
       <Handle type="source" position={Position.Right} id="right" className="!bg-transparent !border-0 !w-0 !h-0" />
 
       <img
-        src="/logo-pro-v3.png"
+        src="/logo-pro-v4.png"
         alt="9Router Pro"
-        className="w-full h-full rounded-[28px] object-cover"
+        className="w-full h-full rounded-[40px] object-cover"
+        style={{ boxShadow: "0 0 0 1px var(--color-border), 0 12px 32px rgba(0,0,0,0.45)" }}
         loading="lazy"
         decoding="async"
       />
@@ -151,15 +157,23 @@ OrbitRing.propTypes = {
 
 // Edge: modern gradient line — a smooth bezier that fades from the
 // router's violet (#8B5CF6) into the provider's own brand color, so each
-// line reads as a connection between the two. Active edges get the full
-// gradient + a pure-CSS "current" overlay (short flat dashes flowing
-// provider → router, the live response stream). Last edges keep the
-// gradient at lower opacity; idle edges stay a single faint static
-// stroke; error edges stay solid red so the signal is unambiguous.
-// No halo, plasma, particles, sparks, filters, glow, or shadow — flat
-// gradient only. The animation is CSS-only (no JS timers); under
-// prefers-reduced-motion the overlay is hidden. The active flag is the
-// same signal as the existing node dot (see ProviderTopology props).
+// line reads as a connection between the two. Active edges get a two-layer
+// "arus" (current) effect so a line in use is unmistakable at a glance:
+//   1. Stream — short round white dashes flowing provider → router
+//      (the live response stream), continuous and calm.
+//   2. Comet — one bright rounded pulse that travels the whole line
+//      (pathLength-normalized, so exactly one pulse per edge whatever its
+//      length), the visible packet of the current.
+//   3. Depth — the same gradient as a wider faint band under the base
+//      line, so the active line reads as raised (flat layer, no blur).
+//   Plus a soft dark shadow under the center logo and the active node.
+//   All flat, no glow: depth comes from layering + dark shadows only.
+// Last edges keep the gradient at lower opacity; idle edges stay a single
+// faint static stroke; error edges stay solid red so the signal is
+// unambiguous. No halo, plasma, particles, sparks, filters, glow, or
+// shadow — flat strokes only. Both animations are CSS-only (no JS timers);
+// under prefers-reduced-motion both overlays are hidden. The active flag
+// is the same signal as the existing node dot (see ProviderTopology props).
 function TopologyEdge({
   id,
   sourceX,
@@ -204,19 +218,52 @@ function TopologyEdge({
           </linearGradient>
         </defs>
       )}
-      <BaseEdge id={id} path={edgePath} style={{ ...style, stroke }} />
+      {/* Depth layer (active only): the same gradient, wider and faint,
+          under the base line — a flat band, not a blurred glow, so the
+          active line reads as raised above the canvas. */}
       {data?.active && (
         <path
           d={edgePath}
           fill="none"
-          stroke="#fff"
-          strokeOpacity={0.55}
-          strokeWidth={style.strokeWidth || 2.5}
+          stroke={`url(#${gradId})`}
+          strokeOpacity={0.16}
+          strokeWidth={7}
           strokeLinecap="round"
-          strokeDasharray="6 10"
           pointerEvents="none"
-          className="topology-current-flow"
         />
+      )}
+      <BaseEdge id={id} path={edgePath} style={{ ...style, stroke }} />
+      {data?.active && (
+        <>
+          {/* Stream: continuous round dashes flowing provider → router */}
+          <path
+            d={edgePath}
+            fill="none"
+            stroke="#fff"
+            strokeOpacity={0.4}
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeDasharray="7 9"
+            pointerEvents="none"
+            className="topology-current-flow"
+          />
+          {/* Comet: one bright pulse travelling the whole line. pathLength
+              normalizes the path to 100, so dasharray "16 84" is exactly one
+              16%-long pulse whatever the edge length, and a 0→100px
+              dashoffset loop moves it one full length per cycle. */}
+          <path
+            d={edgePath}
+            fill="none"
+            stroke="#fff"
+            strokeOpacity={0.95}
+            strokeWidth={3.5}
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray="16 84"
+            pointerEvents="none"
+            className="topology-current-comet"
+          />
+        </>
       )}
     </>
   );
@@ -237,23 +284,72 @@ TopologyEdge.propTypes = {
 const nodeTypes = { provider: ProviderNode, router: RouterNode, orbit: OrbitRing };
 const edgeTypes = { topology: TopologyEdge };
 
+// Arc-length table for one ellipse revolution (angle 0 → 2π). Nodes are
+// placed by arc length, not by angle: on a wide ellipse equal angles bunch
+// nodes at the left/right ends and spread them at top/bottom. Equal arc
+// steps keep the gap between neighbours constant all the way round, so the
+// ring looks balanced in a screenshot at any provider count.
+function buildArcTable(rx, ry, steps = 720) {
+  const table = [0];
+  let total = 0;
+  let px = rx;
+  let py = 0;
+  for (let i = 1; i <= steps; i++) {
+    const a = (2 * Math.PI * i) / steps;
+    const x = rx * Math.cos(a);
+    const y = ry * Math.sin(a);
+    total += Math.hypot(x - px, y - py);
+    table.push(total);
+    px = x;
+    py = y;
+  }
+  return { table, total, steps };
+}
+
+function angleAtArcLength(arc, s) {
+  const { table, total, steps } = arc;
+  let target = ((s % total) + total) % total;
+  let lo = 0;
+  let hi = table.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (table[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  const i = Math.max(1, lo);
+  const l0 = table[i - 1];
+  const l1 = table[i];
+  const f = l1 > l0 ? (target - l0) / (l1 - l0) : 0;
+  return ((i - 1 + f) / steps) * 2 * Math.PI;
+}
+
 // Place N nodes evenly along an ellipse around the router center, with
 // two flat hairline orbit rings in the same flow space: the main ring
 // passes through the planet nodes, the inner ring adds depth. Ring extents
 // stay inside the provider nodes' extents, so fitView bounds are unchanged.
 function buildLayout(providers, activeSet, lastSet, errorSet) {
   const nodeW = 180;
-  const nodeH = 30;
-  const routerW = 120;
-  const routerH = 120;
+  // ProviderNode renders px-4 py-2.5 + 32px icon + 2px border = 56px tall.
+  // (The old 30px assumed only the text line and let neighbours overlap.)
+  const nodeH = 56;
+  const routerW = 176;
+  const routerH = 176;
   const nodeGap = 24;
 
   const count = providers.length;
 
-  // Compute rx so arc spacing between nodes >= nodeW + nodeGap
-  const minRx = ((nodeW + nodeGap) * count) / (2 * Math.PI);
+  // Compute rx so the ELLIPSE perimeter gives arc spacing >= nodeW + nodeGap.
+  // (The old circle formula 2π·rx overestimates an ellipse's perimeter by
+  // ~15%, which squeezed neighbours until their rects overlapped ~6px.)
+  // Ramanujan: P ≈ π·rx·(3(1+r) − sqrt((3+r)(1+3r)) with r = ry/rx.
+  const RATIO = 0.72;
+  const PERIM_FACTOR =
+    Math.PI * (3 * (1 + RATIO) - Math.sqrt((3 + RATIO) * (1 + 3 * RATIO)));
+  const minRx = ((nodeW + nodeGap) * count) / PERIM_FACTOR;
   const rx = Math.max(320, minRx);
-  const ry = Math.max(200, rx * 0.55); // ellipse ratio ~0.55
+  // Rounder ellipse (~0.72, was 0.55): evens out arc spacing, fits a phone
+  // portrait container better, and keeps the ring from looking squashed.
+  const ry = Math.max(200, rx * RATIO);
   if (count === 0) {
     return {
       nodes: [{ id: "router", type: "router", position: { x: 0, y: 0 }, data: { activeCount: 0 }, draggable: false }],
@@ -297,8 +393,15 @@ function buildLayout(providers, activeSet, lastSet, errorSet) {
     if (error) return { stroke: "#ef4444", strokeWidth: 2.5, opacity: 0.9 };
     if (active) return { strokeWidth: 2.5, opacity: 1 };
     if (last) return { strokeWidth: 2, opacity: 0.7 };
-    return { stroke: "var(--color-border)", strokeWidth: 1, opacity: 0.3 };
+    // Idle lines stay faint but visible (was 0.3/1px — nearly invisible in
+    // screenshots); the ring should read as connected, not empty.
+    return { stroke: "var(--color-border)", strokeWidth: 1.5, opacity: 0.4 };
   };
+
+  // Even arc-length steps starting from the top (−π/2), clockwise.
+  const arc = buildArcTable(rx, ry);
+  const startArc = arc.table[Math.floor(arc.steps * 0.75)]; // angle 3π/2 == −π/2
+  const stepLen = arc.total / count;
 
   providers.forEach((p, i) => {
     const config = getProviderConfig(p.provider);
@@ -314,8 +417,7 @@ function buildLayout(providers, activeSet, lastSet, errorSet) {
       active,
     };
 
-    // Distribute evenly starting from top (−π/2), clockwise
-    const angle = -Math.PI / 2 + (2 * Math.PI * i) / count;
+    const angle = angleAtArcLength(arc, startArc + i * stepLen);
     const cx = rx * Math.cos(angle);
     const cy = ry * Math.sin(angle);
 
@@ -440,20 +542,28 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
 
   return (
     <div ref={containerRef} className="h-[320px] w-full min-w-0 rounded-lg border border-border bg-bg sm:h-[480px]">
-      {/* Current-flow keyframes for active edges. Dash period is 16px
-          (6 dash + 10 gap), so 0 → 16px loops seamlessly. Positive
+      {/* Current keyframes for active edges. Stream: dash period is 16px
+          (7 dash + 9 gap), so 0 → 16px loops seamlessly. Positive
           dashoffset moves dashes toward the path start (the router),
-          i.e. flow direction is provider → router. */}
+          i.e. flow direction is provider → router. Comet: pathLength is
+          100, so 0 → 100px is exactly one full traversal per cycle. */}
       <style>{`
         @keyframes topology-current-flow {
           from { stroke-dashoffset: 0; }
           to { stroke-dashoffset: 16px; }
         }
         .topology-current-flow {
-          animation: topology-current-flow 1.2s linear infinite;
+          animation: topology-current-flow 1s linear infinite;
+        }
+        @keyframes topology-current-comet {
+          from { stroke-dashoffset: 0; }
+          to { stroke-dashoffset: 100px; }
+        }
+        .topology-current-comet {
+          animation: topology-current-comet 1.6s linear infinite;
         }
         @media (prefers-reduced-motion: reduce) {
-          .topology-current-flow { animation: none; display: none; }
+          .topology-current-flow, .topology-current-comet { animation: none; display: none; }
         }
       `}</style>
       {providers.length === 0 ? (
