@@ -148,7 +148,7 @@ The original 9Router is a great router — Pro is what it becomes when you actua
 - **Fleet care built in** — Balanced health-tiered fallback, the Anti-Flaky Guard, server-side proxy-pool health checks and per-provider rotation subsets keep a big key fleet healthy without babysitting.
 - **An optimized hot path** — injection resolution is snapshot-cached and system prompts run as a single grouped pass per position: identical output, less work per request.
 - **Updates that follow Pro** — release checks and the install command point at this repo's GitHub releases, not upstream's npm package.
-- **Tested** — the Pro features ship with unit tests (5,214 passing in pro.34), and every release is deployed and checked live before it ships.
+- **Tested** — the Pro features ship with unit tests (5,198 passing in pro.34), and every release is deployed and checked live before it ships.
 - **Made to be an agent's endpoint** — one base URL for Hermes-style setups, model switching by name, streaming + tool-call passthrough.
 
 ## 🤖 Built for agents — Hermes & friends
@@ -254,7 +254,7 @@ It speaks the **OpenAI-compatible `/v1` API**, so it drops in front of the tools
 - **Stack:** Next.js 16 / React 19, one app, one SQLite file. No database server, no Redis, no extra services — the same footprint class as upstream.
 - **API:** OpenAI-compatible `/v1/chat/completions` and `/v1/models`, plus the dashboard's own `/api` routes. Overrides from the per-model editor are published through `/api/models` and `/v1/models`.
 - **Token saving:** RTK and Headroom token savers are built in (inherited from upstream), plus Pro's own hot-path optimizations — snapshot-cached injection resolution and grouped system prompts.
-- **Tested** — the Pro features ship with unit tests (5,214 passing in pro.34); the release gate is live deploy + live check + "stable" before any GitHub or npm release.
+- **Tested** — the Pro features ship with unit tests (5,198 passing in pro.34); the release gate is live deploy + live check + "stable" before any GitHub or npm release.
 
 ## 🤝 Contributing & support
 

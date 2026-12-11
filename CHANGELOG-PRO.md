@@ -9,7 +9,7 @@ follows these releases.
 - **Container login fixed (issue #6)**: the dashboard session cookie was always flagged `Secure`, so on plain-HTTP deployments (Docker/Easypanel reached by IP:port) browsers silently dropped it and login bounced straight back to the login page with no error. The cookie now follows the transport — `Secure` on HTTPS, not on plain HTTP — and `AUTH_COOKIE_SECURE=true/false` still forces it either way. OIDC/SAML state cookies follow the same policy. `INITIAL_PASSWORD` also works as a recovery path again: it replaces a pending reset-default password on restart (never a password you set yourself), with a one-time log warning when a stored password takes precedence.
 - **Light mode**: the dashboard now has two modes — dark (still the default, existing users see no change) and light, toggled from the header menu next to the accent picker and persisted across reloads with no flash. Light mirrors the dark design language: white floating slabs on a soft lavender-gray page, carved-in fields and switch tracks, pill geometry, brand-gradient actions, no drawn lines. Code and log beds stay dark in both modes.
 - **About page**: the sidebar's Docs & Help link becomes an internal About page — banner hero, thank-you message, issue and error reporting paths (GitHub issue, owner Telegram, .md fix), contact and community grid, donate, star/fork call to action, and a closing thanks. Indonesian copy, both themes, phone and laptop.
-- **Tests**: 5,214 passed / 26 failed — the same pre-existing flaky categories as pro.33, none in files this release touched.
+- **Tests**: 5,198 passed / 28 failed — the same pre-existing flaky categories as pro.33, none in files this release touched.
 
 ## v0.5.109-pro.33
 
