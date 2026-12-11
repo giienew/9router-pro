@@ -70,19 +70,23 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: "#0a0a0a",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#E9EAF0" },
+    { media: "(prefers-color-scheme: dark)", color: "#121214" },
+  ],
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Apply persisted theme before first paint so a reload does not flash the
-            default (light) theme before the client store hydrates. Mirrors the
-            zustand-persist "theme" key and the `dark` class applyTheme() sets. */}
+        {/* Apply persisted theme before first paint so a reload does not flash
+            the other mode before the client store hydrates. Dark is the
+            default; only an explicit persisted "light" skips the class.
+            Mirrors the zustand-persist "theme" key and applyTheme(). */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var s=localStorage.getItem('theme');var t=s?(JSON.parse(s).state||{}).theme:'system';t=t||'system';var m=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t==='system'&&m)){document.documentElement.classList.add('dark')}}catch(e){}})();`,
+            __html: `(function(){try{var s=localStorage.getItem('theme');var t=s?(JSON.parse(s).state||{}).theme:null;if(t!=='light'){document.documentElement.classList.add('dark')}}catch(e){document.documentElement.classList.add('dark')}})();`,
           }}
         />
         {/* 9Router Pro: apply the saved accent before first paint (no flash). */}
@@ -91,11 +95,10 @@ export default function RootLayout({ children }) {
             __html: `(function(){try{var a=localStorage.getItem('9rp-accent');if(a==='custom'){var c=localStorage.getItem('9rp-accent-custom');document.documentElement.setAttribute('data-accent','custom');if(c&&/^#[0-9a-fA-F]{6}$/.test(c)){document.documentElement.style.setProperty('--color-brand-base',c)}}else if(a){if(a!=='coral'){document.documentElement.setAttribute('data-accent',a)}}else{document.documentElement.setAttribute('data-accent','violet')}}catch(e){}})();`,
           }}
         />
-        {/* 9Router Pro: dark-only default before first paint (no flash).
-            Also clears the retired preset choice (ori/dark-pro). */}
+        {/* 9Router Pro: clear the retired preset choice (ori/dark-pro). */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{localStorage.removeItem('9rp-preset');document.documentElement.removeAttribute('data-preset');document.documentElement.classList.add('dark')}catch(e){}})();`,
+            __html: `(function(){try{localStorage.removeItem('9rp-preset');document.documentElement.removeAttribute('data-preset')}catch(e){}})();`,
           }}
         />
         <script

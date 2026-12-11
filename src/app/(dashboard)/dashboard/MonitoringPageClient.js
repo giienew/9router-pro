@@ -38,7 +38,7 @@ function fmtUptime(sec) {
 function Bar({ pct }) {
   const p = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+    <div className="h-2 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
       <div
         className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500"
         style={{ width: `${p}%` }}
@@ -52,7 +52,7 @@ function MiniCard({ icon, color, label, value, sub }) {
     <Card className="flex min-w-0 flex-col gap-1 p-4">
       <span className="material-symbols-outlined text-[20px]" style={{ color }}>{icon}</span>
       <span className="text-xs text-text-muted">{label}</span>
-      <span className="text-2xl font-extrabold tracking-tight text-white">{value}</span>
+      <span className="text-2xl font-extrabold tracking-tight text-text-main dark:text-white">{value}</span>
       {sub ? <span className="text-xs text-text-muted">{sub}</span> : null}
     </Card>
   );
@@ -118,12 +118,12 @@ export default function MonitoringPageClient() {
     <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-white">Dashboard</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-text-main dark:text-white">Dashboard</h1>
           <p className="text-sm text-text-muted">Monitoring lengkap — 7 hari terakhir.</p>
         </div>
         <button
           onClick={load}
-          className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white"
+          className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-text-main dark:text-white"
         >
           <span className="material-symbols-outlined text-[18px]">refresh</span>
           Refresh
@@ -133,26 +133,26 @@ export default function MonitoringPageClient() {
       {isFreshInstall ? (
         <Card className="p-4 sm:p-5">
           <div className="flex items-start gap-3">
-            <span className="material-symbols-outlined text-[22px] text-violet-400">rocket_launch</span>
+            <span className="material-symbols-outlined text-[22px] text-violet-600 dark:text-violet-400">rocket_launch</span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-white">Mulai dalam 1 menit — tanpa setup provider</p>
+              <p className="text-sm font-semibold text-text-main dark:text-white">Mulai dalam 1 menit — tanpa setup provider</p>
               <p className="mt-1 text-sm leading-6 text-text-muted">
                 Router ini sudah bisa menjawab lewat jalur gratis (OpenCode Free). Tidak perlu API key provider apa pun untuk mencoba.
               </p>
               <ol className="mt-3 flex flex-col gap-2 text-sm leading-6 text-text-muted">
                 <li>
-                  <span className="font-semibold text-white">1.</span>{" "}
-                  <Link href="/dashboard/basic-chat" className="font-semibold text-violet-300 underline">Coba chat gratis di Basic Chat</Link>
+                  <span className="font-semibold text-text-main dark:text-white">1.</span>{" "}
+                  <Link href="/dashboard/basic-chat" className="font-semibold text-violet-600 dark:text-violet-300 underline">Coba chat gratis di Basic Chat</Link>
                   {" "}— pilih model OpenCode Free, lalu kirim pesan pertama kamu.
                 </li>
                 <li>
-                  <span className="font-semibold text-white">2.</span>{" "}
-                  <Link href="/dashboard/endpoint" className="font-semibold text-violet-300 underline">Buat API key</Link>
+                  <span className="font-semibold text-text-main dark:text-white">2.</span>{" "}
+                  <Link href="/dashboard/endpoint" className="font-semibold text-violet-600 dark:text-violet-300 underline">Buat API key</Link>
                   {" "}— contoh request pertama yang siap salin ada di halaman Endpoint &amp; Key.
                 </li>
                 <li>
-                  <span className="font-semibold text-white">3.</span>{" "}
-                  <Link href="/dashboard/providers" className="font-semibold text-violet-300 underline">Hubungkan provider</Link>
+                  <span className="font-semibold text-text-main dark:text-white">3.</span>{" "}
+                  <Link href="/dashboard/providers" className="font-semibold text-violet-600 dark:text-violet-300 underline">Hubungkan provider</Link>
                   {" "}— kalau mau memakai model berbayar atau akun kamu sendiri.
                 </li>
               </ol>
@@ -172,13 +172,13 @@ export default function MonitoringPageClient() {
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="material-symbols-outlined text-[20px] text-violet-400">memory</span>
-            <span className="text-sm font-semibold text-white">Spesifikasi VPS</span>
+            <span className="material-symbols-outlined text-[20px] text-violet-600 dark:text-violet-400">memory</span>
+            <span className="text-sm font-semibold text-text-main dark:text-white">Spesifikasi VPS</span>
             {sys?.hostname ? (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-text-muted">{sys.hostname}</span>
+              <span className="rounded-full bg-black/10 dark:bg-white/10 px-2 py-0.5 text-xs text-text-muted">{sys.hostname}</span>
             ) : null}
             {sys?.os ? (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-text-muted">{sys.os}</span>
+              <span className="rounded-full bg-black/10 dark:bg-white/10 px-2 py-0.5 text-xs text-text-muted">{sys.os}</span>
             ) : null}
           </div>
           {!sys && !loading ? (
@@ -188,7 +188,7 @@ export default function MonitoringPageClient() {
           ) : (
             <>
               <div>
-                <p className="text-sm font-medium text-white">{sys.cpuModel || "CPU tidak diketahui"}</p>
+                <p className="text-sm font-medium text-text-main dark:text-white">{sys.cpuModel || "CPU tidak diketahui"}</p>
                 <p className="text-xs text-text-muted">
                   {sys.cpuCores ? `${sys.cpuCores} core` : "—"} · Load {sys.load?.map((v) => v.toFixed(2)).join(" / ") || "—"}
                 </p>
@@ -212,8 +212,8 @@ export default function MonitoringPageClient() {
                 <Bar pct={diskPct} />
               </div>
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-text-muted">
-                <span>Uptime VPS: <span className="text-white">{fmtUptime(sys.uptimeSec)}</span></span>
-                <span>Uptime aplikasi: <span className="text-white">{fmtUptime(sys.appUptimeSec)}</span></span>
+                <span>Uptime VPS: <span className="text-text-main dark:text-white">{fmtUptime(sys.uptimeSec)}</span></span>
+                <span>Uptime aplikasi: <span className="text-text-main dark:text-white">{fmtUptime(sys.appUptimeSec)}</span></span>
               </div>
             </>
           )}
@@ -221,12 +221,12 @@ export default function MonitoringPageClient() {
             <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-text-muted">
               <span>
                 Database:{" "}
-                <span className={mon.health.db === "ok" ? "text-emerald-400" : "text-red-400"}>
+                <span className={mon.health.db === "ok" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
                   {mon.health.db === "ok" ? "● OK" : "● Error"}
                 </span>
               </span>
               <span>
-                Breaker terbuka: <span className="text-white">{fmtInt(mon.health.breakersOpen)}</span>
+                Breaker terbuka: <span className="text-text-main dark:text-white">{fmtInt(mon.health.breakersOpen)}</span>
               </span>
             </div>
           ) : null}
@@ -235,14 +235,14 @@ export default function MonitoringPageClient() {
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="flex min-w-0 flex-1 flex-col gap-1 p-4 sm:p-5">
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[20px] text-amber-400">bolt</span>
-              <span className="text-sm font-semibold text-white">Provider Tercepat</span>
+              <span className="material-symbols-outlined text-[20px] text-amber-600 dark:text-amber-400">bolt</span>
+              <span className="text-sm font-semibold text-text-main dark:text-white">Provider Tercepat</span>
             </div>
             {mon?.fastest ? (
               <>
-                <span className="text-xl font-extrabold tracking-tight text-white">{mon.fastest.name}</span>
+                <span className="text-xl font-extrabold tracking-tight text-text-main dark:text-white">{mon.fastest.name}</span>
                 <span className="text-sm text-text-muted">
-                  <span className="font-bold text-white">{fmtInt(mon.fastest.p50Ms)} ms</span> p50 · {fmtInt(mon.fastest.samples)} sampel · 7 hari
+                  <span className="font-bold text-text-main dark:text-white">{fmtInt(mon.fastest.p50Ms)} ms</span> p50 · {fmtInt(mon.fastest.samples)} sampel · 7 hari
                 </span>
               </>
             ) : (
@@ -253,14 +253,14 @@ export default function MonitoringPageClient() {
           </Card>
           <Card className="flex min-w-0 flex-1 flex-col gap-1 p-4 sm:p-5">
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[20px] text-pink-400">local_fire_department</span>
-              <span className="text-sm font-semibold text-white">Provider Paling Sering Dipakai</span>
+              <span className="material-symbols-outlined text-[20px] text-pink-600 dark:text-pink-400">local_fire_department</span>
+              <span className="text-sm font-semibold text-text-main dark:text-white">Provider Paling Sering Dipakai</span>
             </div>
             {mon?.mostUsed ? (
               <>
-                <span className="text-xl font-extrabold tracking-tight text-white">{mon.mostUsed.name}</span>
+                <span className="text-xl font-extrabold tracking-tight text-text-main dark:text-white">{mon.mostUsed.name}</span>
                 <span className="text-sm text-text-muted">
-                  <span className="font-bold text-white">{fmtInt(mon.mostUsed.requests)} request</span>
+                  <span className="font-bold text-text-main dark:text-white">{fmtInt(mon.mostUsed.requests)} request</span>
                   {mon.mostUsed.sharePct !== null ? ` · ${mon.mostUsed.sharePct}% dari total` : ""} · {fmtInt(mon.mostUsed.tokens)} token · 7 hari
                 </span>
               </>
@@ -272,14 +272,14 @@ export default function MonitoringPageClient() {
           </Card>
           <Card className="flex min-w-0 flex-1 flex-col gap-1 p-4 sm:p-5">
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[20px] text-amber-400">key</span>
-              <span className="text-sm font-semibold text-white">API Key Paling Sering Dipakai</span>
+              <span className="material-symbols-outlined text-[20px] text-amber-600 dark:text-amber-400">key</span>
+              <span className="text-sm font-semibold text-text-main dark:text-white">API Key Paling Sering Dipakai</span>
             </div>
             {mon?.mostUsedKey ? (
               <>
-                <span className="text-xl font-extrabold tracking-tight text-white">{mon.mostUsedKey.name}</span>
+                <span className="text-xl font-extrabold tracking-tight text-text-main dark:text-white">{mon.mostUsedKey.name}</span>
                 <span className="text-sm text-text-muted">
-                  <span className="font-bold text-white">{fmtInt(mon.mostUsedKey.requests)} request</span>
+                  <span className="font-bold text-text-main dark:text-white">{fmtInt(mon.mostUsedKey.requests)} request</span>
                   {mon.mostUsedKey.sharePct !== null ? ` · ${mon.mostUsedKey.sharePct}% dari total` : ""} · {fmtInt(mon.mostUsedKey.tokens)} token · 7 hari
                   {mon.mostUsedKey.provider ? ` · via ${mon.mostUsedKey.provider}` : ""}
                 </span>
@@ -292,14 +292,14 @@ export default function MonitoringPageClient() {
           </Card>
           <Card className="flex min-w-0 flex-1 flex-col gap-1 p-4 sm:p-5">
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[20px] text-emerald-400">database</span>
-              <span className="text-sm font-semibold text-white">Provider dengan API Key Terbanyak</span>
+              <span className="material-symbols-outlined text-[20px] text-emerald-600 dark:text-emerald-400">database</span>
+              <span className="text-sm font-semibold text-text-main dark:text-white">Provider dengan API Key Terbanyak</span>
             </div>
             {mon?.mostKeys ? (
               <>
-                <span className="text-xl font-extrabold tracking-tight text-white">{mon.mostKeys.name}</span>
+                <span className="text-xl font-extrabold tracking-tight text-text-main dark:text-white">{mon.mostKeys.name}</span>
                 <span className="text-sm text-text-muted">
-                  <span className="font-bold text-white">{fmtInt(mon.mostKeys.total)} koneksi</span>
+                  <span className="font-bold text-text-main dark:text-white">{fmtInt(mon.mostKeys.total)} koneksi</span>
                   {` · ${fmtInt(mon.mostKeys.active)} aktif`}
                   {mon.mostKeys.sharePct !== null ? ` · ${mon.mostKeys.sharePct}% dari total` : ""}
                 </span>
@@ -314,7 +314,7 @@ export default function MonitoringPageClient() {
       </div>
 
       {monError ? (
-        <Card className="p-4 text-sm text-red-400">{monError}</Card>
+        <Card className="p-4 text-sm text-red-600 dark:text-red-400">{monError}</Card>
       ) : mon ? (
         <div className="grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-4">
           <MiniCard icon="dns" color="#60A5FA" label="Total Provider" value={fmtInt(mon.providers?.total)} sub={`${fmtInt(mon.providers?.active)} aktif`} />

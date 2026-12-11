@@ -4,39 +4,51 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { THEME_CONFIG } from "@/shared/constants/config";
 
-// 9Router Pro is dark-only since the neumorphism restyle (owner order
-// 2026-11-02): one default theme, no light/dark toggle, no presets.
-// The store API stays (theme/setTheme/toggleTheme/initTheme) so existing
-// callers keep working — every path lands on dark.
+// 9Router Pro themes (owner order 2026-12-11): dark + light, dark is the
+// default so existing users see zero change. Light mirrors the dark
+// floating-neumorphism language (globals.css html:not(.dark) block).
+// The choice persists in localStorage; layout.js applies it before first
+// paint so a reload never flashes the other mode.
+const VALID_THEMES = ["dark", "light"];
+
+// Legacy values ("system" from the ori era, anything unknown) land on dark.
+export function normalizeTheme(theme) {
+  return VALID_THEMES.includes(theme) ? theme : "dark";
+}
+
 const useThemeStore = create(
   persist(
-    (set) => ({
+    (set, get) => ({
       theme: "dark",
 
-      setTheme: () => {
-        set({ theme: "dark" });
-        applyTheme();
+      setTheme: (theme) => {
+        const next = normalizeTheme(theme);
+        set({ theme: next });
+        applyTheme(next);
       },
 
       toggleTheme: () => {
-        set({ theme: "dark" });
-        applyTheme();
+        const next = get().theme === "light" ? "dark" : "light";
+        set({ theme: next });
+        applyTheme(next);
       },
 
       initTheme: () => {
-        applyTheme();
+        const theme = normalizeTheme(get().theme);
+        if (theme !== get().theme) set({ theme });
+        applyTheme(theme);
       },
     }),
     {
       name: THEME_CONFIG.storageKey,
+      partialize: (state) => ({ theme: state.theme }),
     }
   )
 );
 
-// Dark, always.
-function applyTheme() {
+function applyTheme(theme) {
   if (typeof window === "undefined") return;
-  document.documentElement.classList.add("dark");
+  document.documentElement.classList.toggle("dark", theme !== "light");
 }
 
 export default useThemeStore;

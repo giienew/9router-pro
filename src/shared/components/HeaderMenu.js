@@ -5,6 +5,7 @@ import PropTypes from "prop-types";
 import ChangelogModal from "./ChangelogModal";
 import { ConfirmModal } from "./Modal";
 import { cn } from "@/shared/utils/cn";
+import useThemeStore from "@/store/themeStore";
 import { ACCENT_STORAGE_KEY, PRO_DEFAULT_ACCENT, isValidAccent, applyCustomAccent, getStoredCustomAccent, hslToHex, hexToHue, hexToLight, CUSTOM_ACCENT_ID } from "@/shared/constants/accents";
 
 // Quick dark → light shades for the current hue (custom colors used to
@@ -46,9 +47,11 @@ export default function HeaderMenu({ onLogout }) {
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const menuRef = useRef(null);
 
-  // 9Router Pro: the accent picker lives in this menu now — it used to be
-  // a palette popover in the header bar. The theme itself is a single
-  // default (dark neumorphism); there is no preset or light/dark switch.
+  // 9Router Pro: theme mode (dark default + light) and the accent picker
+  // live in this menu — the accent used to be a palette popover in the
+  // header bar. No presets; accent recolors the brand scale only.
+  const theme = useThemeStore((s) => s.theme);
+  const setTheme = useThemeStore((s) => s.setTheme);
   const [accent, setAccent] = useState(PRO_DEFAULT_ACCENT);
   const [customHex, setCustomHex] = useState("#8B5CF6");
   const [hue, setHue] = useState(262);
@@ -142,6 +145,31 @@ export default function HeaderMenu({ onLogout }) {
               onClick={() => { close(); setChangelogOpen(true); }}
             />
             <div className="my-1 border-t border-black/5 dark:border-white/5" />
+            <p className="px-4 pt-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              Theme
+            </p>
+            <div className="seg-track mx-4 mb-2 flex gap-1 rounded-full p-1">
+              {[
+                { value: "dark", icon: "dark_mode", label: "Dark" },
+                { value: "light", icon: "light_mode", label: "Light" },
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setTheme(option.value)}
+                  aria-pressed={theme === option.value}
+                  className={cn(
+                    "flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-sm font-medium transition-all",
+                    theme === option.value
+                      ? "bg-primary text-white"
+                      : "text-text-muted hover:text-text-main"
+                  )}
+                >
+                  <span className="material-symbols-outlined text-[18px]">{option.icon}</span>
+                  {option.label}
+                </button>
+              ))}
+            </div>
             <p className="px-4 pt-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               Custom color
             </p>

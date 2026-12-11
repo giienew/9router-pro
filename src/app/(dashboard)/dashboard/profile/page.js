@@ -1332,7 +1332,7 @@ export default function ProfilePage() {
               {/* SSO Protocol Switcher Tabs */}
               <div className="flex flex-col gap-2">
                 <label className="font-medium text-sm sm:text-base">SSO Protocol</label>
-                <div className="flex p-1 rounded-lg neu-inset">
+                <div className="flex p-1 rounded-lg seg-track neu-inset">
                   <button
                     type="button"
                     onClick={() => setSsoTypeTab("saml")}
