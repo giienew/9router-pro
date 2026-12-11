@@ -1,20 +1,26 @@
 <div align="center">
-  <img src="./images/logo-wordmark-v4.png" alt="9Router Pro" width="480"/>
-
-  <img src="./images/pro-dashboard.png" alt="9Router Pro — Monitoring Dashboard" width="800"/>
+  <img src="./public/banner-about-v1.webp" alt="9Router Pro by Gienetic × Kryzen Team" width="880"/>
 
   # 9Router Pro
 
-  **A Pro edition of 9Router with Prompt Injection: one injection per target — global, per API key, per model — as a system prompt or a scripted chat.**
+  **One endpoint for every AI provider, model, and API key you own — with Prompt Injection, per-key quotas and limits, fleet-grade fallback, and a dashboard made to be shown off.**
 
-  By **Gienetic** — [GitHub](https://github.com/giienew) · [Telegram](https://t.me/gienetic)
+  By **Gienetic × Kryzen Team** · [Telegram](https://t.me/Gieneticc) · [WhatsApp](https://wa.me/6289505472234) · [Instagram](https://instagram.com/ayogiakbar) · [Kryzen Team Channel](https://whatsapp.com/channel/0029VbCtoYV8vd1MdaSmUg2l) · [ayogiakbar.cv](https://ayogiakbar.cv)
 
-  [![Stars](https://img.shields.io/github/stars/giienew/9router-pro?style=social)](https://github.com/giienew/9router-pro/stargazers)
-  [![Forks](https://img.shields.io/github/forks/giienew/9router-pro?style=social)](https://github.com/giienew/9router-pro/network/members)
-  [![License](https://img.shields.io/github/license/giienew/9router-pro)](./LICENSE)
-  [![Latest Pro release](https://img.shields.io/github/v/release/giienew/9router-pro?label=release)](https://github.com/giienew/9router-pro/releases)
+  [![GitHub stars](https://img.shields.io/github/stars/giienew/9router-pro?style=flat-square&logo=github)](https://github.com/giienew/9router-pro/stargazers)
+  [![GitHub forks](https://img.shields.io/github/forks/giienew/9router-pro?style=flat-square&logo=github)](https://github.com/giienew/9router-pro/network/members)
+  [![Latest release](https://img.shields.io/github/v/release/giienew/9router-pro?style=flat-square&label=release&logo=github)](https://github.com/giienew/9router-pro/releases)
+  [![npm version](https://img.shields.io/npm/v/9router-pro?style=flat-square&logo=npm)](https://www.npmjs.com/package/9router-pro)
+  [![npm downloads](https://img.shields.io/npm/dm/9router-pro?style=flat-square&logo=npm)](https://www.npmjs.com/package/9router-pro)
+  [![License: MIT](https://img.shields.io/github/license/giienew/9router-pro?style=flat-square)](./LICENSE)
+  [![Open issues](https://img.shields.io/github/issues/giienew/9router-pro?style=flat-square&logo=github)](https://github.com/giienew/9router-pro/issues)
+  [![Last commit](https://img.shields.io/github/last-commit/giienew/9router-pro?style=flat-square&logo=github)](https://github.com/giienew/9router-pro/commits)
+  [![Node.js](https://img.shields.io/badge/node-%3E%3D20.18.1-brightgreen?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+  [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](https://github.com/giienew/9router-pro/pulls)
 
-  Based on [9Router](https://github.com/decolua/9router) by decolua (MIT) — rebuilt as a Pro edition.
+  Based on [9Router](https://github.com/decolua/9router) by decolua (MIT) — rebuilt as a Pro edition for selling API access, serving AI agents, and managing large key fleets.
+
+  <img src="./images/pro-dashboard.png" alt="9Router Pro — Monitoring Dashboard" width="800"/>
 
 </div>
 
@@ -40,8 +46,9 @@
 - **Console Log in plain words** — a live request log that reads like sentences (MatLog-style rows), not stack traces.
 - **Backup & restore** — full backups or selective per-section ones (providers, combos, keys, settings) straight from the dashboard.
 - **Fully localized dashboard** — 34 languages, and the Indonesian translation is **100% complete** (1,827 strings — every label, description and help popover).
-- **A dashboard made to be shown off** — a single dark neumorphism theme: floating glass cards, pill buttons and inputs, gradient toggles, hero-style numbers, spectrum charts, an opaque navbar, and Nunito throughout. No preset switching, no light mode — one look, done right on phone and laptop.
-- **Custom colours, dark to light** — pick any hue, then pick its shade: 6 dark-to-light dots per hue, with an exact-colour dot and hex readout. Your accent, your brightness.
+- **A dashboard made to be shown off** — neumorphism in **two modes, dark and light** (dark is the default): floating slabs, pill buttons and inputs, gradient toggles, hero-style numbers, spectrum charts, and Nunito throughout. One design language, done right on phone and laptop, toggled from the header menu and remembered across reloads.
+- **Custom colours, dark to light** — pick any hue, then pick its shade: 6 dark-to-light dots per hue, with an exact-colour dot and hex readout. Your accent, your brightness, in both modes.
+- **About page** — the project's front door inside the dashboard: banner, thank-you, issue-reporting paths (GitHub issue, owner Telegram, or send a fix `.md`), contact and community grid, donate, and star/fork — so users always know where to get help and who builds this.
 - **Monitoring Dashboard** — a new first sidebar item: VPS specs, fastest and most-used providers, most-used API key, totals for providers, proxies, combos and keys, plus usage charts — all live, nothing fabricated.
 - **Admin menu — the control room** — one place to run everything: a security center (encryption status, login lockouts, session revoke), the API key manager (masked keys, pause/resume, usage reset, regenerate), a spam/abuse ranking with IP blacklist, system status, and VPS maintenance (clear caches, restart, reset breakers, VACUUM, backup, disk cleanup). Minimalist by design: big numbers, short labels, and charts instead of walls of text.
 - **Spam / Abuse ranking** — top callers ranked by request volume, errors and 429s, with the client IP, country flag and masked key per request. Block an IP in two taps and it gets a 403 on every public LLM endpoint before any provider call is made; the dashboard login is never blocked. VPN or proxied requests show as unknown.
@@ -51,7 +58,7 @@
 - **Per-model rate limiting** — a per-model request cap (default 120 req/60s per key, provider and model), enforced with HTTP 429 + `Retry-After`; combos fail over to the next member.
 - **Encryption at rest** — provider credentials are encrypted in the database with AES-256-GCM (set `PRO_CREDENTIAL_KEY`); router keys are stored hashed and never returned whole except once at creation; sessions are revocable; logs are redacted so no credential ever lands in a log line.
 - **Built-in prompt templates** — a library of ready templates, titled by model and marked **Bawaan** (built-in). Read-only: copy or apply one to your own target yourself. Nothing is auto-applied or bound to any model.
-- **Template carousel** — the template library swipes like cards on phone (arrows + dots on laptop), and the Templates header carries an icon-only reference button to an external prompt collection.
+- **Template mini grid** — the template library is a compact grid (8 mini cards per screen, scrollable with scroll-snap), and the Templates header carries an icon-only reference button to an external prompt collection.
 - **Lightweight by design** — no extra services, no database server: one Next.js app and a single SQLite file, the same footprint class as upstream.
 - **Update notifications** that follow *this* repo's releases, and a **Donate** button wired to this project's own channels.
 
@@ -112,12 +119,22 @@ A key that crosses a limit gets **HTTP 429 with a `Retry-After` header** and a m
 
 <p align="center">
   <img src="./images/pro-prompt-injection.png" alt="Prompt Injection templates" width="800"/>
-  <br/><em>Prompt Injection — built-in templates (Bawaan) as a swipeable carousel; apply one to your own target yourself.</em>
+  <br/><em>Prompt Injection — built-in templates (Bawaan) as a compact mini grid; apply one to your own target yourself.</em>
 </p>
 
 <p align="center">
   <img src="./images/pro-chat-script.png" alt="Chat script injection editor" width="800"/>
   <br/><em>Chat script mode — scripted user/bot turns injected as a conversation that already happened.</em>
+</p>
+
+<p align="center">
+  <img src="./images/pro-light.png" alt="9Router Pro light mode" width="800"/>
+  <br/><em>Light mode — the same floating-slab language on a soft lavender-gray page. Dark stays the default.</em>
+</p>
+
+<p align="center">
+  <img src="./images/pro-about.png" alt="9Router Pro About page" width="800"/>
+  <br/><em>About — banner, issue paths, contacts, donate, and star/fork, inside the dashboard.</em>
 </p>
 
 ## 💎 Why Pro?
@@ -127,11 +144,11 @@ The original 9Router is a great router — Pro is what it becomes when you actua
 - **Prompt Injection** — the original has *no* custom system prompts at all. Pro gives every target one injection — **global**, **per API key**, and **per model** — each either a system prompt (prepend or append) or a scripted chat primed as fake history, injected wire-aware for OpenAI / Claude / Gemini / Responses bodies.
 - **Per-key token quotas** — upstream *removed* this feature. Pro brings it back: a token budget per API key (24h / 7d / 30d, or All time with Reset) with live usage and 429 enforcement.
 - **Per-model editor** — upstream shows models read-only. Pro lets you edit every model: capabilities, context window, max output — plus add custom models.
-- **An identity** — a dark neumorphism dashboard with floating glass cards, pill everything, spectrum charts and a custom colour picker (any hue, dark to light), plus Pro branding throughout.
+- **An identity** — a neumorphism dashboard in dark and light modes with floating slabs, pill everything, spectrum charts and a custom colour picker (any hue, dark to light), plus Pro branding throughout — including an About page that puts support and community one tap away.
 - **Fleet care built in** — Balanced health-tiered fallback, the Anti-Flaky Guard, server-side proxy-pool health checks and per-provider rotation subsets keep a big key fleet healthy without babysitting.
 - **An optimized hot path** — injection resolution is snapshot-cached and system prompts run as a single grouped pass per position: identical output, less work per request.
 - **Updates that follow Pro** — release checks and the install command point at this repo's GitHub releases, not upstream's npm package.
-- **Tested** — the Pro features ship with unit tests (injector + resolver), all passing.
+- **Tested** — the Pro features ship with unit tests (5,214 passing in pro.34), and every release is deployed and checked live before it ships.
 - **Made to be an agent's endpoint** — one base URL for Hermes-style setups, model switching by name, streaming + tool-call passthrough.
 
 ## 🤖 Built for agents — Hermes & friends
@@ -153,6 +170,8 @@ Pro is designed to sit in front of an AI agent (Hermes-style setups) as its sing
 | Per-API-key system prompt | ❌ | ❌ | ✅ |
 | Prepend/append control | ❌ | ❌ | ✅ |
 | Dashboard accents | coral only | varies | ✅ custom colours (any hue, dark to light) |
+| Dark + light modes | ✅ | varies | ✅ neumorphism in both, dark default |
+| About / support page in dashboard | ❌ | ❌ | ✅ issue paths, contacts, donate, star/fork |
 | Per-key token quotas | ❌ (removed upstream) | ❌ | ✅ 24h / 7d / 30d / All time budgets |
 | Per-model editing (caps, context, max output) | ❌ | ❌ | ✅ edit + add custom models |
 | Per-key rate limits (RPM/TPM/RPD/concurrency) | ❌ | ❌ | ✅ per key, 429 + Retry-After |
@@ -186,7 +205,7 @@ npm install -g 9router-pro
 9router-pro        # dashboard on http://localhost:20127
 ```
 
-Then open the dashboard and log in. On a fresh install, set `INITIAL_PASSWORD` before first boot and sign in with it; there is no default password. Change it from the dashboard after your first login.
+Then open the dashboard and log in. On a fresh install, set `INITIAL_PASSWORD` before first boot and sign in with it; there is no default password. Change it from the dashboard after your first login. Running in a container behind plain HTTP (Docker/Easypanel by IP:port)? Login works out of the box since pro.34 — the session cookie follows the transport. Locked out after a password reset? Set `INITIAL_PASSWORD` and restart; it replaces the pending reset default.
 
 Then add a provider, and visit **Prompt Injection** to set up your injections.
 
@@ -211,7 +230,7 @@ docker build -t 9router-pro .
 docker run -d --name 9router-pro -p 20127:20127 -v 9router-data:/app/data 9router-pro
 ```
 
-**Easypanel / VPS:** deploy from this GitHub repo's branch (the release branch, e.g. `pro30-release`, or `master`). Installs come from the repo, not from npm.
+**Easypanel / VPS:** deploy from this GitHub repo's branch (the latest release branch, e.g. `pro34-release`, or `master`). Installs come from the repo, not from npm.
 
 > Already running the original 9Router? Keep your providers, combos and keys — follow the [migration guide](./MIGRATION.md) (about two minutes, via backup export/import).
 
@@ -235,19 +254,28 @@ It speaks the **OpenAI-compatible `/v1` API**, so it drops in front of the tools
 - **Stack:** Next.js 16 / React 19, one app, one SQLite file. No database server, no Redis, no extra services — the same footprint class as upstream.
 - **API:** OpenAI-compatible `/v1/chat/completions` and `/v1/models`, plus the dashboard's own `/api` routes. Overrides from the per-model editor are published through `/api/models` and `/v1/models`.
 - **Token saving:** RTK and Headroom token savers are built in (inherited from upstream), plus Pro's own hot-path optimizations — snapshot-cached injection resolution and grouped system prompts.
-- **Tested** — the Pro features ship with unit tests (5,185 passing in pro.33); the release gate is live deploy + live check + "stable" before any GitHub or npm release.
+- **Tested** — the Pro features ship with unit tests (5,214 passing in pro.34); the release gate is live deploy + live check + "stable" before any GitHub or npm release.
 
 ## 🤝 Contributing & support
 
-- **Issues & suggestions:** open an issue on [GitHub](https://github.com/giienew/9router-pro/issues) — bugs, feature requests, and patch suggestions are all welcome. The pro.28, pro.29, pro.30 and pro.31 releases were built from community suggestions.
-- **Telegram:** [@Gieneticc](https://t.me/Gieneticc) for reports and questions.
-- **Donate:** the dashboard's Donate button goes to this project's own channels ([Saweria](https://saweria.co/gienetic)) — it keeps Pro improving.
+Found a bug or an error? Pick whichever path is easiest — every report helps make 9Router Pro more stable for everyone:
+
+- **GitHub Issue** — the official, recommended path: [open an issue](https://github.com/giienew/9router-pro/issues/new). Bugs, feature requests, and patch suggestions are all welcome; the pro.28–pro.31 releases were built from community suggestions.
+- **Telegram owner** — [@Gieneticc](https://t.me/Gieneticc) for fast responses and direct discussion.
+- **Send a fix** — write your proposed fix in a Markdown (`.md`) file and send it to the owner for review, or open a [pull request](https://github.com/giienew/9router-pro/pulls) directly.
+- **WhatsApp** — [chat the owner](https://wa.me/6289505472234).
+- **Community** — [Kryzen Team WhatsApp channel](https://whatsapp.com/channel/0029VbCtoYV8vd1MdaSmUg2l) for provider finds and updates.
+- **Instagram** — [@ayogiakbar](https://instagram.com/ayogiakbar) · **Website** — [ayogiakbar.cv](https://ayogiakbar.cv)
+- **Donate** — 9Router Pro is free and open source. If it helps your work, support via [Saweria](https://saweria.co/gienetic) keeps the updates coming.
+
+⭐ **Star and fork this repo** so more people find 9Router Pro — and your router keeps getting better.
 
 ## 🙏 Acknowledgments
 
+- **Allah SWT** — for the ease and smoothness in building this project.
+- **KRYZEN TEAM** — for the support and the community behind Pro.
 - **[decolua](https://github.com/decolua)** — creator of the original 9Router, which Pro is built on.
-- **KRYZEN TEAM** and the Telegram community — testing, suggestions, and spreading the word.
-- Every user who filed an issue or a suggestion — pro.28 exists because of you.
+- **Every 9Router Pro user** — thank you for trusting 9Router Pro as your router. Every report, suggestion, and star helps build it better, day by day. You are all part of this journey.
 
 ## 📄 License
 
