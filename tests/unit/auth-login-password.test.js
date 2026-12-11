@@ -148,3 +148,70 @@ describe("POST /api/auth/login — bcrypt-only verification (real route + real s
     expect(issuedToken()).toBeNull();
   });
 });
+
+describe("POST /api/auth/login — issue #6 (container login brick)", () => {
+  beforeEach(() => {
+    mocks.store.data = {};
+    delete process.env.INITIAL_PASSWORD;
+    delete process.env.AUTH_COOKIE_SECURE;
+    vi.clearAllMocks();
+    mocks.cookieStore = { set: mocks.cookieSet, get: vi.fn(() => undefined), delete: vi.fn() };
+    mocks.checkLock.mockReturnValue({ locked: false });
+    mocks.recordFail.mockReturnValue({ remainingBeforeLock: 4 });
+    mocks.isTotpEnabled.mockResolvedValue(false);
+  });
+
+  function makeRemoteRequest(password, { forwardedProto = null } = {}) {
+    mocks.isLocalRequest.mockReturnValue(false);
+    return {
+      url: "http://203.0.113.10:20127/api/auth/login",
+      json: async () => ({ password }),
+      headers: {
+        get: (name) => {
+          if (name === "host") return "203.0.113.10:20127";
+          if (name === "x-forwarded-proto") return forwardedProto;
+          return null;
+        },
+      },
+    };
+  }
+
+  function authCookieOptions() {
+    const call = mocks.cookieSet.mock.calls.find(([name]) => name === "auth_token");
+    return call ? call[2] : null;
+  }
+
+  it("remote login works after reset-to-default when INITIAL_PASSWORD is set", async () => {
+    mocks.store.data.password = await bcrypt.hash(dashboardSession.DEFAULT_DASHBOARD_PASSWORD, 10);
+    mocks.store.data.passwordMustChange = true;
+    process.env.INITIAL_PASSWORD = "env-recovery-pass-9";
+    const res = await POST(makeRemoteRequest("env-recovery-pass-9"));
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.mustChangePassword).toBe(false);
+    expect(issuedToken()).toBeTruthy();
+    expect(mocks.store.data.passwordMustChange).toBe(false);
+  });
+
+  it("remote login with the reset default is still refused without INITIAL_PASSWORD", async () => {
+    mocks.store.data.password = await bcrypt.hash(dashboardSession.DEFAULT_DASHBOARD_PASSWORD, 10);
+    mocks.store.data.passwordMustChange = true;
+    const res = await POST(makeRemoteRequest(dashboardSession.DEFAULT_DASHBOARD_PASSWORD));
+    expect(res.status).toBe(403);
+    expect(issuedToken()).toBeNull();
+  });
+
+  it("session cookie is not Secure on plain HTTP (browser would drop it)", async () => {
+    mocks.store.data.password = await bcrypt.hash("admin-pass-123", 10);
+    const res = await POST(makeRemoteRequest("admin-pass-123"));
+    expect(res.status).toBe(200);
+    expect(authCookieOptions()).toMatchObject({ secure: false, httpOnly: true, sameSite: "lax" });
+  });
+
+  it("session cookie is Secure behind HTTPS (x-forwarded-proto)", async () => {
+    mocks.store.data.password = await bcrypt.hash("admin-pass-123", 10);
+    const res = await POST(makeRemoteRequest("admin-pass-123", { forwardedProto: "https" }));
+    expect(res.status).toBe(200);
+    expect(authCookieOptions()).toMatchObject({ secure: true, httpOnly: true, sameSite: "lax" });
+  });
+});

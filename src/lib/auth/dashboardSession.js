@@ -110,7 +110,13 @@ function passwordFingerprint(settings) {
 }
 
 // First-boot / legacy migration. Called before any password verification:
-// - stored bcrypt hash: no-op, login proceeds on the hash path.
+// - stored bcrypt hash: no-op, login proceeds on the hash path — with one
+//   recovery exception (issue #6): while the stored password is still the
+//   reset default (passwordMustChange, local-only by design), a real
+//   INITIAL_PASSWORD from the environment replaces it, so a remote or
+//   container deployment that reset to the default can log in again by
+//   setting INITIAL_PASSWORD and restarting. A user-chosen password (flag
+//   clear) is never overridden by the env value.
 // - stored legacy plaintext: re-hash the STORED VALUE itself and persist
 //   it, so the same password keeps working via bcrypt afterwards. No
 //   plaintext comparison happens anywhere in this path.
@@ -123,16 +129,41 @@ function passwordFingerprint(settings) {
 //   (POST /api/init, sets the initial password when none is stored) or
 //   the CLI reset (which stores the known default) — never by inventing
 //   a password here.
+let warnedInitialPasswordIgnored = false;
+
 export async function ensurePasswordReady() {
   const settings = await getSettings();
   const stored = settings?.password;
-  if (stored && isBcryptHash(stored)) return settings;
+  const initial = process.env.INITIAL_PASSWORD;
+  const hasInitial = typeof initial === "string" && initial.length > 0;
+  if (stored && isBcryptHash(stored)) {
+    if (hasInitial && isDefaultPasswordPending(settings)) {
+      if (initial !== DEFAULT_DASHBOARD_PASSWORD) {
+        const hashed = await hashDashboardPassword(initial);
+        return updateSettings({
+          password: hashed,
+          passwordMustChange: false,
+          tokenVersion: getTokenVersion(settings) + 1,
+        });
+      }
+    } else if (hasInitial && !warnedInitialPasswordIgnored) {
+      // A stored user-chosen password wins over the env value. Say so once
+      // per process: silently ignoring INITIAL_PASSWORD reads as "login is
+      // broken" to container operators (issue #6).
+      warnedInitialPasswordIgnored = true;
+      console.warn(
+        "[9router] INITIAL_PASSWORD is set, but a dashboard password is already stored and takes precedence. " +
+          "If login with INITIAL_PASSWORD fails, the stored password differs — change it in the dashboard, " +
+          "or reset it via the 9Router CLI and restart with INITIAL_PASSWORD set."
+      );
+    }
+    return settings;
+  }
   if (typeof stored === "string" && stored.length > 0) {
     const hashed = await hashDashboardPassword(stored);
     return updateSettings({ password: hashed });
   }
-  const initial = process.env.INITIAL_PASSWORD;
-  if (typeof initial === "string" && initial.length > 0) {
+  if (hasInitial) {
     const hashed = await hashDashboardPassword(initial);
     return updateSettings({ password: hashed });
   }
@@ -153,11 +184,11 @@ function loadJwtSecret() {
 
 const SECRET = new TextEncoder().encode(loadJwtSecret());
 
-// Secure is the DEFAULT, not opt-in (audit item 6e, pro.29): the session
-// cookie is flagged Secure unless the operator explicitly opts out with
-// AUTH_COOKIE_SECURE=false (plain-HTTP LAN deployments that cannot do TLS).
+// Secure follows the transport (audit item 6e, pro.29; issue #6): flagged
+// on HTTPS requests, off on plain HTTP so browsers accept the cookie at
+// all. AUTH_COOKIE_SECURE=true/false forces it either way.
 export function shouldUseSecureCookie(request) {
-  return shouldSetSecureCookie();
+  return shouldSetSecureCookie(request);
 }
 
 export async function createDashboardAuthToken(claims = {}) {

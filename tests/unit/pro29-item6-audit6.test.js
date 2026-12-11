@@ -86,26 +86,41 @@ describe("(c) proxy-pool credential encryption", () => {
   });
 });
 
-describe("(e) Secure cookie is default-on", () => {
+describe("(e) Secure cookie follows the transport (issue #6)", () => {
   const OLD = process.env.AUTH_COOKIE_SECURE;
   afterEach(() => {
     if (OLD === undefined) delete process.env.AUTH_COOKIE_SECURE;
     else process.env.AUTH_COOKIE_SECURE = OLD;
   });
 
-  it("is secure by default (env unset)", () => {
+  const req = (forwardedProto) => ({
+    url: "http://203.0.113.10:20127/api/auth/login",
+    headers: { get: (name) => (name === "x-forwarded-proto" ? forwardedProto : null) },
+  });
+
+  it("is secure on HTTPS (env unset)", () => {
     delete process.env.AUTH_COOKIE_SECURE;
-    expect(shouldSetSecureCookie()).toBe(true);
+    expect(shouldSetSecureCookie(req("https"))).toBe(true);
+    expect(shouldSetSecureCookie({ url: "https://router.example.com/", headers: { get: () => null } })).toBe(true);
+  });
+
+  it("is not secure on plain HTTP (env unset) — browsers would drop the cookie", () => {
+    delete process.env.AUTH_COOKIE_SECURE;
+    expect(shouldSetSecureCookie(req("http"))).toBe(false);
+    expect(shouldSetSecureCookie(req(null))).toBe(false);
+    expect(shouldSetSecureCookie()).toBe(false);
   });
 
   it("stays secure when explicitly enabled", () => {
     process.env.AUTH_COOKIE_SECURE = "true";
     expect(shouldSetSecureCookie()).toBe(true);
+    expect(shouldSetSecureCookie(req("http"))).toBe(true);
   });
 
-  it("is only off with an explicit opt-out", () => {
+  it("is off with an explicit opt-out, even on HTTPS", () => {
     process.env.AUTH_COOKIE_SECURE = "false";
     expect(shouldSetSecureCookie()).toBe(false);
+    expect(shouldSetSecureCookie(req("https"))).toBe(false);
   });
 });
 

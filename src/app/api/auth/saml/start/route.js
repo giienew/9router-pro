@@ -17,7 +17,7 @@ export async function GET(request) {
     const cookieStore = await cookies();
     cookieStore.set("saml_state", requestId, {
       httpOnly: true,
-      secure: shouldSetSecureCookie(),
+      secure: shouldSetSecureCookie(request),
       sameSite: "lax",
       path: "/",
       maxAge: 10 * 60,

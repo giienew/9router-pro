@@ -36,7 +36,7 @@ export async function GET(request) {
     const cookieStore = await cookies();
     const baseOptions = {
       httpOnly: true,
-      secure: shouldSetSecureCookie(),
+      secure: shouldSetSecureCookie(request),
       sameSite: "lax",
       path: "/",
       maxAge: 10 * 60,

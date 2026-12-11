@@ -72,6 +72,36 @@ describe("dashboardSession: bcrypt-only password verification", () => {
     expect(await dashboardSession.verifyDashboardPassword("env-initial-pass-9")).toBe(false);
   });
 
+  it("INITIAL_PASSWORD replaces a pending reset default (issue #6 recovery)", async () => {
+    // CLI "Reset Password to Default" state: hash of 123456 + must-change.
+    store.data.password = await bcrypt.hash(dashboardSession.DEFAULT_DASHBOARD_PASSWORD, 10);
+    store.data.passwordMustChange = true;
+    store.data.tokenVersion = 3;
+    process.env.INITIAL_PASSWORD = "env-recovery-pass-9";
+    const settings = await dashboardSession.ensurePasswordReady();
+    expect(settings.passwordMustChange).toBe(false);
+    expect(settings.tokenVersion).toBe(4);
+    expect(await dashboardSession.verifyDashboardPassword("env-recovery-pass-9")).toBe(true);
+    expect(await dashboardSession.verifyDashboardPassword(dashboardSession.DEFAULT_DASHBOARD_PASSWORD)).toBe(false);
+  });
+
+  it("INITIAL_PASSWORD equal to the default does not clear must-change", async () => {
+    store.data.password = await bcrypt.hash(dashboardSession.DEFAULT_DASHBOARD_PASSWORD, 10);
+    store.data.passwordMustChange = true;
+    process.env.INITIAL_PASSWORD = dashboardSession.DEFAULT_DASHBOARD_PASSWORD;
+    const settings = await dashboardSession.ensurePasswordReady();
+    expect(settings.passwordMustChange).toBe(true);
+    expect(dashboardSession.isDefaultPasswordPending(settings)).toBe(true);
+  });
+
+  it("pending default without INITIAL_PASSWORD stays pending", async () => {
+    store.data.password = await bcrypt.hash(dashboardSession.DEFAULT_DASHBOARD_PASSWORD, 10);
+    store.data.passwordMustChange = true;
+    const settings = await dashboardSession.ensurePasswordReady();
+    expect(settings.passwordMustChange).toBe(true);
+    expect(await dashboardSession.verifyDashboardPassword(dashboardSession.DEFAULT_DASHBOARD_PASSWORD)).toBe(true);
+  });
+
   it("fails closed when no password is configured and no env value is set", async () => {
     const settings = await dashboardSession.ensurePasswordReady();
     expect(settings.password).toBeUndefined();
