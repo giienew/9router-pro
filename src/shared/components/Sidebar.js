@@ -406,22 +406,28 @@ export default function Sidebar({ onClose }) {
               <span className="text-[13px] font-medium">9English</span>
             </a>
 
-            {/* Docs & Help */}
-            <a
-              href="https://github.com/giienew/9router-pro#-quick-start-pro"
-              target="_blank"
-              rel="noreferrer"
+            {/* About */}
+            <Link
+              href="/dashboard/about"
               onClick={onClose}
               className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group w-full",
-                "text-text-muted hover:bg-surface-2 hover:text-text-main"
+                "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group",
+                isActive("/dashboard/about")
+                  ? "bg-primary/10 text-primary"
+                  : "text-text-muted hover:bg-surface-2 hover:text-text-main"
               )}
             >
-              <span className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
-                help
+              <span
+                className={cn(
+                  "material-symbols-outlined text-[18px]",
+                  isActive("/dashboard/about") ? "fill-1" : "group-hover:text-primary transition-colors"
+                )}
+                style={{ color: "#FB7185" }}
+              >
+                favorite
               </span>
-              <span className="text-[13px] font-medium">Docs & Help</span>
-            </a>
+              <span className="text-[13px] font-medium">About</span>
+            </Link>
 
           </div>
         </nav>

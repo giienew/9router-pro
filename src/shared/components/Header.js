@@ -163,6 +163,13 @@ const getPageInfo = (pathname) => {
       icon: "settings",
       breadcrumbs: [],
     };
+  if (pathname.includes("/about"))
+    return {
+      title: "About",
+      description: "Tentang 9Router Pro, kontak, dan komunitas",
+      icon: "favorite",
+      breadcrumbs: [],
+    };
   if (pathname.includes("/translator"))
     return {
       title: "Translator (debug)",
