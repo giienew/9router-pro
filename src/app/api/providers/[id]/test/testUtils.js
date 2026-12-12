@@ -68,6 +68,18 @@ const OAUTH_TEST_CONFIG = {
     authPrefix: "Bearer ",
     extraHeaders: { "User-Agent": "9Router", "Accept": "application/vnd.github+json" },
   },
+  // Zai GLM Coding OAuth stores the derived coding-plan API key as the
+  // access token, so probe it exactly like the API-key test does.
+  glm: {
+    url: "https://api.z.ai/api/anthropic/v1/messages",
+    method: "POST",
+    authHeader: "x-api-key",
+    authPrefix: "",
+    extraHeaders: { "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "glm-4.7", max_tokens: 1, messages: [{ role: "user", content: "test" }] }),
+    acceptStatuses: [429],
+    softFailMessage: { 429: "Key accepted — plan quota/balance exhausted or rate limited" },
+  },
   iflow: {
     // iFlow getUserInfo requires accessToken as query param, not header
     buildUrl: (token) => `https://iflow.cn/api/oauth/getUserInfo?accessToken=${encodeURIComponent(token)}`,
