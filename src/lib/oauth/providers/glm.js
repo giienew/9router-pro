@@ -230,14 +230,8 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
     return { planApiKey: apiKey, businessToken };
   }
 
-  // Some accounts get the secret inline on list/create; use it when present.
-  const inlineSecret = [keyEntry?.secretKey, keyEntry?.apiKeySecret, keyEntry?.secret]
-    .find((value) => typeof value === "string" && value.trim())
-    ?.trim();
-  if (inlineSecret && (await isPlanKeyAccepted(config, `${apiKey}.${inlineSecret}`))) {
-    console.log(`[glm-oauth] plan key via inline secret (len ${inlineSecret.length})`);
-    return { planApiKey: `${apiKey}.${inlineSecret}`, businessToken };
-  }
+  // List entries mask the secret (*****abcd) and the create response's
+  // inline secret is unreliable, so the secret always comes from copy.
 
   // Copy endpoint shape has drifted upstream (live accounts have answered
   // 接口不存在 "interface does not exist" for the documented GET path), so
@@ -267,6 +261,7 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
       }
       lastError = new Error("Z.ai api key copy response is missing secretKey");
     } catch (err) {
+      console.log(`[glm-oauth] ${label} failed: ${err.message}`);
       lastError = err;
     }
   }
@@ -306,7 +301,7 @@ async function fetchBusinessJson(url, options, label) {
     throw new Error(`Z.ai ${label} response is not valid JSON`);
   }
   if (!isSuccessCode(payload?.code) || payload?.success === false) {
-    throw new Error(payload?.msg || `Z.ai ${label} returned business error ${payload?.code}`);
+    throw new Error(`Z.ai ${label} failed: ${payload?.msg || `business error ${payload?.code}`}`);
   }
   return payload?.data ?? payload ?? null;
 }
@@ -330,10 +325,13 @@ function pickOrgAndProject(customerInfo) {
   if (!personalOrgs.length) return null;
 
   const org =
+    personalOrgs.find(({ organization }) => organization?.isDefault) ||
     personalOrgs.find(({ organization }) => isDefaultName(organization.organizationName)) ||
     personalOrgs[0];
   const project =
-    org.projects.find((item) => isDefaultName(item?.projectName)) || org.projects[0];
+    org.projects.find((item) => item?.isDefault) ||
+    org.projects.find((item) => isDefaultName(item?.projectName)) ||
+    org.projects[0];
   if (!org.organization?.organizationId || !project?.projectId) return null;
   return { organizationId: org.organization.organizationId, projectId: project.projectId };
 }

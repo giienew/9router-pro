@@ -191,7 +191,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         }
 
         if (data.error === "expired_token" || data.error === "access_denied" || data.fatal) {
-          throw new Error(data.errorDescription || data.error);
+          throw new Error(data.errorDescription || errorText(data, "Connection failed"));
         }
 
         if (data.error === "slow_down") {
@@ -200,7 +200,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           // Any other error (e.g. post-authorization derivation failure)
           // is terminal: stop instead of polling a consumed flow, which
           // would only come back as a misleading "expired" restart.
-          throw new Error(data.errorDescription || data.error);
+          throw new Error(data.errorDescription || errorText(data, "Connection failed"));
         }
       } catch (err) {
         setError(err.message);
