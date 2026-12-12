@@ -275,6 +275,33 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken, zcodeJwt) {
       lastError = err;
     }
   }
+  // Copy endpoint absent for this account: mint a fresh key instead —
+  // the create response may carry the real secret inline.
+  try {
+    const fresh = await fetchBusinessJson(
+      listUrl,
+      {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ name: `9router-pro-${Date.now()}` }),
+      },
+      "api key create fresh"
+    );
+    const freshId = fresh?.apiKey?.trim();
+    const freshSecret = [fresh?.secretKey, fresh?.apiKeySecret, fresh?.secret]
+      .find((value) => typeof value === "string" && value.trim() && !value.includes("*"))
+      ?.trim();
+    console.log(
+      `[glm-oauth] fresh key fields: id=${freshId ? freshId.length : 0} secret=${freshSecret ? freshSecret.length : 0}`
+    );
+    if (freshId && freshSecret && (await isPlanKeyAccepted(config, `${freshId}.${freshSecret}`))) {
+      console.log("[glm-oauth] plan key via fresh create inline secret");
+      return { planApiKey: `${freshId}.${freshSecret}`, businessToken };
+    }
+  } catch (err) {
+    console.log(`[glm-oauth] fresh create failed: ${err.message}`);
+  }
+
   // Start Plan accounts have no copyable coding-plan key; the ZCode JWT
   // itself is the credential the app sends as x-api-key (ExtremeRouter
   // zcode service). Use it when upstream accepts it.
