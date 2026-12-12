@@ -230,8 +230,15 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
     return { planApiKey: apiKey, businessToken };
   }
 
-  // List entries mask the secret (*****abcd) and the create response's
-  // inline secret is unreliable, so the secret always comes from copy.
+  // List entries mask the secret (*****abcd); a fresh create response may
+  // carry the real one. Only trust an inline secret that upstream accepts.
+  const inlineSecret = [keyEntry?.secretKey, keyEntry?.apiKeySecret, keyEntry?.secret]
+    .find((value) => typeof value === "string" && value.trim() && !value.includes("*"))
+    ?.trim();
+  if (inlineSecret && (await isPlanKeyAccepted(config, `${apiKey}.${inlineSecret}`))) {
+    console.log(`[glm-oauth] plan key via inline secret (len ${inlineSecret.length})`);
+    return { planApiKey: `${apiKey}.${inlineSecret}`, businessToken };
+  }
 
   // Copy endpoint shape has drifted upstream (live accounts have answered
   // 接口不存在 "interface does not exist" for the documented GET path), so
@@ -242,6 +249,9 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
     ["copy-post", `${listUrl}/copy/${encodedKey}`, { method: "POST", headers: authHeaders, body: "{}" }],
     ["copy-alt", `${listUrl}/${encodedKey}/copy`, { headers: authHeaders }],
     ["copy-query", `${listUrl}/copy?apiKey=${encodedKey}`, { headers: authHeaders }],
+    ["copy-nov1", `${config.apiBaseUrl}/api/biz/organization/${location.organizationId}/projects/${location.projectId}/api_keys/copy/${encodedKey}`, { headers: authHeaders }],
+    ["copy-bigmodel", `https://open.bigmodel.cn/api/biz/v1/organization/${location.organizationId}/projects/${location.projectId}/api_keys/copy/${encodedKey}`, { headers: authHeaders }],
+    ["copy-flat", `${config.apiBaseUrl}/api/biz/v1/api_keys/copy/${encodedKey}`, { headers: authHeaders }],
   ];
   let lastError = null;
   for (const [label, url, options] of attempts) {
