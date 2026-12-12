@@ -196,6 +196,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
         if (data.error === "slow_down") {
           interval = Math.min(interval + 5, 30);
+        } else if (data.error && data.error !== "authorization_pending") {
+          // Any other error (e.g. post-authorization derivation failure)
+          // is terminal: stop instead of polling a consumed flow, which
+          // would only come back as a misleading "expired" restart.
+          throw new Error(data.errorDescription || data.error);
         }
       } catch (err) {
         setError(err.message);

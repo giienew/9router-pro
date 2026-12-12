@@ -225,18 +225,45 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
   if (!apiKey) {
     throw new Error("Z.ai api_keys response is missing apiKey");
   }
-
-  const secret = await fetchBusinessJson(
-    `${listUrl}/copy/${encodeURIComponent(apiKey)}`,
-    { headers: authHeaders },
-    "api key copy"
-  );
-  const secretKey = secret?.secretKey?.trim();
-  if (!secretKey) {
-    throw new Error("Z.ai api key copy response is missing secretKey");
+  // Already a full "id.secret" key — nothing to derive.
+  if (apiKey.includes(".")) {
+    return { planApiKey: apiKey, businessToken };
   }
 
-  return { planApiKey: `${apiKey}.${secretKey}`, businessToken };
+  // Some accounts get the secret inline on list/create; use it when present.
+  const inlineSecret = [keyEntry?.secretKey, keyEntry?.apiKeySecret, keyEntry?.secret]
+    .find((value) => typeof value === "string" && value.trim())
+    ?.trim();
+  if (inlineSecret) {
+    return { planApiKey: `${apiKey}.${inlineSecret}`, businessToken };
+  }
+
+  // Copy endpoint shape has drifted upstream (live accounts have answered
+  // 接口不存在 "interface does not exist" for the documented GET path), so
+  // try the known variants in order and keep the first that yields a secret.
+  const encodedKey = encodeURIComponent(apiKey);
+  const attempts = [
+    [`${listUrl}/copy/${encodedKey}`, { headers: authHeaders }],
+    [`${listUrl}/copy/${encodedKey}`, { method: "POST", headers: authHeaders, body: "{}" }],
+    [`${listUrl}/${encodedKey}/copy`, { headers: authHeaders }],
+    [`${listUrl}/copy?apiKey=${encodedKey}`, { headers: authHeaders }],
+  ];
+  let lastError = null;
+  for (const [url, options] of attempts) {
+    try {
+      const secret = await fetchBusinessJson(url, options, "api key copy");
+      const secretKey = [secret?.secretKey, secret?.apiKeySecret, secret?.secret]
+        .find((value) => typeof value === "string" && value.trim())
+        ?.trim();
+      if (secretKey) {
+        return { planApiKey: `${apiKey}.${secretKey}`, businessToken };
+      }
+      lastError = new Error("Z.ai api key copy response is missing secretKey");
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error("Z.ai api key copy failed");
 }
 
 // POST {businessLoginUrl} {"token": <zai oauth token>} → { data: { access_token } }
