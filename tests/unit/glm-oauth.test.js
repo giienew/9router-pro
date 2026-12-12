@@ -75,6 +75,9 @@ describe("glm OAuth flow (ZCode CLI poll protocol)", () => {
           });
         }
         if (u.pathname.startsWith("/api/v1/oauth/cli/poll/")) {
+          if (globalThis.__glmPollState === "invalid") {
+            return jsonResponse({ code: 3004, msg: "invalid_flow" }, 400);
+          }
           if (globalThis.__glmPollState === "pending") {
             return jsonResponse({ code: 0, data: { status: "pending" } });
           }
@@ -182,6 +185,15 @@ describe("glm OAuth flow (ZCode CLI poll protocol)", () => {
       zaiBusinessToken: "zai-business-jwt",
       zaiRefreshToken: "zai-refresh-token",
     });
+  });
+
+  it("maps invalid_flow (expired 5-minute flow) to expired_token for auto-restart", async () => {
+    globalThis.__glmPollState = "invalid";
+    const result = await glmOauthProvider.pollToken(glmOauthProvider.config, "flow-123", null, {
+      _zcodePollToken: "t",
+    });
+    expect(result.data.error).toBe("expired_token");
+    expect(result.data.error_description).toContain("5 minutes");
   });
 
   it("fails cleanly without the poll token (restart required)", async () => {

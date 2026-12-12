@@ -70,11 +70,31 @@ const glm = {
       headers: { Authorization: `Bearer ${pollToken}` },
     });
     if (!response.ok) {
+      // Upstream answers HTTP 400 {code:3004,msg:"invalid_flow"} when the
+      // 5-minute flow expired or was superseded — surface that as an
+      // expired token so the modal restarts the flow instead of showing a
+      // raw HTTP error.
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch {}
+      if (payload?.msg === "invalid_flow" || payload?.code === 3004) {
+        return {
+          ok: true,
+          data: {
+            error: "expired_token",
+            error_description:
+              "Login flow expired — Z.ai flows last 5 minutes. A fresh login tab was opened; finish signing in there.",
+          },
+        };
+      }
       return {
         ok: true,
         data: {
           error: "access_denied",
-          error_description: `ZCode poll failed (HTTP ${response.status})`,
+          error_description: payload?.msg
+            ? `ZCode poll failed: ${payload.msg}`
+            : `ZCode poll failed (HTTP ${response.status})`,
         },
       };
     }

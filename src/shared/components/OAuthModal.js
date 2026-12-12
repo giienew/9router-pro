@@ -50,6 +50,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const [ideStatus, setIdeStatus] = useState(null);
   const popupRef = useRef(null);
   const pollingAbortRef = useRef(false);
+  const flowRestartCountRef = useRef(0);
   const openedRef = useRef(false);
   // Proxy-flow session ledger: which provider's proxy THIS modal session
   // started, and whether its stop was already sent. Every stop-proxy call is
@@ -178,6 +179,17 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           return;
         }
 
+        if (data.error === "expired_token" && flowRestartCountRef.current < 2) {
+          // Short-lived flows (Z.ai: 5 minutes) expire while the user is
+          // still signing in on the other tab. Restart the flow with a
+          // fresh authorize tab instead of dead-ending on an error.
+          flowRestartCountRef.current += 1;
+          setPolling(false);
+          startOAuthFlowRef.current?.();
+          setError(data.errorDescription || "Login flow expired — starting a fresh one…");
+          return;
+        }
+
         if (data.error === "expired_token" || data.error === "access_denied" || data.fatal) {
           throw new Error(data.errorDescription || data.error);
         }
@@ -193,7 +205,14 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       }
     }
 
-    setError("Authorization timeout");
+    if (flowRestartCountRef.current < 2) {
+      flowRestartCountRef.current += 1;
+      setPolling(false);
+      startOAuthFlowRef.current?.();
+      setError("Login flow expired — a fresh login tab was opened; finish signing in there within 5 minutes.");
+      return;
+    }
+    setError("Authorization timeout — the login flow expired. Tap Try Again and finish signing in within 5 minutes.");
     setStep("error");
     setPolling(false);
   }, [provider]);
@@ -501,6 +520,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     setPasteToken("");
     setIdeStatus(null);
     pollingAbortRef.current = false;
+    flowRestartCountRef.current = 0;
     flowRef.current = { proxyStarted: false, proxyProvider: null, stopSent: false };
     // Best-effort IDE detection for paste-token providers (Trae/Windsurf)
     if (PASTE_TOKEN_PROVIDERS[provider]) {
@@ -910,6 +930,12 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         {/* Device Code Flow - Waiting */}
         {step === "waiting" && isDeviceCode && deviceData && (
           <>
+            {error && (
+              <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
+                <span className="material-symbols-outlined text-base text-primary">info</span>
+                <span className="text-sm">{error}</span>
+              </div>
+            )}
             <div className="text-center py-4">
               <p className="text-sm text-text-muted mb-4">
                 Visit the login URL below and authorize:
