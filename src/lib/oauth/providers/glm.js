@@ -148,7 +148,7 @@ const glm = {
     }
 
     // ready.accessToken is the Z.AI OAuth token — derive the coding-plan API key
-    const { planApiKey, businessToken } = await resolveCodingPlanApiKey(config, zaiAccessToken);
+    const { planApiKey, businessToken } = await resolveCodingPlanApiKey(config, zaiAccessToken, data.token);
 
     return {
       ok: true,
@@ -185,7 +185,7 @@ const glm = {
 // Business JWT → coding-plan API key ("apiKey.secretKey"). Mirrors ZCode CLI
 // coding-plan-api-key.ts: getCustomerInfo → default org/project → api_keys
 // list/create("zcode-api-key") → copy → secretKey.
-async function resolveCodingPlanApiKey(config, zaiAccessToken) {
+async function resolveCodingPlanApiKey(config, zaiAccessToken, zcodeJwt) {
   const businessToken = await exchangeBusinessToken(config, zaiAccessToken);
   const authHeaders = {
     Authorization: `Bearer ${businessToken}`,
@@ -274,6 +274,13 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
       console.log(`[glm-oauth] ${label} failed: ${err.message}`);
       lastError = err;
     }
+  }
+  // Start Plan accounts have no copyable coding-plan key; the ZCode JWT
+  // itself is the credential the app sends as x-api-key (ExtremeRouter
+  // zcode service). Use it when upstream accepts it.
+  if (zcodeJwt && (await isPlanKeyAccepted(config, zcodeJwt))) {
+    console.log("[glm-oauth] plan key via zcode JWT credential");
+    return { planApiKey: zcodeJwt, businessToken };
   }
   throw lastError || new Error("Z.ai api key copy failed");
 }
