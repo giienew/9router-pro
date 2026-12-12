@@ -234,7 +234,8 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
   const inlineSecret = [keyEntry?.secretKey, keyEntry?.apiKeySecret, keyEntry?.secret]
     .find((value) => typeof value === "string" && value.trim())
     ?.trim();
-  if (inlineSecret) {
+  if (inlineSecret && (await isPlanKeyAccepted(config, `${apiKey}.${inlineSecret}`))) {
+    console.log(`[glm-oauth] plan key via inline secret (len ${inlineSecret.length})`);
     return { planApiKey: `${apiKey}.${inlineSecret}`, businessToken };
   }
 
@@ -243,20 +244,26 @@ async function resolveCodingPlanApiKey(config, zaiAccessToken) {
   // try the known variants in order and keep the first that yields a secret.
   const encodedKey = encodeURIComponent(apiKey);
   const attempts = [
-    [`${listUrl}/copy/${encodedKey}`, { headers: authHeaders }],
-    [`${listUrl}/copy/${encodedKey}`, { method: "POST", headers: authHeaders, body: "{}" }],
-    [`${listUrl}/${encodedKey}/copy`, { headers: authHeaders }],
-    [`${listUrl}/copy?apiKey=${encodedKey}`, { headers: authHeaders }],
+    ["copy-get", `${listUrl}/copy/${encodedKey}`, { headers: authHeaders }],
+    ["copy-post", `${listUrl}/copy/${encodedKey}`, { method: "POST", headers: authHeaders, body: "{}" }],
+    ["copy-alt", `${listUrl}/${encodedKey}/copy`, { headers: authHeaders }],
+    ["copy-query", `${listUrl}/copy?apiKey=${encodedKey}`, { headers: authHeaders }],
   ];
   let lastError = null;
-  for (const [url, options] of attempts) {
+  for (const [label, url, options] of attempts) {
     try {
       const secret = await fetchBusinessJson(url, options, "api key copy");
       const secretKey = [secret?.secretKey, secret?.apiKeySecret, secret?.secret]
         .find((value) => typeof value === "string" && value.trim())
         ?.trim();
-      if (secretKey) {
+      if (secretKey && (await isPlanKeyAccepted(config, `${apiKey}.${secretKey}`))) {
+        console.log(`[glm-oauth] plan key via ${label} (secret len ${secretKey.length})`);
         return { planApiKey: `${apiKey}.${secretKey}`, businessToken };
+      }
+      if (secretKey) {
+        console.log(`[glm-oauth] ${label} secret rejected upstream, trying next variant`);
+        lastError = new Error("Z.ai derived plan key was rejected upstream (401)");
+        continue;
       }
       lastError = new Error("Z.ai api key copy response is missing secretKey");
     } catch (err) {
@@ -350,3 +357,27 @@ function relativeSeconds(expiresAt) {
 }
 
 export default glm;
+
+// A derived secret can look right and still be rejected (masked inline
+// secret, drifted copy endpoint). Prove the assembled key against the
+// coding endpoint before saving it; 429 still proves the key is accepted.
+async function isPlanKeyAccepted(config, planApiKey) {
+  try {
+    const res = await fetch(`${config.apiBaseUrl}/api/anthropic/v1/messages`, {
+      method: "POST",
+      headers: {
+        "x-api-key": planApiKey,
+        "anthropic-version": "2023-06-01",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "glm-4.7",
+        max_tokens: 1,
+        messages: [{ role: "user", content: "test" }],
+      }),
+    });
+    return res.status !== 401 && res.status !== 403;
+  } catch {
+    return false;
+  }
+}
