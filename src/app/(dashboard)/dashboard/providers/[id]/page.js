@@ -29,7 +29,6 @@ import CustomConfigCard from "./CustomConfigCard";
 import AutoPingScheduleModal from "./AutoPingScheduleModal";
 import WebLoginButton, { WEB_LOGIN_PROVIDERS } from "../components/WebLoginButton.js";
 import MinimaxLeaseButton from "../components/MinimaxLeaseButton.js";
-import AddMlaiModal from "../components/AddMlaiModal.js";
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
 
 const ONE_BY_ONE_DELAY_MS = 1000;
@@ -66,7 +65,6 @@ export default function ProviderDetailPage() {
   const [showXiaomiMimoModal, setShowXiaomiMimoModal] = useState(false);
   const [showIFlowCookieModal, setShowIFlowCookieModal] = useState(false);
   const [showAddApiKeyModal, setShowAddApiKeyModal] = useState(false);
-  const [showMlaiModal, setShowMlaiModal] = useState(false);
   const [addConnectionError, setAddConnectionError] = useState("");
   const [showBulkImportCodex, setShowBulkImportCodex] = useState(false);
   const [showBulkImportGrokCli, setShowBulkImportGrokCli] = useState(false);
@@ -188,13 +186,6 @@ export default function ProviderDetailPage() {
   const isOpenAICompatible = isOpenAICompatibleProvider(providerId);
   const isAnthropicCompatible = isAnthropicCompatibleProvider(providerId);
   const isCompatible = isOpenAICompatible || isAnthropicCompatible;
-  // ml.ai is managed inside its own provider page, like Antigravity/Kiro:
-  // either the registry entry ("mlai", fresh install) or the connected
-  // OpenAI-compatible node named "mlai". Its setup (install → login →
-  // connect → bulk) lives in AddMlaiModal, opened from this page.
-  const isMlai =
-    providerId === "mlai" ||
-    (isCompatible && providerNode?.name === "mlai");
   const hasDualAuthModes = !isCompatible && isOAuth && supportsApiKeyAuth;
   const oauthConnectionLabel =
     providerId === "xai" ? "Grok Build OAuth"
@@ -1505,30 +1496,17 @@ export default function ProviderDetailPage() {
               </p>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-              {providerNode?.name === "mlai" && (
-                <Button
-                  size="sm"
-                  icon="settings"
-                  onClick={() => setShowMlaiModal(true)}
-                  className="w-full sm:w-auto"
-                >
-                  Manage ml.ai
-                </Button>
-              )}
-              {/* ml.ai accounts are managed via device-token pool in Manage ml.ai — the generic Add API Key modal cannot be filled correctly for ml.ai, so it is hidden here. */}
-              {!isMlai && (
-                <Button
-                  size="sm"
-                  icon="add"
-                  onClick={() => {
-                    setAddConnectionError("");
-                    setShowAddApiKeyModal(true);
-                  }}
-                  className="w-full sm:w-auto"
-                >
-                  Add API Key
-                </Button>
-              )}
+              <Button
+                size="sm"
+                icon="add"
+                onClick={() => {
+                  setAddConnectionError("");
+                  setShowAddApiKeyModal(true);
+                }}
+                className="w-full sm:w-auto"
+              >
+                Add API Key
+              </Button>
               <Button
                 size="sm"
                 variant="secondary"
@@ -1684,23 +1662,13 @@ export default function ProviderDetailPage() {
                         {translate("Bulk Add")}
                       </Button>
                     )}
-                    {isMlai ? (
-                      <Button
-                        size="sm"
-                        icon="settings"
-                        onClick={() => setShowMlaiModal(true)}
-                      >
-                        Manage ml.ai
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        icon="add"
-                        onClick={triggerAddConnection}
-                      >
-                        {isCompatible ? "Add API Key" : (providerId === "iflow" ? "OAuth" : "Add Connection")}
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      icon="add"
+                      onClick={triggerAddConnection}
+                    >
+                      {isCompatible ? "Add API Key" : (providerId === "iflow" ? "OAuth" : "Add Connection")}
+                    </Button>
                   </>
                 )}
               </div>
@@ -1781,16 +1749,7 @@ export default function ProviderDetailPage() {
                       {translate("Bulk Add")}
                     </Button>
                   )}
-                  {isMlai ? (
-                    <Button
-                      size="sm"
-                      icon="settings"
-                      onClick={() => setShowMlaiModal(true)}
-                      className="w-full sm:w-auto"
-                    >
-                      Manage ml.ai
-                    </Button>
-                  ) : hasDualAuthModes ? (
+                  {hasDualAuthModes ? (
                     <>
                       <Button
                         size="sm"
@@ -1977,22 +1936,6 @@ export default function ProviderDetailPage() {
           setShowAddApiKeyModal(false);
         }}
       />
-      {/* ml.ai setup (install → login → connect → bulk), opened from this
-          provider's own page — never from the providers list header. */}
-      {isMlai && (
-        <AddMlaiModal
-          isOpen={showMlaiModal}
-          onClose={() => setShowMlaiModal(false)}
-          onCreated={(node) => {
-            fetchConnections();
-            // Fresh install: after connecting, the ml.ai node is the provider
-            // page that shows connections — land there.
-            if (node?.id && providerId === "mlai") {
-              router.push(`/dashboard/providers/${node.id}`);
-            }
-          }}
-        />
-      )}
       <EditConnectionModal
         isOpen={showEditModal}
         connection={selectedConnection}

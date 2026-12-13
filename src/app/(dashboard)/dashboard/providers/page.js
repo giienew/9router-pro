@@ -643,15 +643,10 @@ export default function ProvidersPage() {
   // Free Tier cards may be oauth-only (e.g. kimchi) or dual-auth, so count via
   // dualAuthTypes per provider instead of a fixed "apikey" — otherwise oauth
   // connections are invisible here (mismatch with the detail page).
-  // ml.ai lives as an OpenAI-compatible node once connected (see
-  // src/lib/mlai.js); the registry card below is only the fresh-install
-  // entry point. Hide it once the node exists so ml.ai never shows twice.
-  const hasMlaiNode = providerNodes.some((n) => n.name === "mlai");
   const freeTierEntries = Object.entries(FREE_TIER_PROVIDERS)
     .filter(
       ([key, info]) =>
         !info.hidden &&
-        !(key === "mlai" && hasMlaiNode) &&
         matchSearch(info.name) &&
         (info.serviceKinds ?? ["llm"]).includes("llm") &&
         matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),

@@ -118,8 +118,8 @@ describe("getProviderConnectionStats (SQL projection + cooldown)", () => {
   });
 
   it("all-disabled provider: total only, cooldown 0", async () => {
-    seed({ id: "a", provider: "mlai", authType: "oauth", isActive: 0, data: { testStatus: "unavailable", modelLock___all: future() } });
-    const s = (await getProviderConnectionStats())["mlai|oauth"];
+    seed({ id: "a", provider: "acme", authType: "oauth", isActive: 0, data: { testStatus: "unavailable", modelLock___all: future() } });
+    const s = (await getProviderConnectionStats())["acme|oauth"];
     expect(s).toMatchObject({ total: 1, connected: 0, error: 0, cooldown: 0, allDisabled: true });
   });
 
