@@ -14,7 +14,7 @@ export async function GET(request) {
     days = Math.min(90, Math.max(1, days));
     return NextResponse.json(await getPromptInjectStats(days));
   } catch (error) {
-    console.log("Error fetching prompt injection stats:", error);
+    console.error("Error fetching prompt injection stats:", error);
     return NextResponse.json({ error: "Failed to fetch prompt injection stats" }, { status: 500 });
   }
 }

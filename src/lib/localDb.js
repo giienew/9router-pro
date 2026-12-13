@@ -3,7 +3,7 @@
 export {
   getSettings, updateSettings, isCloudEnabled, getCloudUrl,
   getProviderConnections, getProviderConnectionById, getUsageEligibleConnections,
-  getProviderConnectionStats, bulkSetConnectionsActive, getProviderConnectionsPage,
+  getProviderConnectionStats, getActiveConnectionRefs, bulkSetConnectionsActive, getProviderConnectionsPage,
   createProviderConnection, updateProviderConnection,
   deleteProviderConnection, deleteProviderConnectionsByProvider,
   reorderProviderConnections, cleanupProviderConnections,
@@ -31,7 +31,7 @@ export {
   recordRtkSavings, getTokenSaverStats,
   recordPromptInjectFire, classifyInjectStack, getPromptInjectStats,
   getKeyQuota, getAllKeyQuotas, setKeyQuota, deleteKeyQuota,
-  getKeyUsageInWindow, getKeyCostInWindow, checkKeyQuota,
+  getKeyUsageInWindow, getKeyCostInWindow, getKeysUsageBatch, checkKeyQuota,
   resetKeyQuota, isLifetimeQuota,
   getKeyLimits, getAllKeyLimits, setKeyLimits, deleteKeyLimits, cleanKeyLimits,
   getMitmAlias, setMitmAliasAll,

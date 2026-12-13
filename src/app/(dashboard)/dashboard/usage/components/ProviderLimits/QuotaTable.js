@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatResetTime, getRemainingPercentage } from "./utils";
+import { fmt } from "../format";
 
 const PAGE_SIZE = 10;
 
@@ -13,6 +14,7 @@ function formatResetTimeDisplay(resetTime) {
 
   try {
     const date = new Date(resetTime);
+    if (Number.isNaN(date.getTime())) return null;
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const tomorrow = new Date(today);
@@ -109,9 +111,11 @@ export default function QuotaTable({
 
   const totalPages = Math.max(1, Math.ceil(sortedQuotas.length / PAGE_SIZE));
 
+  // Reset on sort change only. Depending on `quotas` reset the page every
+  // 60s auto-refresh (new array identity), yanking page-2 readers back.
   useEffect(() => {
     setPage(1);
-  }, [sortMode, quotas]);
+  }, [sortMode]);
 
   useEffect(() => {
     setPage((currentPage) => Math.min(currentPage, totalPages));
@@ -202,9 +206,9 @@ export default function QuotaTable({
               className={`flex items-center gap-2 border-b border-black/5 dark:border-white/5 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors ${cellPad}`}
             >
               {/* Name */}
-              <div className="flex w-36 min-w-0 items-center gap-1.5">
+              <div className="flex w-24 min-w-0 items-center gap-1.5 sm:w-36">
                 <span className="text-[10px] shrink-0">{colors.emoji}</span>
-                <span className={`${nameText} font-medium text-text-primary truncate`}>
+                <span className={`${nameText} font-medium text-text-primary truncate`} title={quota.name}>
                   {quota.name}
                 </span>
               </div>
@@ -217,7 +221,7 @@ export default function QuotaTable({
                 }`}>
                   <div
                     className={`h-full transition-all duration-300 ${colors.bg}`}
-                    style={{ width: `${Math.min(quota.remaining, 100)}%` }}
+                    style={{ width: `${Math.min(100, Math.max(0, quota.remaining || 0))}%` }}
                   />
                 </div>
                 )}
@@ -227,17 +231,17 @@ export default function QuotaTable({
                     className="text-text-muted truncate"
                     title={
                       isUnlimited
-                        ? `${quota.used.toLocaleString()} used · Unlimited`
+                        ? `${fmt(quota.used)} used · Unlimited`
                         : isCreditBalance
-                        ? `Credit balance: ${quota.total.toFixed(2)} ${quota.currency || ""}`
-                        : `${quota.used.toLocaleString()} / ${quota.total > 0 ? quota.total.toLocaleString() : "∞"}`
+                        ? `Credit balance: ${(Number(quota.total) || 0).toFixed(2)} ${quota.currency || ""}`
+                        : `${fmt(quota.used)} / ${quota.total > 0 ? fmt(quota.total) : "∞"}`
                     }
                   >
                     {isUnlimited
-                      ? `${quota.used.toLocaleString()} used · Unlimited`
+                      ? `${fmt(quota.used)} used · Unlimited`
                       : isCreditBalance
-                      ? `Credit: ${quota.total.toFixed(2)} ${quota.currency || ""}`
-                      : `${quota.used.toLocaleString()} / ${quota.total > 0 ? quota.total.toLocaleString() : "∞"}${
+                      ? `Credit: ${(Number(quota.total) || 0).toFixed(2)} ${quota.currency || ""}`
+                      : `${fmt(quota.used)} / ${quota.total > 0 ? fmt(quota.total) : "∞"}${
                           quota.unit ? ` ${quota.unit}` : ""
                         }`}
                   </span>

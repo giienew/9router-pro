@@ -6,6 +6,7 @@ import { isObservabilityEnabled } from "@/lib/usageDb";
 export const dynamic = "force-dynamic";
 
 const PERIOD_MS = { "24h": 24 * 3600 * 1000, "7d": 7 * 24 * 3600 * 1000, "30d": 30 * 24 * 3600 * 1000 };
+const VALID_PERIODS = new Set([...Object.keys(PERIOD_MS), "month"]);
 
 // Test/admin hook (pro.29): drop the cached latency payloads so the Admin
 // "Clear caches" action can actually clear them. Returns periods cleared.
@@ -31,6 +32,11 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const period = searchParams.get("period") || "7d";
+    // An unknown period used to fall through to all-time stats AND mint a
+    // permanent cache entry per distinct string (unbounded Map growth).
+    if (!VALID_PERIODS.has(period)) {
+      return NextResponse.json({ error: "Invalid period" }, { status: 400 });
+    }
     const hit = cache.get(period);
     let stats;
     if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {
@@ -46,6 +52,7 @@ export async function GET(request) {
     const observabilityEnabled = await isObservabilityEnabled();
     return NextResponse.json({ period, ...stats, observabilityEnabled }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
-    return NextResponse.json({ error: e?.message || "failed" }, { status: 500 });
+    console.error("[API] Failed to get latency stats:", e);
+    return NextResponse.json({ error: "Failed to fetch latency stats" }, { status: 500 });
   }
 }

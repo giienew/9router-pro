@@ -27,6 +27,7 @@ vi.mock("next/server", () => ({
 }));
 
 const originalFetch = global.fetch;
+let fetchMock;
 
 describe("provider test-models route kind routing", () => {
   beforeEach(() => {
@@ -37,7 +38,7 @@ describe("provider test-models route kind routing", () => {
     });
     mocks.getApiKeys.mockResolvedValue([{ key: "sk-internal", isActive: true }]);
     mocks.getConsistentMachineId.mockResolvedValue("cli-token");
-    global.fetch = vi.fn((url) => {
+    fetchMock = vi.fn((url) => {
       if (String(url).includes("/api/v1/images/generations")) {
         return Promise.resolve(new Response(JSON.stringify({
           created: 1,
@@ -54,6 +55,7 @@ describe("provider test-models route kind routing", () => {
         headers: { "Content-Type": "application/json" },
       }));
     });
+    global.fetch = fetchMock;
   });
 
   afterEach(() => {
@@ -73,7 +75,9 @@ describe("provider test-models route kind routing", () => {
 
     expect(body.provider).toBe("huggingface");
     expect(body.results.some((r) => r.modelId === "black-forest-labs/FLUX.1-schnell" && r.ok)).toBe(true);
-    expect(global.fetch).toHaveBeenCalledWith(
+    // Importing the route now pulls proxyFetch (autodetect proxy-aware
+    // /models), which patches global.fetch — assert on the mock itself.
+    expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/images/generations"),
       expect.objectContaining({
         method: "POST",

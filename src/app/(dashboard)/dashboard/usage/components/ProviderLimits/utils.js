@@ -274,18 +274,24 @@ export function calculatePercentage(used, total) {
  * @returns {number} Remaining percentage (0-100)
  */
 export function getRemainingPercentage(quota) {
+  // Clamp to a finite 0-100: upstream percentages above 100 (or NaN from a
+  // malformed payload) used to render as "150%"/"NaN%" next to the bar.
+  const clamp = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0;
+  };
   if (quota?.percentage !== undefined) {
     // Providers may report the used share; the UI renders the remaining one.
     const value = quota.percentageIsUsed === true ? 100 - quota.percentage : quota.percentage;
-    return Math.max(0, Math.round(value));
+    return clamp(value);
   }
 
   if (quota?.remaining !== undefined) {
-    return Math.max(0, Math.round(quota.remaining));
+    return clamp(quota.remaining);
   }
 
   if (quota?.remainingPercentage !== undefined) {
-    return Math.round(quota.remainingPercentage);
+    return clamp(quota.remainingPercentage);
   }
 
   return calculatePercentage(quota?.used, quota?.total);

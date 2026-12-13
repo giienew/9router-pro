@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Card from "@/shared/components/Card";
 import Button from "@/shared/components/Button";
@@ -9,7 +9,7 @@ import Input from "@/shared/components/Input";
 import ModelSelectModal from "@/shared/components/ModelSelectModal";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { nodePrefixById, displayBacking } from "@/shared/utils/friendlyBacking";
-import { suggestVariantName } from "@/shared/utils/variantNames";
+import { slugVariant, suggestVariantName } from "@/shared/utils/variantNames";
 import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
 import { InjectionTester } from "./InjectExtras";
 
@@ -67,8 +67,10 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
     setEnabled(initial?.enabled !== false);
   }, [initial]);
 
-  const setTurn = (i, content) =>
+  const setTurn = (i, content) => {
+    setEmptyWarn(false);
     setTurns((ts) => ts.map((t, j) => (j === i ? { ...t, content } : t)));
+  };
   const removeTurn = (i) => setTurns((ts) => ts.filter((_, j) => j !== i));
   const addTurn = () => setTurns((ts) => [...ts, { role: nextRole(ts), content: "" }]);
 
@@ -121,7 +123,7 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
       {mode === "single" ? (
         <textarea
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={(e) => { setContent(e.target.value); setEmptyWarn(false); }}
           rows={7}
           placeholder={translate("Write the system prompt…")}
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] leading-relaxed"
@@ -294,19 +296,21 @@ const actionBtnClass =
 
 // Destructive action with a two-tap confirm: first tap arms it ("Sure?")
 // for 3 seconds, second tap actually deletes. No modal, no surprises.
-function ConfirmButton({ label, icon, onConfirm }) {
+function ConfirmButton({ label, icon, onConfirm, disabled = false }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 3000);
     return () => clearTimeout(t);
   }, [armed]);
-  if (armed) {
+  if (armed && !disabled) {
     return (
       <button
         type="button"
         onClick={onConfirm}
-        className="flex items-center gap-1 rounded-md bg-red-500 px-2 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-600"
+        disabled={disabled}
+        aria-label={translate("Confirm delete")}
+        className="flex items-center gap-1 rounded-md bg-red-500 px-2 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-600 disabled:opacity-50"
       >
         <span className="material-symbols-outlined text-[16px]">warning</span>
         Sure?
@@ -317,8 +321,10 @@ function ConfirmButton({ label, icon, onConfirm }) {
     <button
       type="button"
       onClick={() => setArmed(true)}
+      disabled={disabled}
+      aria-label={label || translate("Delete")}
       title={translate("Delete — tap twice to confirm")}
-      className="flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-text-muted transition-colors hover:bg-red-500/10 hover:text-red-500"
+      className="flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-text-muted transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
     >
       <span className="material-symbols-outlined text-[16px]">{icon}</span>
       {label}
@@ -329,12 +335,12 @@ function ConfirmButton({ label, icon, onConfirm }) {
 // ------------------------------------------------------------ templates
 
 // Mini template card: name, badges, 2-line preview, tokens + actions.
-// Compact so 8 fit in one viewport (2x4 phone, 4x2 desktop) in a grid.
-function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount = 0 }) {
+// One card per carousel slot; equal height so the footer line aligns.
+function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount = 0, deleting = false }) {
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
-    <Card padding="xs" className="min-w-0 snap-start">
-      <div className="flex flex-col gap-1.5">
+    <Card padding="xs" className="h-full min-w-0 snap-start">
+      <div className="flex h-full flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <span
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
@@ -352,10 +358,10 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
           )}
           <EntryBadge entry={template} />
         </div>
-        <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-relaxed text-text-muted">
+        <p className="line-clamp-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-text-muted [overflow-wrap:anywhere]">
           {entryText(template)}
         </p>
-        <div className="flex items-center justify-between gap-1 border-t border-border-subtle pt-1.5">
+        <div className="mt-auto flex items-center justify-between gap-1 border-t border-border-subtle pt-1.5">
           <span className="min-w-0 truncate text-[11px] text-text-muted">
             ~{estimateTokens(entryText(template))} tokens
             {usageCount > 0 && (
@@ -369,6 +375,7 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
             <button
               type="button"
               onClick={onCopy}
+              aria-label={translate("Copy prompt text")}
               title={translate("Copy prompt text")}
               className={`flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5 ${isCopied ? "text-emerald-500 hover:text-emerald-500" : ""}`}
             >
@@ -379,12 +386,13 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
                 <button
                   type="button"
                   onClick={onEdit}
+                  aria-label={translate("Edit template")}
                   title={translate("Edit template")}
                   className="flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
                 >
                   <span className="material-symbols-outlined text-[16px]">edit</span>
                 </button>
-                <ConfirmButton label="" icon="delete" onConfirm={onDelete} />
+                <ConfirmButton label="" icon="delete" onConfirm={onDelete} disabled={deleting} />
               </>
             )}
           </span>
@@ -394,31 +402,113 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
   );
 }
 
-// Template grid: mini cards, 8 per viewport — 2 cols x 4 rows on phone,
-// 4 cols x 2 rows from sm up. No carousel, no dots, no arrows.
-// When there are more than 8 templates the grid scrolls inside its own
-// two-row-high container, so the page never grows: the first 8 stay
-// visible, the rest scroll in place. 394px = 2 rows of the tallest mini
-// card (~192px: wrapped badges + 2-line preview) + 10px grid gap; when
-// cards are shorter the extra room shows a peek of the next row, which
-// signals that the area scrolls. With 8 or fewer templates the grid is
-// shorter than the cap, so no scrollbar appears.
-function TemplateGrid({ templates, copiedId, onCopy, onEdit, onDelete, usageCount }) {
+// Template carousel: one swipeable row in the existing flat language —
+// no glow, no gradient. Phone shows one card plus a peek of the next
+// (the peek is the scroll affordance), sm two, lg three. Arrows + dots
+// appear only when the row actually overflows; dots collapse to a
+// "n / N" counter past 12 pages so the control row never wraps.
+function TemplateCarousel({ templates, copiedId, onCopy, onEdit, onDelete, usageCount, deletingId }) {
+  const trackRef = useRef(null);
+  const [page, setPage] = useState(0);
+  const [pageCount, setPageCount] = useState(1);
+
+  const measure = useCallback(() => {
+    const el = trackRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const pages = Math.max(1, Math.ceil(el.scrollWidth / el.clientWidth));
+    setPageCount(pages);
+    setPage(Math.min(pages - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+  }, []);
+
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [measure, templates.length]);
+
+  const goTo = (next) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const target = Math.min(pageCount - 1, Math.max(0, next));
+    el.scrollTo({ left: target * el.clientWidth, behavior: "smooth" });
+  };
+
+  const arrowClass =
+    "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-text-muted transition-colors hover:border-primary hover:text-primary disabled:pointer-events-none disabled:opacity-35";
+
   return (
-    <div className="custom-scrollbar max-h-[394px] snap-y snap-proximity overflow-y-auto overscroll-contain pr-1">
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+    <div className="flex flex-col gap-2">
+      <div
+        ref={trackRef}
+        onScroll={measure}
+        tabIndex={0}
+        role="region"
+        aria-label={translate("Templates carousel")}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") { e.preventDefault(); goTo(page + 1); }
+          if (e.key === "ArrowLeft") { e.preventDefault(); goTo(page - 1); }
+        }}
+        className="custom-scrollbar flex snap-x snap-proximity items-stretch gap-2.5 overflow-x-auto overscroll-x-contain pb-1 outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      >
         {templates.map((t) => (
-          <TemplateCard
+          <div
             key={t.id}
-            template={t}
-            copiedId={copiedId}
-            onCopy={() => onCopy(t)}
-            onEdit={() => onEdit(t)}
-            onDelete={() => onDelete(t)}
-            usageCount={usageCount(t)}
-          />
+            className="min-w-0 shrink-0 basis-[82%] snap-start sm:basis-[calc(50%-5px)] lg:basis-[calc(33.333%-7px)]"
+          >
+            <TemplateCard
+              template={t}
+              copiedId={copiedId}
+              onCopy={() => onCopy(t)}
+              onEdit={() => onEdit(t)}
+              onDelete={() => onDelete(t)}
+              usageCount={usageCount(t)}
+              deleting={deletingId === `template-${t.id}`}
+            />
+          </div>
         ))}
       </div>
+      {pageCount > 1 && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => goTo(page - 1)}
+            disabled={page === 0}
+            aria-label={translate("Previous templates")}
+            className={arrowClass}
+          >
+            <span className="material-symbols-outlined text-[18px]">chevron_left</span>
+          </button>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+            {pageCount <= 12 ? (
+              Array.from({ length: pageCount }, (_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => goTo(i)}
+                  aria-label={`${translate("Templates page")} ${i + 1}`}
+                  aria-current={i === page || undefined}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === page ? "w-5 bg-primary" : "w-1.5 bg-border hover:bg-text-muted"
+                  }`}
+                />
+              ))
+            ) : (
+              <span className="text-xs tabular-nums text-text-muted">
+                {page + 1} / {pageCount}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => goTo(page + 1)}
+            disabled={page >= pageCount - 1}
+            aria-label={translate("Next templates")}
+            className={arrowClass}
+          >
+            <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -527,8 +617,11 @@ function InjectionForm({
   const [sourceEntry] = useState(() =>
     lockSource && entryAt ? entryAt(initialCoord) : null
   );
-  const sourceScope = lockSource ? initialCoord.scope : null;
-  const boundToSource = lockSource && scope === sourceScope;
+  // Bound for the whole edit, across scope switches too: changing
+  // Variant → Global (or → Combo) is a move destination change, so the
+  // editor must keep showing the source entry, never the destination's
+  // entry or a blank form that would overwrite the prompt on save.
+  const boundToSource = lockSource;
   // Applying a template in edit mode must not silently re-enable a
   // disabled entry: keep the entry being edited's enabled state.
   // In create mode a new entry is enabled (template has no say).
@@ -555,8 +648,26 @@ function InjectionForm({
 
   // R7 locked sampling params for variants (prompt text untouched).
   const [samplingState, setSamplingState] = useState({ temperature: "", top_p: "", max_tokens: "" });
+  const [samplingWarn, setSamplingWarn] = useState("");
 
   const submitEntry = (fields) => {
+    // The server drops out-of-range sampling values silently, so an
+    // invalid lock would look saved while doing nothing. Block here
+    // with the exact ranges the server enforces.
+    if (scope === "variant") {
+      const bad = [];
+      const t = samplingState.temperature;
+      const p = samplingState.top_p;
+      const m = samplingState.max_tokens;
+      if (t !== "" && !(Number.isFinite(Number(t)) && Number(t) >= 0 && Number(t) <= 2)) bad.push("temperature 0–2");
+      if (p !== "" && !(Number.isFinite(Number(p)) && Number(p) > 0 && Number(p) <= 1)) bad.push("top_p above 0, at most 1");
+      if (m !== "" && !(Number.isInteger(Number(m)) && Number(m) >= 1 && Number(m) <= 1000000)) bad.push("max_tokens a whole number 1–1000000");
+      if (bad.length) {
+        setSamplingWarn(`Locked sampling out of range: ${bad.join("; ")}. Fix it or clear the field.`);
+        return;
+      }
+      setSamplingWarn("");
+    }
     // R7 locked sampling params (variant only): merged into the variant
     // record, never into prompt text. Blank = client default.
     const withSampling = (f) => {
@@ -621,20 +732,32 @@ function InjectionForm({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, name]);
-  const editorInitial = fromTemplate
-    ? { ...template, enabled: templateEnabled }
-    : baseEntry;
+  // Memoized: a fresh {...template} object on every render would make
+  // InjectEditor's [initial] effect reset the editor while the user
+  // types the variant name / sampling fields after customizing a
+  // template copy — silently wiping their edits.
+  const editorInitial = useMemo(
+    () => (fromTemplate ? { ...template, enabled: templateEnabled } : baseEntry),
+    [fromTemplate, template, templateEnabled, baseEntry]
+  );
+  // Editor identity: remount only when the loaded entry actually
+  // changes. Keying by the typed coordinate remounted the editor on
+  // every name/model keystroke, wiping a prompt written before the
+  // target fields were finished. An empty coordinate keeps the stable
+  // "new" key; landing on an existing entry loads it (add-mode edit).
   const editorKey = fromTemplate
     ? `tpl-${template.id}`
     : boundToSource
       ? `src-${coordId(initialCoord)}`
-      : `coord-${coordId(
-          scope === "variant"
-            ? { scope, name: name.trim(), model: model.trim() }
-            : scope === "combo"
-              ? { scope, model: model.trim() }
-              : { scope, model: model.trim(), keyId }
-        )}-${currentEntry?.updatedAt || "new"}`;
+      : currentEntry
+        ? `coord-${coordId(
+            scope === "variant"
+              ? { scope, name: name.trim() }
+              : scope === "combo"
+                ? { scope, model: model.trim() }
+                : { scope, model: model.trim(), keyId }
+          )}-${currentEntry.updatedAt || ""}`
+        : "new";
 
   return (
     <div className="flex flex-col gap-3">
@@ -687,7 +810,11 @@ function InjectionForm({
             )}
           </div>
         )}
-        {scope !== "variant" && (
+        {/* No key narrowing for variant/combo: a variant is its own
+            identity and a combo prompt applies to every member — showing
+            the select there would promise a per-key scope that the save
+            path silently ignores. */}
+        {scope !== "variant" && scope !== "combo" && (
         <label className="order-2 flex min-w-[180px] flex-1 flex-col gap-1 sm:order-3 sm:max-w-[240px]">
           <span className="text-xs font-medium text-text-muted">API key (optional)</span>
           <select
@@ -756,6 +883,9 @@ function InjectionForm({
               <input type="number" min="1" value={samplingState.max_tokens} onChange={(e) => setSamplingState((s) => ({ ...s, max_tokens: e.target.value }))} placeholder={translate("client default")} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm" />
             </label>
           </div>
+          {samplingWarn && (
+            <p className="text-xs font-medium text-red-500">{samplingWarn}</p>
+          )}
         </div>
       )}
 
@@ -893,6 +1023,9 @@ export default function PromptInjectionClient() {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setMsg(null), 2600);
   }, []);
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
   const [loading, setLoading] = useState(true);
   // Re-render when the dashboard locale changes, so translate() output
   // refreshes (same pattern as the Token Saver page).
@@ -918,7 +1051,12 @@ export default function PromptInjectionClient() {
   const [createFormKey, setCreateFormKey] = useState(0);
   const [importPreview, setImportPreview] = useState(null); // { data, items } | null
 
+  // Overlapping loads (save → load while a preview-triggered load is in
+  // flight) must not let a stale response overwrite fresher state.
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    const fresh = () => seq === loadSeq.current;
     try {
       const [injRes, keyRes, modelsRes, nodesRes, combosRes] = await Promise.all([
         fetch(API),
@@ -927,12 +1065,19 @@ export default function PromptInjectionClient() {
         fetch("/api/provider-nodes"),
         fetch("/api/combos"),
       ]);
+      if (!fresh()) return;
+      // A failed injections/keys fetch is an error, not an empty page:
+      // rendering {error} as "no templates, no injections" invites the
+      // user to recreate (and overwrite) entries that still exist.
+      if (!injRes.ok) throw new Error(`prompt-injection ${injRes.status}`);
+      if (!keyRes.ok) throw new Error(`keys ${keyRes.status}`);
       // Usage stats are a convenience, never a load blocker.
       fetch(`${API}/stats?days=14`)
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => setInjectStats(d && typeof d === "object" ? d : null))
+        .then((d) => { if (fresh()) setInjectStats(d && typeof d === "object" ? d : null); })
         .catch(() => {});
       const inj = await injRes.json();
+      if (!fresh()) return;
       setGlobal(inj.global || null);
       setUserPrompts(inj.userPrompts || {});
       setVariants(inj.variants || {});
@@ -953,28 +1098,35 @@ export default function PromptInjectionClient() {
           if (m.fullModel) names.add(m.fullModel);
         }
       } catch { /* models list is a convenience, not a requirement */ }
-      setModelOptions([...names].sort());
+      if (fresh()) setModelOptions([...names].sort());
       // Friendly prefixes for variant backings (display only).
       try {
         const nodesData = await nodesRes.json();
-        setNodePrefixes(nodePrefixById(nodesData?.nodes || []));
+        if (fresh()) setNodePrefixes(nodePrefixById(nodesData?.nodes || []));
       } catch { /* labels are a convenience, not a requirement */ }
       // Combo list for the Combo target: name + stored prompt, so picking
       // a combo loads its prompt for editing (2026-11-18, user suggestion).
       try {
         const combosData = await combosRes.json();
-        setCombos(Array.isArray(combosData?.combos) ? combosData.combos : []);
-      } catch { setCombos([]); }
+        if (fresh()) setCombos(Array.isArray(combosData?.combos) ? combosData.combos : []);
+      } catch { if (fresh()) setCombos([]); }
     } catch {
-      showToast("Failed to load prompt injections", "error");
+      if (fresh()) showToast("Failed to load prompt injections", "error");
     } finally {
-      setLoading(false);
+      if (fresh()) setLoading(false);
     }
   }, [showToast]);
 
   useEffect(() => { load(); }, [load]);
 
-  const put = async (payload, tag, okMsg) => {
+  // Server validation messages (reserved name, combo collision, …) are
+  // the actionable part — surface them instead of a generic "Failed".
+  const serverError = async (res, fallback) => {
+    const data = await res.json().catch(() => null);
+    return typeof data?.error === "string" && data.error ? data.error : fallback;
+  };
+
+  const put = async (payload, tag, okMsg, { silent = false } = {}) => {
     setSaving(tag);
     try {
       const res = await fetch(API, {
@@ -982,27 +1134,35 @@ export default function PromptInjectionClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error("save failed");
-      showToast(okMsg, "success");
+      if (!res.ok) throw new Error(await serverError(res, "Failed to save"));
+      if (!silent) showToast(okMsg, "success");
       await load();
       return true;
-    } catch {
-      showToast("Failed to save", "error");
+    } catch (e) {
+      if (!silent) showToast(e?.message || "Failed to save", "error");
       return false;
     } finally {
       setSaving("");
     }
   };
 
-  const del = async (qs, tag, okMsg) => {
+  // Returns true when the target is gone. allowMissing treats a 404
+  // (already deleted) as success — used by move paths, where "old entry
+  // already gone" is exactly the desired end state. silent suppresses
+  // the toast for callers that report the combined outcome themselves.
+  const del = async (qs, tag, okMsg, { allowMissing = false, silent = false } = {}) => {
     setSaving(tag);
     try {
       const res = await fetch(`${API}?${qs}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("delete failed");
-      showToast(okMsg, "success");
+      if (!res.ok && !(allowMissing && res.status === 404)) {
+        throw new Error(await serverError(res, "Failed to delete"));
+      }
+      if (!silent) showToast(okMsg, "success");
       await load();
-    } catch {
-      showToast("Failed to delete", "error");
+      return true;
+    } catch (e) {
+      if (!silent) showToast(e?.message || "Failed to delete", "error");
+      return false;
     } finally {
       setSaving("");
     }
@@ -1044,28 +1204,25 @@ export default function PromptInjectionClient() {
     return { payload: { model: coord.model, ...fields } };
   };
 
-  const deleteCoord = async (coord) => {
+  const deleteCoord = async (coord, opts = {}) => {
     if (coord.scope === "global" && !coord.keyId) {
-      await put({ global: {} }, "global", "Injection deleted");
-      return;
+      return put({ global: {} }, "global", "Injection deleted", opts);
     }
     if (coord.scope === "global") {
-      await del(`keyId=${encodeURIComponent(coord.keyId)}`, coordId(coord), "Injection deleted");
-      return;
+      return del(`keyId=${encodeURIComponent(coord.keyId)}`, coordId(coord), "Injection deleted", opts);
     }
     if (coord.scope === "variant") {
-      await del(`variant=${encodeURIComponent(coord.name)}`, coordId(coord), "Injection deleted");
-      return;
+      return del(`variant=${encodeURIComponent(coord.name)}`, coordId(coord), "Injection deleted", opts);
     }
     if (coord.keyId) {
-      await del(
+      return del(
         `keyId=${encodeURIComponent(coord.keyId)}&model=${encodeURIComponent(coord.model)}`,
         coordId(coord),
-        "Injection deleted"
+        "Injection deleted",
+        opts
       );
-      return;
     }
-    await del(`model=${encodeURIComponent(coord.model)}`, coordId(coord), "Injection deleted");
+    return del(`model=${encodeURIComponent(coord.model)}`, coordId(coord), "Injection deleted", opts);
   };
 
   // Save an injection at a coordinate. When editing and the coordinate
@@ -1082,6 +1239,12 @@ export default function PromptInjectionClient() {
         showToast("Pick a combo first", "error");
         return false;
       }
+      // Moving onto a combo that already has a prompt would silently
+      // overwrite it — same refusal as every other move destination.
+      if (fromCoord && coordId(fromCoord) !== `combo:${name}` && combo.prompt) {
+        showToast("That combo already has a prompt — edit it instead", "error");
+        return false;
+      }
       setSaving(`combo:${name}`);
       try {
         const res = await fetch(`/api/combos/${combo.id}`, {
@@ -1095,8 +1258,15 @@ export default function PromptInjectionClient() {
           return false;
         }
         // Moving an injection entry onto a combo: drop the old entry.
+        // A failed drop leaves a duplicate injection behind, so it is
+        // reported, never swallowed under the success toast.
         if (fromCoord && coordId(fromCoord) !== `combo:${name}`) {
-          await deleteCoord(fromCoord).catch(() => {});
+          const dropped = await deleteCoord(fromCoord, { allowMissing: true, silent: true });
+          if (!dropped) {
+            showToast("Combo prompt saved, but the old injection could not be removed — delete it manually", "error");
+            await load();
+            return false;
+          }
         }
         showToast("Combo prompt saved", "success");
         if (fromCoord) setEditingCoordId(null);
@@ -1146,10 +1316,14 @@ export default function PromptInjectionClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!r1.ok) throw new Error("move failed");
-      // Delete the old coordinate directly (no toast of its own).
+      if (!r1.ok) throw new Error(await serverError(r1, "Failed to save"));
+      // Delete the old coordinate directly (no toast of its own), but
+      // CHECK it: an unchecked failure leaves the prompt injected at
+      // both coordinates while the UI claims a clean move. A 404 means
+      // the old entry is already gone — the desired end state.
+      let dropRes;
       if (fromCoord.scope === "global" && !fromCoord.keyId) {
-        await fetch(API, {
+        dropRes = await fetch(API, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ global: {} }),
@@ -1163,14 +1337,19 @@ export default function PromptInjectionClient() {
               : fromCoord.keyId
                 ? `keyId=${encodeURIComponent(fromCoord.keyId)}&model=${encodeURIComponent(fromCoord.model)}`
                 : `model=${encodeURIComponent(fromCoord.model)}`;
-        await fetch(`${API}?${qs}`, { method: "DELETE" });
+        dropRes = await fetch(`${API}?${qs}`, { method: "DELETE" });
+      }
+      if (!dropRes.ok && dropRes.status !== 404) {
+        showToast("Saved at the new target, but the old injection could not be removed — delete it manually", "error");
+        await load();
+        return false;
       }
       showToast("Injection saved", "success");
       setEditingCoordId(null);
       await load();
       return true;
-    } catch {
-      showToast("Failed to save", "error");
+    } catch (e) {
+      showToast(e?.message || "Failed to save", "error");
       return false;
     } finally {
       setSaving("");
@@ -1234,6 +1413,8 @@ export default function PromptInjectionClient() {
   const exportInjections = async () => {
     try {
       const res = await fetch(API);
+      // Never write an {error} body into a backup file that looks valid.
+      if (!res.ok) throw new Error(`export ${res.status}`);
       const data = await res.json();
       const blob = new Blob(
         [JSON.stringify({ app: "9router-pro", kind: "prompt-injections", version: 2, ...data }, null, 2)],
@@ -1250,6 +1431,11 @@ export default function PromptInjectionClient() {
   };
 
   const importInjections = async (file) => {
+    // A backup is small; a huge file would freeze the tab in JSON.parse.
+    if (file.size > 10 * 1024 * 1024) {
+      showToast("Import failed — file is larger than 10 MB", "error");
+      return;
+    }
     let data;
     try {
       data = JSON.parse(await file.text());
@@ -1257,9 +1443,19 @@ export default function PromptInjectionClient() {
       showToast("Import failed — not a valid injections file", "error");
       return;
     }
-    const items = planImport(data);
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      showToast("Import failed — not a valid injections file", "error");
+      return;
+    }
+    let items;
+    try {
+      items = planImport(data);
+    } catch {
+      showToast("Import failed — not a valid injections file", "error");
+      return;
+    }
     if (!items.length) {
-      await applyImport(data);
+      showToast("Nothing to import — the file has no injections or templates", "error");
       return;
     }
     setImportPreview({ data, items });
@@ -1275,9 +1471,24 @@ export default function PromptInjectionClient() {
   // send such entries, or a preview that says "overwrite" would silently
   // delete live injections.
   const validEntry = (e) => {
-    if (!e || typeof e !== "object") return false;
-    if (e.mode === "chat") return Array.isArray(e.turns) && e.turns.length > 0;
+    if (!e || typeof e !== "object" || Array.isArray(e)) return false;
+    // Chat: at least one turn with real text. Turns that are all blank
+    // clean down to an empty entry server-side — sending one would
+    // DELETE the live entry at that coordinate (see opt46 note above).
+    if (e.mode === "chat") {
+      return Array.isArray(e.turns) &&
+        e.turns.some((t) => t && typeof t.content === "string" && t.content.trim().length > 0);
+    }
     return typeof e.content === "string" && e.content.trim().length > 0;
+  };
+  // Import files are untrusted shape-wise: a string where a map/array
+  // belongs must degrade to "no items", never throw or iterate chars.
+  const asList = (v) => (Array.isArray(v) ? v : []);
+  const asMap = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const legacyName = (entry, model) => {
+    const raw = typeof entry?.name === "string" ? entry.name
+      : typeof entry?.label === "string" ? entry.label : "";
+    return raw.trim() || slugVariant(model);
   };
   const validVariant = (name, model) => {
     const n = typeof name === "string" ? name.trim() : "";
@@ -1296,7 +1507,7 @@ export default function PromptInjectionClient() {
         : { coord: "Global", name: "Global", action: "skip", reason: "Invalid entry" });
     }
     // Legacy files call templates "presets" — both are accepted.
-    for (const template of data.templates || data.presets || []) {
+    for (const template of asList(data.templates).length ? asList(data.templates) : asList(data.presets)) {
       const { targets, ...rest } = template || {};
       const name = typeof rest.name === "string" ? rest.name.trim() : "";
       if (!name || !validEntry(rest)) {
@@ -1305,7 +1516,7 @@ export default function PromptInjectionClient() {
       }
       items.push({ coord: "Template", name, action: templates.some((t) => t.name === name) ? "overwrite" : "new" });
     }
-    for (const [name, entry] of Object.entries(data.variants || {})) {
+    for (const [name, entry] of Object.entries(asMap(data.variants))) {
       if (!validVariant(name, entry?.model) || !validEntry(entry)) {
         items.push({ coord: "Variant", name: name || "—", action: "skip", reason: "Invalid entry" });
         continue;
@@ -1314,16 +1525,16 @@ export default function PromptInjectionClient() {
     }
     // Legacy backups carry model-coordinate entries: they become
     // variants (name from the old label, else derived from the model).
-    for (const [model, entry] of Object.entries(data.prompts || {})) {
+    for (const [model, entry] of Object.entries(asMap(data.prompts))) {
       const { name: _n, label: _l, ...rest } = entry || {};
-      const name = (_n || _l || "").trim() || slugVariant(model);
+      const name = legacyName(entry, model);
       if (!validVariant(name, model) || !validEntry(rest)) {
         items.push({ coord: "Variant", name: name || "—", action: "skip", reason: "Invalid entry" });
         continue;
       }
       items.push({ coord: "Variant", name, action: variants[name] ? "overwrite" : "new" });
     }
-    for (const [keyId, entry] of Object.entries(data.userPrompts || {})) {
+    for (const [keyId, entry] of Object.entries(asMap(data.userPrompts))) {
       if (!knownKey(keyId)) {
         items.push({ coord: "API key", name: keyName(keyId), action: "skip", reason: "Unknown API key" });
         continue;
@@ -1334,12 +1545,12 @@ export default function PromptInjectionClient() {
       }
       items.push({ coord: "API key", name: keyName(keyId), action: userPrompts[keyId] ? "overwrite" : "new" });
     }
-    for (const [keyId, models] of Object.entries(data.keyModelPrompts || {})) {
+    for (const [keyId, models] of Object.entries(asMap(data.keyModelPrompts))) {
       if (!knownKey(keyId)) {
         items.push({ coord: "API key", name: keyName(keyId), action: "skip", reason: "Unknown API key" });
         continue;
       }
-      for (const [model, entry] of Object.entries(models || {})) {
+      for (const [model, entry] of Object.entries(asMap(models))) {
         if (!validEntry(entry)) {
           items.push({
             coord: "Model + Key", name: `${keyName(keyId)} · ${model}`,
@@ -1360,16 +1571,23 @@ export default function PromptInjectionClient() {
   // through the same route (merge per coordinate, server validation
   // authoritative), then the same toast + reload.
   const applyImport = async (data) => {
+    let applied = 0;
+    let skipped = 0;
     try {
-      let applied = 0;
-      let skipped = 0;
       const send = async (payload) => {
-        const res = await fetch(API, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (res.ok) applied++; else skipped++;
+        // Per-item failure (network drop mid-import) counts as skipped
+        // and the loop continues; aborting here would leave earlier
+        // items applied with no count and a stale page.
+        try {
+          const res = await fetch(API, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (res.ok) applied++; else skipped++;
+        } catch {
+          skipped++;
+        }
       };
       if (data.global) {
         // opt46 (I1): never send an empty entry — the server deletes on
@@ -1378,39 +1596,48 @@ export default function PromptInjectionClient() {
         else skipped++;
       }
       // Legacy files call templates "presets" — both are accepted.
-      for (const template of data.templates || data.presets || []) {
+      for (const template of asList(data.templates).length ? asList(data.templates) : asList(data.presets)) {
         const { targets, ...rest } = template || {};
         const tName = typeof rest.name === "string" ? rest.name.trim() : "";
         if (!tName || !validEntry(rest)) { skipped++; continue; }
         await send({ template: rest });
       }
-      for (const [name, entry] of Object.entries(data.variants || {})) {
+      for (const [name, entry] of Object.entries(asMap(data.variants))) {
         if (!validVariant(name, entry?.model) || !validEntry(entry)) { skipped++; continue; }
         await send({ variant: { name, ...entry } });
       }
       // Legacy backups carry model-coordinate entries: they become
       // variants (name from the old label, else derived from the model).
-      for (const [model, entry] of Object.entries(data.prompts || {})) {
+      for (const [model, entry] of Object.entries(asMap(data.prompts))) {
         const { name: _n, label: _l, ...rest } = entry || {};
-        const name = (_n || _l || "").trim() || slugVariant(model);
+        const name = legacyName(entry, model);
         if (!validVariant(name, model) || !validEntry(rest)) { skipped++; continue; }
         await send({ variant: { name, model, ...rest } });
       }
-      for (const [keyId, entry] of Object.entries(data.userPrompts || {})) {
+      for (const [keyId, entry] of Object.entries(asMap(data.userPrompts))) {
         if (!keys.some((k) => k.id === keyId) || !validEntry(entry)) { skipped++; continue; }
         await send({ keyId, ...entry });
       }
-      for (const [keyId, models] of Object.entries(data.keyModelPrompts || {})) {
+      for (const [keyId, models] of Object.entries(asMap(data.keyModelPrompts))) {
         if (!keys.some((k) => k.id === keyId)) { skipped++; continue; }
-        for (const [model, entry] of Object.entries(models || {})) {
+        for (const [model, entry] of Object.entries(asMap(models))) {
           if (!validEntry(entry)) { skipped++; continue; }
           await send({ keyId, model, ...entry });
         }
       }
-      showToast(`Imported ${applied} item(s)${skipped ? `, ${skipped} skipped` : ""}`, "success");
-      await load();
+      showToast(
+        `Imported ${applied} item(s)${skipped ? `, ${skipped} skipped` : ""}`,
+        applied > 0 ? "success" : "error"
+      );
     } catch {
-      showToast("Import failed — not a valid injections file", "error");
+      showToast(
+        applied > 0
+          ? `Import stopped partway — ${applied} item(s) applied, ${skipped} skipped`
+          : "Import failed — not a valid injections file",
+        "error"
+      );
+    } finally {
+      await load();
     }
   };
 
@@ -1419,14 +1646,19 @@ export default function PromptInjectionClient() {
   const [pvKeyId, setPvKeyId] = useState("");
   const [pvStack, setPvStack] = useState(null);
   const [pvPickerOpen, setPvPickerOpen] = useState(false);
+  const pvSeq = useRef(0);
   const runPreview = useCallback(async () => {
+    const seq = ++pvSeq.current;
     try {
       const qs = new URLSearchParams({ preview: "1", model: pvModel, keyId: pvKeyId });
       const res = await fetch(`${API}?${qs}`);
+      if (!res.ok) throw new Error(`preview ${res.status}`);
       const data = await res.json();
-      setPvStack(data.stack || []);
+      // Typing fires overlapping previews; only the latest may paint,
+      // or a slow earlier answer overwrites the current model stack.
+      if (seq === pvSeq.current) setPvStack(Array.isArray(data.stack) ? data.stack : []);
     } catch {
-      showToast("Preview failed", "error");
+      if (seq === pvSeq.current) showToast("Preview failed", "error");
     }
   }, [pvModel, pvKeyId, showToast]);
 
@@ -1513,6 +1745,7 @@ export default function PromptInjectionClient() {
                           label="Delete"
                           icon="delete"
                           onConfirm={() => deleteCoord(coord)}
+                          disabled={saving === id}
                         />
                       </div>
                     </div>
@@ -1647,13 +1880,14 @@ export default function PromptInjectionClient() {
                 </div>
               </>
             ) : (
-              <TemplateGrid
+              <TemplateCarousel
                 templates={templates}
                 copiedId={copied}
                 onCopy={(t) => copyPrompt(t, `tpl:${t.id}`)}
                 onEdit={(t) => setEditingTemplate(t)}
                 onDelete={(t) => del(`templateId=${encodeURIComponent(t.id)}`, `template-${t.id}`, "Template deleted")}
                 usageCount={(t) => (usagesByName[t.name] || []).length}
+                deletingId={saving}
               />
             )}
           </section>
@@ -1795,8 +2029,8 @@ export default function PromptInjectionClient() {
                           {i + 1}
                         </span>
                         <div className="min-w-0">
-                          <p className="font-mono text-xs font-semibold text-primary">{item.name}</p>
-                          <p className="line-clamp-2 text-xs text-text-muted">
+                          <p className="break-all font-mono text-xs font-semibold text-primary">{item.name}</p>
+                          <p className="line-clamp-2 break-words text-xs text-text-muted [overflow-wrap:anywhere]">
                             {item.mode === "chat"
                               ? `${item.turns?.length || 0} scripted turns`
                               : item.text}
@@ -1831,7 +2065,7 @@ export default function PromptInjectionClient() {
               Send a real request, read the verdict — injections applied, like a client sees it.
             </SectionTitle>
             <Card>
-              <InjectionTester />
+              <InjectionTester keys={keys} />
             </Card>
           </section>
 

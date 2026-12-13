@@ -6,9 +6,31 @@ import { Card, Button, Modal } from "@/shared/components";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getProviderAlias } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { useNotificationStore } from "@/store/notificationStore";
 
 // ── ModelRow ───────────────────────────────────────────────────
-export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCustom, isFree, onDeleteAlias, onTest, isTesting }) {
+export function ModelRow({ model, fullModel, alias, copied, onCopy, testStatus, isCustom, isFree, onSetAlias, onRemoveAlias, onDeleteAlias, onTest, isTesting }) {
+  const [editingAlias, setEditingAlias] = useState(false);
+  const [aliasDraft, setAliasDraft] = useState("");
+  const [savingAlias, setSavingAlias] = useState(false);
+
+  const startEditAlias = () => {
+    setAliasDraft(alias || "");
+    setEditingAlias(true);
+  };
+  const saveAlias = async () => {
+    const next = aliasDraft.trim();
+    if (!next || next === alias) { setEditingAlias(false); return; }
+    setSavingAlias(true);
+    try {
+      // onSetAlias resolves false on failure (e.g. 409 conflict, already
+      // notified) — keep the editor open so the draft is not lost.
+      const ok = await onSetAlias?.(next);
+      if (ok !== false) setEditingAlias(false);
+    } finally {
+      setSavingAlias(false);
+    }
+  };
   const borderColor = testStatus === "ok" ? "border-green-500/40" : testStatus === "error" ? "border-red-500/40" : "border-border";
   const iconColor = testStatus === "ok" ? "#22c55e" : testStatus === "error" ? "#ef4444" : undefined;
 
@@ -21,6 +43,51 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCusto
         <div className="flex flex-col gap-1">
           <code className="text-xs text-text-muted font-mono bg-sidebar px-1.5 py-0.5 rounded">{fullModel}</code>
           {model.name && <span className="text-[9px] text-text-muted/70 italic pl-1">{model.name}</span>}
+          {onSetAlias && !editingAlias && (
+            <span className="flex items-center gap-1 pl-1">
+              {alias ? (
+                <>
+                  <code className="text-[10px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded">{alias}</code>
+                  <button type="button" onClick={startEditAlias} title="Edit alias" aria-label={`Edit alias for ${fullModel}`} className="inline-flex min-h-8 min-w-8 items-center justify-center rounded text-text-muted hover:bg-sidebar hover:text-primary">
+                    <span className="material-symbols-outlined text-sm">edit</span>
+                  </button>
+                  {onRemoveAlias && (
+                    <button type="button" onClick={onRemoveAlias} title="Remove alias" aria-label={`Remove alias ${alias}`} className="inline-flex min-h-8 min-w-8 items-center justify-center rounded text-text-muted hover:bg-red-500/10 hover:text-red-500">
+                      <span className="material-symbols-outlined text-sm">close</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button type="button" onClick={startEditAlias} className="inline-flex min-h-8 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-text-muted hover:bg-sidebar hover:text-primary">
+                  <span className="material-symbols-outlined text-sm">sell</span>
+                  Set alias
+                </button>
+              )}
+            </span>
+          )}
+          {onSetAlias && editingAlias && (
+            <span className="flex items-center gap-1 pl-1">
+              <input
+                value={aliasDraft}
+                onChange={(e) => setAliasDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveAlias();
+                  if (e.key === "Escape") setEditingAlias(false);
+                }}
+                placeholder="alias"
+                aria-label={`Alias for ${fullModel}`}
+                autoFocus
+                disabled={savingAlias}
+                className="min-h-9 w-32 rounded-lg border border-border bg-background px-2 text-xs font-mono focus:border-primary focus:outline-none disabled:opacity-60"
+              />
+              <button type="button" onClick={saveAlias} disabled={savingAlias || !aliasDraft.trim()} title="Save alias" aria-label="Save alias" className="inline-flex min-h-9 min-w-9 items-center justify-center rounded text-text-muted hover:bg-sidebar hover:text-primary disabled:opacity-40">
+                <span className="material-symbols-outlined text-base">{savingAlias ? "progress_activity" : "check"}</span>
+              </button>
+              <button type="button" onClick={() => setEditingAlias(false)} disabled={savingAlias} title="Cancel" aria-label="Cancel alias edit" className="inline-flex min-h-9 min-w-9 items-center justify-center rounded text-text-muted hover:bg-sidebar hover:text-primary disabled:opacity-40">
+                <span className="material-symbols-outlined text-base">close</span>
+              </button>
+            </span>
+          )}
         </div>
         {onTest && (
           <div className="relative group/btn">
@@ -56,11 +123,14 @@ export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCusto
 ModelRow.propTypes = {
   model: PropTypes.shape({ id: PropTypes.string.isRequired }).isRequired,
   fullModel: PropTypes.string.isRequired,
+  alias: PropTypes.string,
   copied: PropTypes.string,
   onCopy: PropTypes.func.isRequired,
   testStatus: PropTypes.oneOf(["ok", "error"]),
   isCustom: PropTypes.bool,
   isFree: PropTypes.bool,
+  onSetAlias: PropTypes.func,
+  onRemoveAlias: PropTypes.func,
   onDeleteAlias: PropTypes.func,
   onTest: PropTypes.func,
   isTesting: PropTypes.bool,
@@ -109,6 +179,7 @@ AddCustomModelModal.propTypes = {
 // Self-contained card: shows models for a provider, filtered by optional `kindFilter`.
 // kindFilter: if provided, only shows models with matching type/kinds field.
 export default function ModelsCard({ providerId, kindFilter, providerAliasOverride }) {
+  const notify = useNotificationStore();
   const { copied, copy } = useCopyToClipboard();
   const [modelAliases, setModelAliases] = useState({});
   const [customModels, setCustomModels] = useState([]);
@@ -143,8 +214,20 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ model: fullModel, alias }),
       });
-      if (res.ok) await fetchData();
-    } catch (e) { console.log("set alias error:", e); }
+      if (res.ok) {
+        await fetchData();
+        return true;
+      }
+      // A 409 (alias already taken by another model/combo) used to be
+      // swallowed: the UI looked like it saved and nothing changed.
+      const data = await res.json().catch(() => null);
+      notify.error(data?.error || `Failed to set alias "${alias}" (HTTP ${res.status})`);
+      return false;
+    } catch (e) {
+      console.log("set alias error:", e);
+      notify.error(`Failed to set alias "${alias}" — network error`);
+      return false;
+    }
   };
 
   const handleDeleteAlias = async (alias) => {
@@ -236,6 +319,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
                 copied={copied}
                 onCopy={copy}
                 onSetAlias={(alias) => handleSetAlias(model.id, alias)}
+                onRemoveAlias={existingAlias ? () => handleDeleteAlias(existingAlias) : undefined}
                 onDeleteAlias={() => handleDeleteAlias(existingAlias)}
                 testStatus={modelTestResults[model.id]}
                 onTest={() => handleTestModel(model.id)}
@@ -250,9 +334,11 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
               key={`${model.id}-${model.type}`}
               model={{ id: model.id, name: model.name }}
               fullModel={`${providerAlias}/${model.id}`}
+              alias={Object.entries(modelAliases).find(([, m]) => m === `${providerAlias}/${model.id}`)?.[0]}
               copied={copied}
               onCopy={copy}
-              onSetAlias={() => {}}
+              onSetAlias={(alias) => handleSetAlias(model.id, alias)}
+              onRemoveAlias={Object.entries(modelAliases).find(([, m]) => m === `${providerAlias}/${model.id}`)?.[0] ? () => handleDeleteAlias(Object.entries(modelAliases).find(([, m]) => m === `${providerAlias}/${model.id}`)[0]) : undefined}
               onDeleteAlias={() => handleDeleteCustomModel(model.id)}
               testStatus={modelTestResults[model.id]}
               onTest={() => handleTestModel(model.id)}

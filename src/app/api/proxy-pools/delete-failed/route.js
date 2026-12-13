@@ -9,12 +9,17 @@ import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_M
 export async function POST(request) {
   const throttle = checkDashboardThrottle(request, "proxy-pools/delete-failed", DASHBOARD_THROTTLE_MAX_MUTATE);
   if (!throttle.allowed) return dashboardThrottleResponse(throttle.retryAfterSec);
-  const failed = await getProxyPools({ testStatus: "error" });
-  if (!failed.length) {
-    return NextResponse.json({ deleted: 0, skippedBound: 0 });
+  try {
+    const failed = await getProxyPools({ testStatus: "error" });
+    if (!failed.length) {
+      return NextResponse.json({ deleted: 0, skippedBound: 0 });
+    }
+    const bound = new Set(await getBoundProxyPoolIds());
+    const deletable = failed.filter((p) => !bound.has(p.id)).map((p) => p.id);
+    const deleted = await deleteProxyPoolsByIds(deletable);
+    return NextResponse.json({ deleted, skippedBound: failed.length - deletable.length });
+  } catch (error) {
+    console.log("Failed to delete failed proxy pools:", error);
+    return NextResponse.json({ error: "Failed to delete failed proxy pools" }, { status: 500 });
   }
-  const bound = new Set(await getBoundProxyPoolIds());
-  const deletable = failed.filter((p) => !bound.has(p.id)).map((p) => p.id);
-  const deleted = await deleteProxyPoolsByIds(deletable);
-  return NextResponse.json({ deleted, skippedBound: failed.length - deletable.length });
 }

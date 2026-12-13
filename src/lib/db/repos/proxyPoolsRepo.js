@@ -68,6 +68,52 @@ export function decryptProxyUrl(proxyUrl) {
   return joinProxyUrl(p, encodeURIComponent(dec));
 }
 
+// ─── Public (response) shape ─────────────────────────────────────────
+// Pool rows carry the decrypted proxy password; API responses must never
+// echo it back to the browser. maskProxyUrlPassword keeps scheme/user/host
+// recognizable (edit form, pickers) and replaces only the password segment,
+// for both scheme://user:pass@host and bare user:pass@host forms.
+export function maskProxyUrlPassword(proxyUrl) {
+  if (typeof proxyUrl !== "string" || !proxyUrl) return proxyUrl;
+  const parts = splitProxyUrl(proxyUrl);
+  if (!parts || parts.password === null || parts.password === "") return proxyUrl;
+  return joinProxyUrl(parts, "***");
+}
+
+export function hasMaskedProxyPassword(proxyUrl) {
+  if (typeof proxyUrl !== "string" || !proxyUrl) return false;
+  const parts = splitProxyUrl(proxyUrl);
+  return !!parts && parts.password === "***";
+}
+
+// Strip embedded proxy credentials from free-text errors (undici/ProxyAgent
+// messages can embed the full proxy URL). Also removes this pool's own
+// password literal (raw + URL-encoded) wherever it appears.
+export function sanitizeProxyErrorText(text, proxyUrl) {
+  if (typeof text !== "string" || !text) return text;
+  let out = text.replace(/(\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/\s:@]+):[^/\s@]*@/g, "$1:***@");
+  const parts = typeof proxyUrl === "string" ? splitProxyUrl(proxyUrl) : null;
+  if (parts?.password) {
+    let decoded = parts.password;
+    try { decoded = decodeURIComponent(parts.password); } catch { /* keep raw */ }
+    for (const secret of new Set([parts.password, decoded, encodeURIComponent(decoded)])) {
+      if (secret && secret.length >= 4 && secret !== "***") out = out.split(secret).join("***");
+    }
+  }
+  return out;
+}
+
+// The only pool shape API routes may return. Internal callers (rotation,
+// connection resolution, health job) keep using the raw row.
+export function toPublicProxyPool(pool) {
+  if (!pool || typeof pool !== "object") return pool;
+  return {
+    ...pool,
+    proxyUrl: maskProxyUrlPassword(pool.proxyUrl),
+    lastError: pool.lastError ? sanitizeProxyErrorText(pool.lastError, pool.proxyUrl) : pool.lastError,
+  };
+}
+
 function rowToPool(row) {
   if (!row) return null;
   const extra = parseJson(row.data, {});
@@ -139,7 +185,7 @@ export async function getProxyPools(filter = {}) {
   if (filter.testStatus) { where.push("testStatus = ?"); params.push(filter.testStatus); }
   const sql = `SELECT * FROM proxyPools${where.length ? ` WHERE ${where.join(" AND ")}` : ""}`;
   const list = db.all(sql, params).map(rowToPool);
-  list.sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+  list.sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
   return list;
 }
 
@@ -172,10 +218,11 @@ export async function createProxyPool(data) {
 export async function updateProxyPool(id, data) {
   const db = await getAdapter();
   let result = null;
+  const { id: _ignoredId, createdAt: _ignoredCreatedAt, ...safeData } = data || {};
   db.transaction(() => {
     const row = db.get(`SELECT * FROM proxyPools WHERE id = ?`, [id]);
     if (!row) return;
-    const merged = { ...rowToPool(row), ...data, updatedAt: new Date().toISOString() };
+    const merged = { ...rowToPool(row), ...safeData, id, updatedAt: new Date().toISOString() };
     upsert(db, merged);
     result = merged;
   });
@@ -236,4 +283,62 @@ export async function deleteAllProxyPools() {
     deletedPools = info?.changes ?? 0;
   });
   return { deletedPools, unpinnedConnections };
+}
+
+// Bulk import in one transaction: dedupes against existing pools and within
+// the batch (same proxyUrl + noProxy key the dashboard used client-side,
+// but server-side so the full credential list never ships to the browser
+// and 1000 lines are one request, not 1000). Invalid entries are counted,
+// not fatal. Returns { created, skipped, failed, errors } (errors capped).
+export async function bulkCreateProxyPools(entries) {
+  const db = await getAdapter();
+  const now = new Date().toISOString();
+  let created = 0;
+  let skipped = 0;
+  let failed = 0;
+  const errors = [];
+  db.transaction(() => {
+    const existingKeys = new Set(
+      db.all(`SELECT * FROM proxyPools`).map(rowToPool)
+        .map((pool) => `${(pool.proxyUrl || "").trim()}|||${(pool.noProxy || "").trim()}`)
+    );
+    entries.forEach((entry, index) => {
+      const name = typeof entry?.name === "string" ? entry.name.trim().slice(0, 200) : "";
+      const proxyUrl = typeof entry?.proxyUrl === "string" ? entry.proxyUrl.trim() : "";
+      const invalid = !name ? "Name is required" : hasMaskedProxyPassword(proxyUrl) ? "Proxy password is masked; paste the full proxy URL" : validateProxyUrl(proxyUrl);
+      if (invalid) {
+        failed += 1;
+        if (errors.length < 20) errors.push({ index, error: invalid });
+        return;
+      }
+      const key = `${proxyUrl}|||`;
+      if (existingKeys.has(key)) { skipped += 1; return; }
+      existingKeys.add(key);
+      upsert(db, {
+        id: uuidv4(), name, proxyUrl, noProxy: "", type: "http",
+        isActive: true, strictProxy: false, testStatus: "unknown",
+        lastTestedAt: null, lastError: null, createdAt: now, updatedAt: now,
+      });
+      created += 1;
+    });
+  });
+  return { created, skipped, failed, errors };
+}
+
+// Bulk activate/deactivate in one transaction (dashboard bulk actions used
+// to fire one PUT per pool — 1000 sequential requests from a phone).
+export async function bulkSetProxyPoolsActive(ids, isActive) {
+  if (!Array.isArray(ids) || !ids.length) return 0;
+  const db = await getAdapter();
+  const now = new Date().toISOString();
+  let changed = 0;
+  db.transaction(() => {
+    for (const id of ids) {
+      const row = db.get(`SELECT * FROM proxyPools WHERE id = ?`, [id]);
+      if (!row) continue;
+      upsert(db, { ...rowToPool(row), isActive: isActive === true, updatedAt: now });
+      changed += 1;
+    }
+  });
+  return changed;
 }

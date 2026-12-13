@@ -3,19 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, Fragment } from "react";
 import PropTypes from "prop-types";
 import Card from "@/shared/components/Card";
-import Badge from "@/shared/components/Badge";
-
-const fmt = (n) => new Intl.NumberFormat().format(n || 0);
-const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
-
-function fmtTime(iso) {
-  if (!iso) return "Never";
-  const diffMins = Math.floor((Date.now() - new Date(iso)) / 60000);
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
-  return new Date(iso).toLocaleDateString();
-}
+import { fmt, fmtCost, fmtTime } from "./format";
 
 function SortIcon({ field, currentSort, currentOrder }) {
   if (currentSort !== field) return <span className="ml-1 opacity-20">↕</span>;
@@ -35,16 +23,16 @@ function ValueCells({ item, viewMode, isSummary = false }) {
   if (viewMode === "tokens") {
     return (
       <>
-        <td className="px-6 py-3 text-right text-text-muted">
+        <td className="px-3 py-3 sm:px-6 text-right text-text-muted">
           {isSummary && item.promptTokens === undefined ? "—" : fmt(item.promptTokens)}
         </td>
-        <td className="px-6 py-3 text-right text-text-muted">
+        <td className="px-3 py-3 sm:px-6 text-right text-text-muted">
           {item.cachedTokens ? fmt(item.cachedTokens) : "—"}
         </td>
-        <td className="px-6 py-3 text-right text-text-muted">
+        <td className="px-3 py-3 sm:px-6 text-right text-text-muted">
           {isSummary && item.completionTokens === undefined ? "—" : fmt(item.completionTokens)}
         </td>
-        <td className="px-6 py-3 text-right font-medium">
+        <td className="px-3 py-3 sm:px-6 text-right font-medium">
           {fmt(item.totalTokens)}
         </td>
       </>
@@ -52,16 +40,16 @@ function ValueCells({ item, viewMode, isSummary = false }) {
   }
   return (
     <>
-      <td className="px-6 py-3 text-right text-text-muted">
+      <td className="px-3 py-3 sm:px-6 text-right text-text-muted">
         {isSummary && item.inputCost === undefined ? "—" : fmtCost(item.inputCost)}
       </td>
-      <td className="px-6 py-3 text-right text-text-muted">
+      <td className="px-3 py-3 sm:px-6 text-right text-text-muted">
         {item.cachedCost ? fmtCost(item.cachedCost) : "—"}
       </td>
-      <td className="px-6 py-3 text-right text-text-muted">
+      <td className="px-3 py-3 sm:px-6 text-right text-text-muted">
         {isSummary && item.outputCost === undefined ? "—" : fmtCost(item.outputCost)}
       </td>
-      <td className="px-6 py-3 text-right font-medium text-warning">
+      <td className="px-3 py-3 sm:px-6 text-right font-medium text-warning">
         {fmtCost(item.totalCost || item.cost)}
       </td>
     </>
@@ -106,7 +94,11 @@ export default function UsageTable({
   renderSummaryCells,
   emptyMessage,
 }) {
-  const [expanded, setExpanded] = useState(new Set());
+  // Expanded state is keyed by storageKey: switching table views must not
+  // leak one view's expanded groups into another view's localStorage slot
+  // (the old load/save effect pair did exactly that on view switch).
+  const [expandedState, setExpandedState] = useState({ key: null, set: new Set() });
+  const expanded = expandedState.key === storageKey ? expandedState.set : new Set();
   const [showAllGroups, setShowAllGroups] = useState(false);
 
   // Cap the initial render — "All" periods can hold thousands of groups.
@@ -117,28 +109,29 @@ export default function UsageTable({
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved) setExpanded(new Set(JSON.parse(saved)));
-    } catch (e) {
-      console.error(`Failed to load ${storageKey}:`, e);
+      setExpandedState({ key: storageKey, set: saved ? new Set(JSON.parse(saved)) : new Set() });
+    } catch {
+      setExpandedState({ key: storageKey, set: new Set() });
     }
   }, [storageKey]);
 
-  // Save expanded state to localStorage
+  // Save expanded state to localStorage — only once the state belongs to
+  // this storageKey, so the pre-load empty set never overwrites the save.
   useEffect(() => {
+    if (expandedState.key !== storageKey) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify([...expanded]));
-    } catch (e) {
-      console.error(`Failed to save ${storageKey}:`, e);
-    }
-  }, [expanded, storageKey]);
+      localStorage.setItem(storageKey, JSON.stringify([...expandedState.set]));
+    } catch { /* private mode / quota: expansion just won't persist */ }
+  }, [expandedState, storageKey]);
 
   const toggleGroup = useCallback((groupKey) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      next.has(groupKey) ? next.delete(groupKey) : next.add(groupKey);
-      return next;
+    setExpandedState((prev) => {
+      const base = prev.key === storageKey ? prev.set : new Set();
+      const next = new Set(base);
+      if (next.has(groupKey)) next.delete(groupKey); else next.add(groupKey);
+      return { key: storageKey, set: next };
     });
-  }, []);
+  }, [storageKey]);
 
   const valueColumns = useMemo(() => {
     if (viewMode === "tokens") {
@@ -149,11 +142,14 @@ export default function UsageTable({
         { field: "totalTokens", label: "Total Tokens" },
       ];
     }
+    // Sort fields must be the cost fields the cells render — these used to
+    // point at promptTokens/completionTokens, so "Input Cost" sorted by
+    // token count instead of cost.
     return [
-      { field: "promptTokens", label: "Input Cost (est.)" },
+      { field: "inputCost", label: "Input Cost (est.)" },
       { field: "cachedCost", label: "Cached Cost (est.)" },
-      { field: "completionTokens", label: "Output Cost (est.)" },
-      { field: "cost", label: "Total Cost (est.)" },
+      { field: "outputCost", label: "Output Cost (est.)" },
+      { field: "totalCost", label: "Total Cost (est.)" },
     ];
   }, [viewMode]);
 
@@ -161,9 +157,11 @@ export default function UsageTable({
 
   return (
     <Card className="overflow-hidden">
-      <div className="p-4 border-b border-border bg-bg-subtle/50">
-        <h3 className="font-semibold">{title}</h3>
-      </div>
+      {title ? (
+        <div className="p-4 border-b border-border bg-bg-subtle/50">
+          <h3 className="font-semibold">{title}</h3>
+        </div>
+      ) : null}
       <div className="overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="bg-bg-subtle/30 text-text-muted uppercase text-xs">
@@ -171,21 +169,25 @@ export default function UsageTable({
               {columns.map((col) => (
                 <th
                   key={col.field}
-                  className={`px-6 py-3 cursor-pointer hover:bg-bg-subtle/50 ${col.align === "right" ? "text-right" : ""}`}
-                  onClick={() => onToggleSort(tableType, col.field)}
+                  aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : undefined}
+                  className={`px-3 py-3 sm:px-6 hover:bg-bg-subtle/50 ${col.align === "right" ? "text-right" : ""}`}
                 >
-                  {col.label}{" "}
-                  <SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} />
+                  <button type="button" onClick={() => onToggleSort(tableType, col.field)} className="whitespace-nowrap font-inherit uppercase">
+                    {col.label}{" "}
+                    <SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} />
+                  </button>
                 </th>
               ))}
               {valueColumns.map((col) => (
                 <th
                   key={col.field}
-                  className="px-6 py-3 text-right cursor-pointer hover:bg-bg-subtle/50"
-                  onClick={() => onToggleSort(tableType, col.field)}
+                  aria-sort={sortBy === col.field ? (sortOrder === "asc" ? "ascending" : "descending") : undefined}
+                  className="px-3 py-3 sm:px-6 text-right hover:bg-bg-subtle/50"
                 >
-                  {col.label}{" "}
-                  <SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} />
+                  <button type="button" onClick={() => onToggleSort(tableType, col.field)} className="whitespace-nowrap font-inherit uppercase">
+                    {col.label}{" "}
+                    <SortIcon field={col.field} currentSort={sortBy} currentOrder={sortOrder} />
+                  </button>
                 </th>
               ))}
             </tr>
@@ -198,12 +200,15 @@ export default function UsageTable({
                   className="group-summary cursor-pointer hover:bg-bg-subtle/50 transition-colors"
                   onClick={() => toggleGroup(group.groupKey)}
                 >
-                  <td className="px-6 py-3">
+                  <td className="px-3 py-3 sm:px-6">
                     <div className="flex items-center gap-2">
                       <span className={`material-symbols-outlined text-[18px] text-text-muted transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`}>
                         chevron_right
                       </span>
-                      <span className={`font-medium transition-colors ${group.summary.pending > 0 ? "text-primary" : ""}`}>
+                      <span
+                        className={`max-w-[180px] truncate font-medium transition-colors sm:max-w-[320px] ${group.summary.pending > 0 ? "text-primary" : ""}`}
+                        title={group.groupKey}
+                      >
                         {group.groupKey}
                       </span>
                     </div>
@@ -239,7 +244,7 @@ export default function UsageTable({
           onClick={() => setShowAllGroups(true)}
           className="w-full border-t border-border px-4 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-bg-subtle/50"
         >
-          Show all {groupedData.length} groups
+          Show all {fmt(groupedData.length)} groups
         </button>
       )}
     </Card>
@@ -265,5 +270,5 @@ UsageTable.propTypes = {
   emptyMessage: PropTypes.string.isRequired,
 };
 
-// Re-export utilities for use in UsageStats orchestrator
+// Re-export formatters for existing importers (canonical home: ./format)
 export { fmt, fmtCost, fmtTime };

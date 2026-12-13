@@ -10,7 +10,7 @@ import { parseModel } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { peekStreamForContent, reconstructStream, isNoRetryFinish, isErrorBannerText } from "./emptyFailover.js";
 import { SSE_HEADERS, SSE_DONE } from "../utils/sseConstants.js";
-import { COMBO_FIRST_RESPONSE_TIMEOUT_MS, COMBO_FIRST_RESPONSE_GRACE_MS } from "../config/runtimeConfig.js";
+import { COMBO_FIRST_RESPONSE_TIMEOUT_MS, COMBO_FIRST_RESPONSE_GRACE_MS, COMBO_ATTEMPT_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import {
   getStickyComboModel,
   setStickyComboModel,
@@ -574,7 +574,10 @@ export async function handleComboChat({
     // and the member is NOT marked unavailable (slow is not dead). The
     // timer is cleared the moment the fetch settles; it never bounds a
     // flowing stream or a non-streaming generation.
-    const attemptBudgetMs = body?.stream ? firstResponseTimeoutMs : 0;
+    const hasFallbackLeft = i < rotatedModels.length - 1;
+    const attemptBudgetMs = body?.stream
+      ? firstResponseTimeoutMs
+      : (hasFallbackLeft ? COMBO_ATTEMPT_TIMEOUT_MS : 0);
     const attemptTimed = Number.isFinite(attemptBudgetMs) && attemptBudgetMs > 0;
     const attemptController = attemptTimed ? new AbortController() : null;
     const attemptTimer = attemptTimed ? setTimeout(() => attemptController.abort(), attemptBudgetMs) : null;
@@ -764,6 +767,11 @@ export async function handleComboChat({
         await new Promise(r => setTimeout(r, cooldownMs));
       }
 
+      // Gateway/timeout failures mark the member slow-or-down: grace it so
+      // the next requests skip straight to a healthy member.
+      if (graceApplies && (result.status === 502 || result.status === 504)) {
+        setFirstResponseGrace(comboName, modelStr, firstResponseGraceMs);
+      }
       // Fallback to next model
       lastError = errorText || String(result.status);
       lastStatus = result.status;

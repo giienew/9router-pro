@@ -30,7 +30,8 @@ function resolveRecentProvider(id, names) {
 import Badge from "./Badge";
 import Card from "./Card";
 import OverviewCards from "@/app/(dashboard)/dashboard/usage/components/OverviewCards";
-import UsageTable, { fmt, fmtTime } from "@/app/(dashboard)/dashboard/usage/components/UsageTable";
+import UsageTable from "@/app/(dashboard)/dashboard/usage/components/UsageTable";
+import { fmt, fmtTime, fmtMs } from "@/app/(dashboard)/dashboard/usage/components/format";
 import dynamic from "next/dynamic";
 // Lazy-load: keeps @xyflow/react and recharts out of the initial bundle
 const ProviderTopology = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderTopology"), { ssr: false });
@@ -39,20 +40,13 @@ const ProviderBarChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage
 const TopModelsChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/TopModelsChart"), { ssr: false });
 
 function timeAgo(timestamp) {
-  const diff = Math.floor((Date.now() - new Date(timestamp)) / 1000);
+  const t = new Date(timestamp).getTime();
+  if (!Number.isFinite(t)) return "—";
+  const diff = Math.max(0, Math.floor((Date.now() - t) / 1000));
   if (diff < 60) return `${diff}s ago`;
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   return `${Math.floor(diff / 86400)}d ago`;
-}
-
-// Mirrors the Details tab's fmtMs exactly (RequestDetailsTab) so a latency
-// reads the same in both places. Rows without latency render "—", never 0.
-function fmtMs(n) {
-  const v = Number(n) || 0;
-  if (v < 1000) return `${Math.round(v)}ms`;
-  if (v < 60000) return `${(v / 1000).toFixed(1)}s`;
-  return `${Math.floor(v / 60000)}m ${String(Math.round((v % 60000) / 1000)).padStart(2, "0")}s`;
 }
 
 // m8: one shared 1s ticker for every TimeAgo on the page — the old code
@@ -64,6 +58,7 @@ function subscribeSharedTick(fn) {
   sharedTickListeners.add(fn);
   if (!sharedTickTimer) {
     sharedTickTimer = setInterval(() => {
+      if (document.hidden) return; // no re-rendering rows nobody can see
       for (const l of [...sharedTickListeners]) l(Date.now());
     }, 1000);
     sharedTickTimer?.unref?.();
@@ -279,6 +274,10 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   // R8: chart series for the overview-card sparklines (same endpoint the
   // UsageChart already uses; skipped for custom ranges, which have none).
   const [series, setSeries] = useState(null);
+  const [buckets, setBuckets] = useState(null);
+  const [bucketsState, setBucketsState] = useState("loading");
+  const [statsError, setStatsError] = useState("");
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [providers, setProviders] = useState([]);
   const [providerNames, setProviderNames] = useState({});
   const [providersError, setProvidersError] = useState(false);
@@ -339,9 +338,17 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       .catch(() => { setProvidersError(true); });
   }, []);
 
-  // Fetch filtered stats via REST when period changes
+  // Fetch filtered stats via REST when period changes. AbortController
+  // guards against a slow stale response overwriting a newer period, and
+  // failures surface in a banner instead of silently leaving stale numbers
+  // on screen as if they were the newly selected period.
   useEffect(() => {
-    if (period === "custom" && !(range?.start && range?.end)) return;
+    if (period === "custom" && !(range?.start && range?.end && range.start <= range.end)) {
+      setStatsError("Pick a valid custom range (start on or before end) to load stats.");
+      setFetching(false);
+      setLoading(false);
+      return;
+    }
     // First load: show full spinner; subsequent: show subtle fetching indicator
     if (isInitialLoad.current) {
       isInitialLoad.current = false;
@@ -349,69 +356,97 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     } else {
       setFetching(true);
     }
-
+    const controller = new AbortController();
     const rangeQuery = period === "custom" ? `&start=${range.start}&end=${range.end}` : "";
-    fetch(`/api/usage/stats?period=${period}${rangeQuery}`)
-      .then((r) => r.ok ? r.json() : null)
+    fetch(`/api/usage/stats?period=${period}${rangeQuery}`, { signal: controller.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Stats request failed (${r.status})`);
+        return r.json();
+      })
       .then((data) => {
         if (data) {
           hasLoadedStats.current = true;
           setStats((prev) => ({ ...prev, ...data }));
+          setStatsError("");
         }
       })
-      .catch(() => {})
+      .catch((e) => {
+        if (e?.name === "AbortError") return;
+        setStatsError("Couldn't load usage stats for this period.");
+      })
       .finally(() => {
+        if (controller.signal.aborted) return;
         setLoading(false);
         setFetching(false);
       });
     if (period !== "custom") {
-      fetch(`/api/usage/chart?period=${period}`)
-        .then((r) => r.ok ? r.json() : null)
-        .then((buckets) => {
-          if (Array.isArray(buckets)) {
-            setSeries({
-              requests: buckets.map((b) => b.requests || 0),
-              tokens: buckets.map((b) => b.tokens || 0),
-              cost: buckets.map((b) => b.cost || 0),
-              // opt41: cached/completion buckets from the same chart endpoint.
-              cached: buckets.map((b) => b.cached || 0),
-              completion: buckets.map((b) => b.completion || 0),
-            });
-          }
+      setBucketsState("loading");
+      fetch(`/api/usage/chart?period=${period}`, { signal: controller.signal })
+        .then(async (r) => {
+          if (!r.ok) throw new Error(`Chart request failed (${r.status})`);
+          return r.json();
         })
-        .catch(() => {});
+        .then((rows) => {
+          if (!Array.isArray(rows)) throw new Error("Chart data was not a list");
+          setBuckets(rows);
+          setBucketsState("ready");
+          setSeries({
+            requests: rows.map((b) => b.requests || 0),
+            tokens: rows.map((b) => b.tokens || 0),
+            cost: rows.map((b) => b.cost || 0),
+            cached: rows.map((b) => b.cached || 0),
+            completion: rows.map((b) => b.completion || 0),
+          });
+        })
+        .catch((e) => {
+          if (e?.name === "AbortError") return;
+          setBucketsState("error");
+        });
     } else {
       setSeries(null);
+      setBuckets(null);
+      setBucketsState("ready");
     }
-  }, [period, range?.start, range?.end]);
+    return () => controller.abort();
+  }, [period, range?.start, range?.end, reloadNonce]);
 
-  // SSE connection - real-time updates for activeRequests + recentRequests only
+  // SSE connection - real-time updates for activeRequests + recentRequests
+  // only. Closed while the tab is hidden (a background tab doesn't need a
+  // live stream or the server pushes behind it) and reopened on return.
   useEffect(() => {
-    const es = new EventSource("/api/usage/stream");
-
-    es.onmessage = (e) => {
-      try {
-        const data = JSON.parse(e.data);
-        // Always merge only real-time fields, never overwrite full stats from REST
-        setStats((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            activeRequests: data.activeRequests,
-            recentRequests: data.recentRequests,
-            errorProvider: data.errorProvider,
-            pending: data.pending,
-          };
-        });
-        if (hasLoadedStats.current) setLoading(false);
-      } catch (err) {
-        console.error("[SSE CLIENT] parse error:", err);
-      }
+    let es = null;
+    const connect = () => {
+      if (es || document.hidden) return;
+      es = new EventSource("/api/usage/stream");
+      es.onmessage = (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          // Always merge only real-time fields, never overwrite full stats from REST
+          setStats((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              activeRequests: data.activeRequests,
+              recentRequests: data.recentRequests,
+              errorProvider: data.errorProvider,
+              pending: data.pending,
+            };
+          });
+          if (hasLoadedStats.current) setLoading(false);
+        } catch (err) {
+          console.error("[SSE CLIENT] parse error:", err);
+        }
+      };
+      es.onerror = () => { if (hasLoadedStats.current) setLoading(false); };
     };
-
-    es.onerror = () => setLoading(false);
-
-    return () => es.close();
+    const disconnect = () => { es?.close(); es = null; };
+    const onVisibility = () => (document.hidden ? disconnect() : connect());
+    connect();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      disconnect();
+    };
   }, []);
 
   const toggleSort = useCallback((tableType, field) => {
@@ -438,17 +473,17 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           emptyMessage: "No usage recorded yet.",
           renderSummaryCells: (group) => (
             <>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="px-3 py-3 sm:px-6 text-text-muted">—</td>
+              <td className="px-3 py-3 sm:px-6 text-right">{fmt(group.summary.requests)}</td>
+              <td className="px-3 py-3 sm:px-6 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.rawModel}</td>
-              <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{resolveProviderDisplay(item.provider)}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className={`px-3 py-3 sm:px-6 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.rawModel}</td>
+              <td className="px-3 py-3 sm:px-6"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{resolveProviderDisplay(item.provider)}</Badge></td>
+              <td className="px-3 py-3 sm:px-6 text-right">{fmt(item.requests)}</td>
+              <td className="px-3 py-3 sm:px-6 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -474,19 +509,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           emptyMessage: "No account-specific usage recorded yet.",
           renderSummaryCells: (group) => (
             <>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="px-3 py-3 sm:px-6 text-text-muted">—</td>
+              <td className="px-3 py-3 sm:px-6 text-text-muted">—</td>
+              <td className="px-3 py-3 sm:px-6 text-right">{fmt(group.summary.requests)}</td>
+              <td className="px-3 py-3 sm:px-6 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.accountName || (item.connectionId ? `Account ${item.connectionId}` : "—")}</td>
-              <td className={`px-6 py-3 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.rawModel}</td>
-              <td className="px-6 py-3"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{resolveProviderDisplay(item.provider)}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className={`px-3 py-3 sm:px-6 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.accountName || (item.connectionId ? `Account ${item.connectionId}` : "—")}</td>
+              <td className={`px-3 py-3 sm:px-6 font-medium transition-colors ${item.pending > 0 ? "text-primary" : ""}`}>{item.rawModel}</td>
+              <td className="px-3 py-3 sm:px-6"><Badge variant={item.pending > 0 ? "primary" : "neutral"} size="sm">{resolveProviderDisplay(item.provider)}</Badge></td>
+              <td className="px-3 py-3 sm:px-6 text-right">{fmt(item.requests)}</td>
+              <td className="px-3 py-3 sm:px-6 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -499,19 +534,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           emptyMessage: "No API key usage recorded yet.",
           renderSummaryCells: (group) => (
             <>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="px-3 py-3 sm:px-6 text-text-muted">—</td>
+              <td className="px-3 py-3 sm:px-6 text-text-muted">—</td>
+              <td className="px-3 py-3 sm:px-6 text-right">{fmt(group.summary.requests)}</td>
+              <td className="px-3 py-3 sm:px-6 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className="px-6 py-3 font-medium font-mono text-xs">{item.apiKeyMasked || item.keyName}</td>
-              <td className="px-6 py-3">{item.rawModel}</td>
-              <td className="px-6 py-3"><Badge variant="neutral" size="sm">{resolveProviderDisplay(item.provider)}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className="px-3 py-3 sm:px-6 font-medium font-mono text-xs">{item.apiKeyMasked || item.keyName}</td>
+              <td className="px-3 py-3 sm:px-6">{item.rawModel}</td>
+              <td className="px-3 py-3 sm:px-6"><Badge variant="neutral" size="sm">{resolveProviderDisplay(item.provider)}</Badge></td>
+              <td className="px-3 py-3 sm:px-6 text-right">{fmt(item.requests)}</td>
+              <td className="px-3 py-3 sm:px-6 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -525,19 +560,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           emptyMessage: "No endpoint usage recorded yet.",
           renderSummaryCells: (group) => (
             <>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-text-muted">—</td>
-              <td className="px-6 py-3 text-right">{fmt(group.summary.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
+              <td className="px-3 py-3 sm:px-6 text-text-muted">—</td>
+              <td className="px-3 py-3 sm:px-6 text-text-muted">—</td>
+              <td className="px-3 py-3 sm:px-6 text-right">{fmt(group.summary.requests)}</td>
+              <td className="px-3 py-3 sm:px-6 text-right text-text-muted whitespace-nowrap">{fmtTime(group.summary.lastUsed)}</td>
             </>
           ),
           renderDetailCells: (item) => (
             <>
-              <td className="px-6 py-3 font-medium font-mono text-sm">{item.endpoint}</td>
-              <td className="px-6 py-3">{item.rawModel}</td>
-              <td className="px-6 py-3"><Badge variant="neutral" size="sm">{resolveProviderDisplay(item.provider)}</Badge></td>
-              <td className="px-6 py-3 text-right">{fmt(item.requests)}</td>
-              <td className="px-6 py-3 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
+              <td className="px-3 py-3 sm:px-6 font-medium font-mono text-sm">{item.endpoint}</td>
+              <td className="px-3 py-3 sm:px-6">{item.rawModel}</td>
+              <td className="px-3 py-3 sm:px-6"><Badge variant="neutral" size="sm">{resolveProviderDisplay(item.provider)}</Badge></td>
+              <td className="px-3 py-3 sm:px-6 text-right">{fmt(item.requests)}</td>
+              <td className="px-3 py-3 sm:px-6 text-right text-text-muted whitespace-nowrap">{fmtTime(item.lastUsed)}</td>
             </>
           ),
         };
@@ -578,10 +613,20 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     a.href = url;
     a.download = `usage-${tableView}-${period}.csv`;
     a.click();
-    URL.revokeObjectURL(url);
+    // Revoking synchronously can cancel the download in some browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  if (!stats && !loading) return <div className="text-text-muted">Failed to load usage statistics.</div>;
+  if (!stats && !loading) {
+    return (
+      <div className="flex flex-col items-start gap-2 text-sm">
+        <span className="text-red-500">{statsError || "Failed to load usage statistics."}</span>
+        <button type="button" onClick={() => setReloadNonce((n) => n + 1)} className="font-medium text-primary hover:underline">
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   const spinner = (
     <div className="flex items-center justify-center py-12 text-text-muted">
@@ -612,6 +657,21 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         </div>
       )}
 
+      {fetching && stats && !statsError && (
+        <p className="-mb-3 flex items-center gap-1.5 text-xs text-text-muted" role="status">
+          <span className="material-symbols-outlined animate-spin text-[14px]">progress_activity</span>
+          Updating…
+        </p>
+      )}
+      {statsError && stats && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300" role="alert">
+          <span>{statsError} Showing the previous data.</span>
+          <button type="button" onClick={() => setReloadNonce((n) => n + 1)} className="font-medium underline">
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Overview cards */}
       {loading ? spinner : <OverviewCards stats={stats} series={series} />}
       {!loading && stats && (
@@ -636,7 +696,9 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       )}
 
       {/* Token / Cost chart - sync period (no chart for custom ranges) */}
-      {loading ? spinner : period === "custom" ? null : <UsageChart period={period} />}
+      {loading ? spinner : period === "custom" ? null : (
+        <UsageChart period={period} buckets={buckets} bucketsState={bucketsState} onRetryBuckets={() => setReloadNonce((n) => n + 1)} />
+      )}
 
       {/* Provider and model breakdown charts */}
       {!loading && (stats.byProvider || stats.byModel) && (
@@ -651,6 +713,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <select
+              aria-label="Usage breakdown"
               value={tableView}
               onChange={(e) => setTableView(e.target.value)}
               className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-text-main focus:outline-none focus:ring-2 focus:ring-primary/50 sm:w-auto"
@@ -663,7 +726,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
             <button
               type="button"
               onClick={exportCsv}
-              disabled={!stats || loading}
+              disabled={!stats || loading || !activeTableConfig?.groupedData?.length}
               className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm font-medium text-text-muted transition-colors hover:text-primary disabled:opacity-50"
               title="Download this breakdown as CSV"
             >
@@ -703,7 +766,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           />
         )}
         {!loading && tableView === "account" && accountGap > 0 && (
-          <p className="text-xs text-text-muted">{accountGap} requests have no account and aren&apos;t shown in this view.</p>
+          <p className="text-xs text-text-muted">{fmt(accountGap)} requests have no account and aren&apos;t shown in this view.</p>
         )}
       </div>
     </div>

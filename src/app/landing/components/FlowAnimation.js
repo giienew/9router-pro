@@ -40,23 +40,25 @@ export default function FlowAnimation() {
   const [activeFlow, setActiveFlow] = useState(0);
 
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const interval = setInterval(() => {
+      if (document.hidden) return;
       setActiveFlow((prev) => (prev + 1) % PROVIDERS.length);
     }, 2000);
     return () => clearInterval(interval);
   }, []);
 
   return (
-    <div className="mt-16 w-full max-w-4xl relative h-[360px] hidden md:flex items-center justify-center animate-[float_6s_ease-in-out_infinite]">
-      {/* 9Router Hub - Center */}
-      <div className="relative z-20 w-32 h-32 rounded-full bg-[#23180f] border-2 border-[#f97815] shadow-[0_0_40px_rgba(249,120,21,0.3)] flex flex-col items-center justify-center gap-1 group cursor-pointer hover:scale-105 transition-transform duration-500">
+    <div aria-hidden="true" className="mt-16 w-full max-w-4xl relative h-[360px] hidden lg:flex items-center justify-center animate-[float_6s_ease-in-out_infinite] motion-reduce:animate-none">
+      {/* 9Router Pro Hub - Center */}
+      <div className="relative z-20 w-32 h-32 rounded-full bg-[#23180f] border-2 border-[#f97815] shadow-[0_10px_30px_rgba(0,0,0,0.4)] flex flex-col items-center justify-center gap-1">
         <span className="material-symbols-outlined text-4xl text-[#f97815]">
           hub
         </span>
-        <span className="text-xs font-bold text-white tracking-widest uppercase">
-          9Router
+        <span className="text-[11px] font-bold text-white tracking-widest uppercase">
+          9Router Pro
         </span>
-        <div className="absolute inset-0 rounded-full border border-[#f97815]/30 animate-ping opacity-20"></div>
+        <div className="absolute inset-0 rounded-full border border-[#f97815]/30 animate-ping opacity-20 motion-reduce:animate-none"></div>
       </div>
 
       {/* CLI Tools - Left side */}
@@ -64,9 +66,9 @@ export default function FlowAnimation() {
         {CLI_TOOLS.map((tool) => (
           <div
             key={tool.id}
-            className="flex items-center gap-3 opacity-70 hover:opacity-100 transition-opacity group"
+            className="flex items-center gap-3 opacity-80"
           >
-            <div className="w-16 h-16 rounded-2xl bg-[#23180f] border border-[#3a2f27] flex items-center justify-center overflow-hidden p-2 hover:border-[#f97815]/50 transition-all hover:scale-105">
+            <div className="w-16 h-16 rounded-2xl bg-[#23180f] border border-[#3a2f27] flex items-center justify-center overflow-hidden p-2">
               <ProviderIcon
                 src={tool.image}
                 alt={tool.name}
@@ -81,32 +83,34 @@ export default function FlowAnimation() {
 
       {/* SVG Lines from CLI to 9Router */}
       <svg
+        aria-hidden="true"
+        focusable="false"
         className="absolute inset-0 w-full h-full z-10 pointer-events-none stroke-yellow-700"
         xmlns="http://www.w3.org/2000/svg"
       >
         <path
-          className="animate-[dash_2s_linear_infinite]"
+          className="animate-[dash_2s_linear_infinite] motion-reduce:animate-none"
           d="M 60 50 C 250 70, 250 180, 360 180"
           fill="none"
           strokeDasharray="5,5"
           strokeWidth="2"
         ></path>
         <path
-          className="animate-[dash_2s_linear_infinite]"
+          className="animate-[dash_2s_linear_infinite] motion-reduce:animate-none"
           d="M 60 140 C 250 140, 250 180, 360 180"
           fill="none"
           strokeDasharray="5,5"
           strokeWidth="2"
         ></path>
         <path
-          className="animate-[dash_2s_linear_infinite]"
+          className="animate-[dash_2s_linear_infinite] motion-reduce:animate-none"
           d="M 60 210 C 250 210, 250 180, 360 180"
           fill="none"
           strokeDasharray="5,5"
           strokeWidth="2"
         ></path>
         <path
-          className="animate-[dash_2s_linear_infinite]"
+          className="animate-[dash_2s_linear_infinite] motion-reduce:animate-none"
           d="M 60 300 C 250 280, 250 180, 360 180"
           fill="none"
           strokeDasharray="5,5"
@@ -116,6 +120,8 @@ export default function FlowAnimation() {
 
       {/* SVG Lines from 9Router to Providers */}
       <svg
+        aria-hidden="true"
+        focusable="false"
         className="absolute inset-0 w-full h-full z-10 pointer-events-none"
         xmlns="http://www.w3.org/2000/svg"
       >
@@ -124,28 +130,28 @@ export default function FlowAnimation() {
           fill="none"
           stroke={activeFlow === 0 ? "#f97815" : "rgb(75, 85, 99)"}
           strokeWidth={activeFlow === 0 ? "3" : "2"}
-          className={activeFlow === 0 ? "animate-pulse" : ""}
+          className={activeFlow === 0 ? "animate-pulse motion-reduce:animate-none" : ""}
         ></path>
         <path
           d="M 440 180 C 550 180, 550 130, 740 130"
           fill="none"
           stroke={activeFlow === 1 ? "#f97815" : "rgb(75, 85, 99)"}
           strokeWidth={activeFlow === 1 ? "3" : "2"}
-          className={activeFlow === 1 ? "animate-pulse" : ""}
+          className={activeFlow === 1 ? "animate-pulse motion-reduce:animate-none" : ""}
         ></path>
         <path
           d="M 440 180 C 550 180, 550 230, 740 230"
           fill="none"
           stroke={activeFlow === 2 ? "#f97815" : "rgb(75, 85, 99)"}
           strokeWidth={activeFlow === 2 ? "3" : "2"}
-          className={activeFlow === 2 ? "animate-pulse" : ""}
+          className={activeFlow === 2 ? "animate-pulse motion-reduce:animate-none" : ""}
         ></path>
         <path
           d="M 440 180 C 550 180, 550 310, 740 310"
           fill="none"
           stroke={activeFlow === 3 ? "#f97815" : "rgb(75, 85, 99)"}
           strokeWidth={activeFlow === 3 ? "3" : "2"}
-          className={activeFlow === 3 ? "animate-pulse" : ""}
+          className={activeFlow === 3 ? "animate-pulse motion-reduce:animate-none" : ""}
         ></path>
       </svg>
 
@@ -154,22 +160,15 @@ export default function FlowAnimation() {
         {PROVIDERS.map((provider, idx) => (
           <div
             key={provider.id}
-            className={`px-4 py-2 rounded-lg ${provider.color} ${provider.textColor} flex items-center justify-center font-bold text-xs shadow-lg hover:scale-110 transition-all cursor-help min-w-[140px] ${
-              activeFlow === idx ? "ring-4 ring-[#f97815]/50 scale-110" : ""
+            className={`px-4 py-2 rounded-lg ${provider.color} ${provider.textColor} flex items-center justify-center font-bold text-xs shadow-lg transition-transform duration-300 motion-reduce:transition-none min-w-[140px] ${
+              activeFlow === idx ? "ring-2 ring-[#f97815]/60 scale-105" : ""
             }`}
-            title={provider.name}
           >
             {provider.name}
           </div>
         ))}
       </div>
 
-      {/* Mobile fallback */}
-      <div className="md:hidden mt-8 w-full p-4 rounded-lg bg-[#23180f] border border-[#3a2f27]">
-        <p className="text-sm text-center text-gray-400">
-          Interactive diagram visible on desktop
-        </p>
-      </div>
     </div>
   );
 }

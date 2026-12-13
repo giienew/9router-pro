@@ -64,6 +64,10 @@ export async function PUT(request, { params }) {
       if (body.models.length === 0) {
         return NextResponse.json({ error: "At least one member is required" }, { status: 400 });
       }
+      // Non-string/blank members would store as-is and crash card render.
+      if (body.models.some((m) => typeof m !== "string" || !m.trim())) {
+        return NextResponse.json({ error: "Members must be non-empty model id strings" }, { status: 400 });
+      }
     }
 
     // Kind must be one a menu actually lists (opt20 m5).

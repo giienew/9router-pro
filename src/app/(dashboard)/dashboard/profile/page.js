@@ -77,6 +77,10 @@ export default function ProfilePage() {
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const [settings, setSettings] = useState({ fallbackStrategy: "balanced" });
   const [loading, setLoading] = useState(true);
+  // Shared banner for the toggle-style saves that have no status line of
+  // their own — they used to fail silently (console only) while the toggle
+  // snapped back with no explanation.
+  const [settingsError, setSettingsError] = useState("");
   const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
   const [passStatus, setPassStatus] = useState({ type: "", message: "" });
   const [passLoading, setPassLoading] = useState(false);
@@ -146,7 +150,11 @@ export default function ProfilePage() {
 
   useEffect(() => {
     fetch("/api/settings")
-      .then((res) => res.json())
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Failed to load settings");
+        return data;
+      })
       .then((data) => {
         setSettings(data);
         setOidcForm({
@@ -182,7 +190,7 @@ export default function ProfilePage() {
         setLoading(false);
       })
       .catch((err) => {
-        console.error("Failed to fetch settings:", err);
+        setSettingsError(err.message || "Failed to load settings. Values below may be out of date.");
         setLoading(false);
       });
   }, []);
@@ -307,6 +315,7 @@ export default function ProfilePage() {
       const data = await res.json();
 
       if (res.ok) {
+        setSettings((prev) => ({ ...prev, ...data, hasPassword: true }));
         setPassStatus({ type: "success", message: "Password updated successfully" });
         setPasswords({ current: "", new: "", confirm: "" });
       } else {
@@ -319,84 +328,71 @@ export default function ProfilePage() {
     }
   };
 
+  // PATCH one settings patch; throws with the server message on failure so
+  // callers can surface it instead of swallowing it.
+  const patchSettings = async (patch) => {
+    const res = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Failed to update settings");
+    setSettingsError("");
+    return data;
+  };
+
   const updateFallbackStrategy = async (strategy) => {
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fallbackStrategy: strategy }),
-      });
-      if (res.ok) {
-        setSettings(prev => ({ ...prev, fallbackStrategy: strategy }));
-      }
+      await patchSettings({ fallbackStrategy: strategy });
+      setSettings(prev => ({ ...prev, fallbackStrategy: strategy }));
     } catch (err) {
-      console.error("Failed to update settings:", err);
+      setSettingsError(err.message || "Failed to update routing strategy");
     }
   };
 
   const updateComboStrategy = async (strategy) => {
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ comboStrategy: strategy }),
-      });
-      if (res.ok) {
-        setSettings(prev => ({ ...prev, comboStrategy: strategy }));
-      }
+      await patchSettings({ comboStrategy: strategy });
+      setSettings(prev => ({ ...prev, comboStrategy: strategy }));
     } catch (err) {
-      console.error("Failed to update combo strategy:", err);
+      setSettingsError(err.message || "Failed to update combo strategy");
     }
   };
 
   const updateStickyLimit = async (limit) => {
     const numLimit = parseInt(limit);
     if (isNaN(numLimit) || numLimit < 1) return;
+    // The input's max=10 is not enforced while typing; clamp before saving.
+    const clamped = Math.min(numLimit, 10);
 
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stickyRoundRobinLimit: numLimit }),
-      });
-      if (res.ok) {
-        setSettings(prev => ({ ...prev, stickyRoundRobinLimit: numLimit }));
-      }
+      await patchSettings({ stickyRoundRobinLimit: clamped });
+      setSettings(prev => ({ ...prev, stickyRoundRobinLimit: clamped }));
     } catch (err) {
-      console.error("Failed to update sticky limit:", err);
+      setSettingsError(err.message || "Failed to update sticky limit");
     }
   };
 
   const updateComboStickyLimit = async (limit) => {
     const numLimit = parseInt(limit);
     if (isNaN(numLimit) || numLimit < 1) return;
+    const clamped = Math.min(numLimit, 100);
 
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ comboStickyRoundRobinLimit: numLimit }),
-      });
-      if (res.ok) {
-        setSettings(prev => ({ ...prev, comboStickyRoundRobinLimit: numLimit }));
-      }
+      await patchSettings({ comboStickyRoundRobinLimit: clamped });
+      setSettings(prev => ({ ...prev, comboStickyRoundRobinLimit: clamped }));
     } catch (err) {
-      console.error("Failed to update combo sticky limit:", err);
+      setSettingsError(err.message || "Failed to update combo sticky limit");
     }
   };
 
   const updateRequireLogin = async (requireLogin) => {
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requireLogin }),
-      });
-      if (res.ok) {
-        setSettings(prev => ({ ...prev, requireLogin }));
-      }
+      await patchSettings({ requireLogin });
+      setSettings(prev => ({ ...prev, requireLogin }));
     } catch (err) {
-      console.error("Failed to update require login:", err);
+      setSettingsError(err.message || "Failed to update require login");
     }
   };
 
@@ -676,27 +672,21 @@ export default function ProfilePage() {
 
   const updateObservabilityEnabled = async (enabled) => {
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enableObservability: enabled }),
-      });
-      if (res.ok) {
-        setSettings(prev => ({ ...prev, enableObservability: enabled }));
-      }
+      await patchSettings({ enableObservability: enabled });
+      setSettings(prev => ({ ...prev, enableObservability: enabled }));
     } catch (err) {
-      console.error("Failed to update enableObservability:", err);
+      setSettingsError(err.message || "Failed to update observability");
     }
   };
 
   const reloadSettings = async () => {
     try {
       const res = await fetch("/api/settings");
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Failed to reload settings");
       const data = await res.json();
       setSettings(data);
     } catch (err) {
-      console.error("Failed to reload settings:", err);
+      setSettingsError("Settings changed, but reloading them failed — refresh the page to see current values.");
     }
   };
 
@@ -737,27 +727,19 @@ export default function ProfilePage() {
     if (!backupInfo) return;
     const next = !backupInfo.autoBackupEnabled;
     try {
-      await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ autoBackupEnabled: next }),
-      });
+      await patchSettings({ autoBackupEnabled: next });
       setBackupInfo((prev) => (prev ? { ...prev, autoBackupEnabled: next } : prev));
     } catch (err) {
-      console.error("Failed to update auto-backup:", err);
+      setDbStatus({ type: "error", message: err.message || "Failed to update auto-backup" });
     }
   };
 
   const handleAutoBackupKeep = async (keep) => {
     try {
-      await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ autoBackupKeep: keep }),
-      });
+      await patchSettings({ autoBackupKeep: keep });
       setBackupInfo((prev) => (prev ? { ...prev, autoBackupKeep: keep } : prev));
     } catch (err) {
-      console.error("Failed to update auto-backup retention:", err);
+      setDbStatus({ type: "error", message: err.message || "Failed to update auto-backup retention" });
     }
   };
 
@@ -1011,9 +993,11 @@ export default function ProfilePage() {
       const res = await fetch("/api/auth/logout", { method: "POST" });
       if (res.ok) {
         window.location.assign("/login");
+      } else {
+        setSettingsError("Logout failed — you are still signed in.");
       }
     } catch (err) {
-      console.error("Failed to logout:", err);
+      setSettingsError("Logout failed — you are still signed in.");
     }
   };
 
@@ -1022,6 +1006,23 @@ export default function ProfilePage() {
     // column, unlike the full-width data pages.
     <div className="max-w-2xl mx-auto px-4 sm:px-0">
       <div className="flex flex-col gap-6">
+        {settingsError && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400"
+          >
+            <span className="material-symbols-outlined text-[20px] shrink-0">error</span>
+            <p className="flex-1 min-w-0 break-words">{settingsError}</p>
+            <button
+              type="button"
+              onClick={() => setSettingsError("")}
+              aria-label="Dismiss"
+              className="shrink-0 -m-1 p-1 rounded-md hover:bg-red-500/10"
+            >
+              <span className="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </div>
+        )}
         {/* Appearance: database location. The theme is a single default
             (dark neumorphism) — no light/dark switch. Named to not
             collide with the footer access-mode label ("Remote Mode"). */}
@@ -1074,7 +1075,7 @@ export default function ProfilePage() {
             <div className="flex flex-col gap-1.5">
               <p className="text-xs font-medium text-text-muted">Include in download</p>
               {BACKUP_GROUPS.map((g) => (
-                <label key={g.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-bg px-3 py-2 cursor-pointer">
+                <label key={g.id} className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-bg px-3 py-2 cursor-pointer transition-colors hover:border-primary/50">
                   <input
                     type="checkbox"
                     className="size-4 shrink-0 accent-indigo-500"
@@ -1095,7 +1096,7 @@ export default function ProfilePage() {
                 </p>
                 <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto pr-1">
                   {backupInfo.providers.map((p) => (
-                    <label key={p.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-bg px-3 py-2 cursor-pointer">
+                    <label key={p.id} className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-bg px-3 py-2 cursor-pointer transition-colors hover:border-primary/50">
                       <input
                         type="checkbox"
                         className="size-4 shrink-0 accent-indigo-500"
@@ -1111,6 +1112,11 @@ export default function ProfilePage() {
                   A provider-scoped download restores scoped too: only those providers&apos; connections are replaced.
                   Snapshots (Back up now, auto-backup) always contain everything.
                 </p>
+                {backupProvidersSel !== null && backupProvidersSel.length === 0 && (
+                  <p className="text-[11px] text-red-500">
+                    No provider selected — pick at least one, or uncheck &quot;Providers &amp; connections&quot; above.
+                  </p>
+                )}
               </div>
             )}
             <div className="flex flex-col sm:flex-row gap-2">
@@ -1119,7 +1125,12 @@ export default function ProfilePage() {
                 icon="download"
                 onClick={() => setDbAuth({ open: true, mode: "export", password: "" })}
                 loading={dbLoading}
-                disabled={backupSections.length === 0}
+                disabled={
+                  backupSections.length === 0 ||
+                  (backupSections.includes("connections") &&
+                    backupProvidersSel !== null &&
+                    backupProvidersSel.length === 0)
+                }
                 className="w-full sm:w-auto"
               >
                 Download Backup
@@ -1167,7 +1178,7 @@ export default function ProfilePage() {
                   value={backupInfo?.autoBackupKeep ?? 7}
                   onChange={(e) => handleAutoBackupKeep(Number(e.target.value))}
                   disabled={!backupInfo}
-                  className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm"
+                  className="min-h-11 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm"
                 >
                   {[3, 7, 14, 30].map((n) => (
                     <option key={n} value={n}>{n} snapshots</option>
@@ -1187,10 +1198,10 @@ export default function ProfilePage() {
                           {s.reason === "scheduled" ? "Scheduled" : "Manual"} · {formatBytes(s.sizeBytes)} · v{s.appVersion || "?"}
                         </p>
                       </div>
-                      <Button variant="ghost" size="sm" icon="download" onClick={() => handleSnapshotDownload(s.id)}>
+                      <Button variant="ghost" size="sm" icon="download" className="min-h-11" onClick={() => handleSnapshotDownload(s.id)}>
                         Download
                       </Button>
-                      <Button variant="ghost" size="sm" icon="settings_backup_restore" onClick={() => handleSnapshotRestore(s.id)}>
+                      <Button variant="ghost" size="sm" icon="settings_backup_restore" className="min-h-11" onClick={() => handleSnapshotRestore(s.id)}>
                         Restore
                       </Button>
                     </div>
@@ -1257,6 +1268,7 @@ export default function ProfilePage() {
                       value={passwords.current}
                       onChange={(e) => setPasswords({ ...passwords, current: e.target.value })}
                       required
+                      autoComplete="current-password"
                     />
                   </div>
                 )}
@@ -1269,7 +1281,10 @@ export default function ProfilePage() {
                       value={passwords.new}
                       onChange={(e) => setPasswords({ ...passwords, new: e.target.value })}
                       required
+                      minLength={8}
+                      autoComplete="new-password"
                     />
+                    <p className="text-xs text-text-muted">At least 8 characters.</p>
                   </div>
                   <div className="flex flex-col gap-2">
                     <label className="text-xs sm:text-sm font-medium">Confirm New Password</label>
@@ -1279,6 +1294,8 @@ export default function ProfilePage() {
                       value={passwords.confirm}
                       onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
                       required
+                      minLength={8}
+                      autoComplete="new-password"
                     />
                   </div>
                 </div>
@@ -1465,7 +1482,7 @@ export default function ProfilePage() {
                             </p>
                             <ol className="list-decimal pl-4 text-text-muted space-y-1">
                               <li>Applications → <b>Add application</b> → Select <b>Add custom SAML 2.0 application</b>.</li>
-                              <li>Set <b>Application ACS URL</b> to <code className="text-text-main font-mono">{samlAcsUrl}</code>.</li>
+                              <li>Set <b>Application ACS URL</b> to <code className="text-text-main font-mono break-all">{samlAcsUrl}</code>.</li>
                               <li>Set <b>Application SAML audience</b> to <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:9router:sp"}</code>.</li>
                               <li>Under <i>Attribute mappings</i>, map <code className="text-text-main font-mono">Subject</code> or <code className="text-text-main font-mono">email</code> to <code className="text-text-main font-mono">${`{user:email}`}</code>.</li>
                               <li>Download <b>IAM Identity Center SAML metadata XML</b> file and use 1-Click Import below!</li>
@@ -1480,7 +1497,7 @@ export default function ProfilePage() {
                               <li>Enterprise Applications → <b>New application</b> → <b>Create your own application</b>.</li>
                               <li>Select <b>Single sign-on</b> → <b>SAML</b>.</li>
                               <li><b>Identifier (Entity ID):</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:9router:sp"}</code></li>
-                              <li><b>Reply URL (ACS):</b> <code className="text-text-main font-mono">{samlAcsUrl}</code></li>
+                              <li><b>Reply URL (ACS):</b> <code className="text-text-main font-mono break-all">{samlAcsUrl}</code></li>
                               <li>Download <b>Federation Metadata XML</b> and import or copy X.509 Certificate.</li>
                             </ol>
                           </div>
@@ -1491,7 +1508,7 @@ export default function ProfilePage() {
                             </p>
                             <ol className="list-decimal pl-4 text-text-muted space-y-1">
                               <li>Applications → <b>Create App Integration</b> → Select <b>SAML 2.0</b>.</li>
-                              <li><b>Single Sign-On URL:</b> <code className="text-text-main font-mono">{samlAcsUrl}</code></li>
+                              <li><b>Single Sign-On URL:</b> <code className="text-text-main font-mono break-all">{samlAcsUrl}</code></li>
                               <li><b>Audience URI (SP Entity ID):</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:9router:sp"}</code></li>
                               <li>Name ID format: <i>EmailAddress</i>.</li>
                               <li>Download Identity Provider metadata XML or copy the X.509 cert.</li>
@@ -1505,7 +1522,7 @@ export default function ProfilePage() {
                             <ol className="list-decimal pl-4 text-text-muted space-y-1">
                               <li>Clients → <b>Create client</b> → Select <b>SAML</b>.</li>
                               <li><b>Client ID:</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:9router:sp"}</code></li>
-                              <li><b>Master SAML Processing URL:</b> <code className="text-text-main font-mono">{samlAcsUrl}</code></li>
+                              <li><b>Master SAML Processing URL:</b> <code className="text-text-main font-mono break-all">{samlAcsUrl}</code></li>
                               <li>Export SAML Descriptor XML or copy IDP Certificate PEM.</li>
                             </ol>
                           </div>
@@ -2164,7 +2181,7 @@ export default function ProfilePage() {
             <BackupCounts counts={importPreview.summary.counts} />
             <div className="flex flex-col gap-1.5">
               {BACKUP_GROUPS.filter((g) => importPreview.summary.sections?.includes(g.id)).map((g) => (
-                <label key={g.id} className="flex items-center gap-2.5 rounded-lg border border-border bg-bg px-3 py-2 cursor-pointer">
+                <label key={g.id} className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-bg px-3 py-2 cursor-pointer transition-colors hover:border-primary/50">
                   <input
                     type="checkbox"
                     className="size-4 shrink-0 accent-indigo-500"

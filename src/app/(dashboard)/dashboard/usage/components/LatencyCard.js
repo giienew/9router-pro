@@ -3,12 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Card from "@/shared/components/Card";
 import { AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
-
-function fmtMs(v) {
-  if (v === null || v === undefined) return "—";
-  if (v < 1000) return `${Math.round(v)}ms`;
-  return `${(v / 1000).toFixed(1)}s`;
-}
+import { fmt, fmtMs } from "./format";
 
 const MAP = { today: "24h", "24h": "24h", "7d": "7d", "30d": "30d", month: "month", "60d": "all", all: "all", custom: "all" };
 
@@ -30,25 +25,35 @@ export default function LatencyCard({ period = "7d" }) {
       .catch(() => {});
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal) => {
     try {
-      const res = await fetch(`/api/usage/latency?period=${MAP[period] || "7d"}`);
+      const res = await fetch(`/api/usage/latency?period=${MAP[period] || "7d"}`, { signal });
       if (!res.ok) throw new Error("failed");
       setData(await res.json());
       setError("");
-    } catch {
+    } catch (e) {
+      if (e?.name === "AbortError") return;
       setError("Latency stats unavailable");
     }
   }, [period]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
 
   const displayProvider = (raw) => nodeMap[raw] || getProviderByAlias(raw)?.name || AI_PROVIDERS[raw]?.name || raw;
   const providers = data ? Object.entries(data.byProvider || {}).map(([raw, v]) => ({ name: displayProvider(raw), raw, v })).sort((a, b) => b.v.samples - a.v.samples).slice(0, 5) : [];
 
   return (
     <Card title="Latency" subtitle="TTFT + total time, p50/p95 from request details" icon="speed">
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && (
+        <p className="text-xs text-red-500" role="alert">
+          {error}{" "}
+          <button type="button" onClick={() => load()} className="font-medium underline">Retry</button>
+        </p>
+      )}
       {!data && !error && <p className="text-xs text-text-muted">Loading…</p>}
       {data && data.samples === 0 && (
         <div>
@@ -89,7 +94,7 @@ export default function LatencyCard({ period = "7d" }) {
             <p className="text-xs text-text-muted">Window: this calendar month to date.</p>
           )}
           <div className="flex flex-wrap gap-6 text-sm">
-            <span>Requests <b className="font-mono">{data.samples}</b></span>
+            <span>Requests <b className="font-mono">{fmt(data.samples)}</b></span>
             <span>TTFT p50 <b className="font-mono">{fmtMs(data.ttft.p50)}</b></span>
             <span>TTFT p95 <b className="font-mono">{fmtMs(data.ttft.p95)}</b></span>
             <span>Total p50 <b className="font-mono">{fmtMs(data.total.p50)}</b></span>
@@ -99,7 +104,7 @@ export default function LatencyCard({ period = "7d" }) {
             <div className="flex flex-col gap-1 text-xs">
               {providers.map(({ name, raw, v }) => (
                 <div key={raw} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5">
-                  <span className="text-text-muted min-w-0">{name} ({v.samples})</span>
+                  <span className="text-text-muted min-w-0 max-w-full truncate" title={name}>{name} ({fmt(v.samples)})</span>
                   <span className="font-mono min-w-0">total p50 {fmtMs(v.totalP50)} · p95 {fmtMs(v.totalP95)} · ttft p50 {fmtMs(v.ttftP50)}</span>
                 </div>
               ))}

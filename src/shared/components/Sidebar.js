@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import Link from "next/link";
@@ -26,7 +26,6 @@ const navItems = [
   { href: "/dashboard/combos", label: "Combos", icon: "layers", color: "#F472B6" },
   { href: "/dashboard/usage", label: "Usage", icon: "bar_chart", color: "#34D399" },
   { href: "/dashboard/admin", label: "Admin", icon: "admin_panel_settings", color: "#F87171" },
-  { href: "/dashboard/spam", label: "Spam", icon: "shield", color: "#FB923C" },
   { href: "/dashboard/quota", label: "Provider Quota", icon: "data_usage", color: "#2DD4BF" },
   { href: "/dashboard/token-saver", label: "Token Saver", icon: "savings", color: "#FBBF24" },
   { href: "/dashboard/prompt-injection", label: "Prompt Injection", icon: "skull", color: "#C084FC", badge: "PRO" },
@@ -44,6 +43,25 @@ const systemItems = [
   { href: "/dashboard/skills", label: "Skills", icon: "extension", color: "#34D399" },
 ];
 
+let versionPromise = null;
+let versionCache = null;
+function fetchVersionShared() {
+  if (versionCache && Date.now() - versionCache.ts < 3600000) {
+    return Promise.resolve(versionCache.data);
+  }
+  if (!versionPromise) {
+    versionPromise = fetch("/api/version")
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        versionCache = { ts: Date.now(), data };
+        return data;
+      })
+      .finally(() => { versionPromise = null; });
+  }
+  return versionPromise;
+}
+
 export default function Sidebar({ onClose }) {
   const pathname = usePathname();
   // Media accordion opens by default (G13/G17): hidden kinds were
@@ -57,6 +75,7 @@ export default function Sidebar({ onClose }) {
   const [shutdownCountdown, setShutdownCountdown] = useState(0);
   const [enableTranslator, setEnableTranslator] = useState(false);
   const { copied, copy } = useCopyToClipboard(2000);
+  const shutdownTimerRef = useRef(null);
 
   const mainNavItems = navItems;
 
@@ -78,10 +97,10 @@ export default function Sidebar({ onClose }) {
   // of failing silently. Release-only rule unchanged: /api/version only
   // reports published GitHub releases, never bare pushes.
   const checkVersion = useCallback(async () => {
+    // Desktop + mobile Sidebar both mount; share one in-flight request
+    // and one hourly result instead of double-polling /api/version.
     try {
-      const res = await fetch("/api/version");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await fetchVersionShared();
       if (data.hasUpdate) setUpdateInfo(data);
       setVersionCheckFailed(false);
     } catch {
@@ -92,7 +111,9 @@ export default function Sidebar({ onClose }) {
   // Lazy check for new npm version in background after initial render
   useEffect(() => {
     const timer = setTimeout(checkVersion, 2500);
-    const interval = setInterval(checkVersion, 3600000);
+    const interval = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) checkVersion();
+    }, 3600000);
     return () => { clearTimeout(timer); clearInterval(interval); };
   }, [checkVersion]);
 
@@ -118,11 +139,13 @@ export default function Sidebar({ onClose }) {
     copy(INSTALL_CMD);
     let remaining = UPDATER_CONFIG.shutdownCountdownSec;
     setShutdownCountdown(remaining);
-    const timer = setInterval(() => {
+    if (shutdownTimerRef.current) clearInterval(shutdownTimerRef.current);
+    shutdownTimerRef.current = setInterval(() => {
       remaining -= 1;
       setShutdownCountdown(remaining);
       if (remaining <= 0) {
-        clearInterval(timer);
+        clearInterval(shutdownTimerRef.current);
+        shutdownTimerRef.current = null;
         fetch("/api/version/shutdown", { method: "POST" }).catch(() => {});
         setIsDisconnected(true);
       }
@@ -130,9 +153,19 @@ export default function Sidebar({ onClose }) {
   };
 
   const handleCancelUpdate = () => {
+    // Cancel must actually stop the shutdown — previously the interval
+    // kept running and killed the server after the user cancelled.
+    if (shutdownTimerRef.current) {
+      clearInterval(shutdownTimerRef.current);
+      shutdownTimerRef.current = null;
+    }
     setIsUpdating(false);
     setShutdownCountdown(0);
   };
+
+  useEffect(() => () => {
+    if (shutdownTimerRef.current) clearInterval(shutdownTimerRef.current);
+  }, []);
 
   // Note: legacy updater poll removed. New flow: copy install cmd + shutdown server,
   // user runs the command manually in another terminal.
@@ -174,7 +207,7 @@ export default function Sidebar({ onClose }) {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowUpdateModal(true)}
-                  className="px-2 py-1 rounded bg-green-600 hover:bg-green-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                  className="min-h-9 px-3 py-1.5 rounded bg-green-600 hover:bg-green-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-[11px] font-semibold transition-colors cursor-pointer"
                 >
                   Update now
                 </button>
@@ -211,7 +244,7 @@ export default function Sidebar({ onClose }) {
               href={item.href}
               onClick={onClose}
               className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group",
+                "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-lg transition-all group",
                 isActive(item.href)
                   ? "bg-primary/10 text-primary"
                   : "text-text-muted hover:bg-surface-2 hover:text-text-main"
@@ -244,8 +277,9 @@ export default function Sidebar({ onClose }) {
             {/* Media Providers accordion */}
             <button
               onClick={() => setMediaOpen((v) => !v)}
+              aria-expanded={mediaOpen}
               className={cn(
-                "w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all group",
+                "w-full flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-lg transition-all group",
                 pathname.startsWith("/dashboard/media-providers")
                   ? "bg-primary/10 text-primary"
                   : "text-text-muted hover:bg-surface-2 hover:text-text-main"
@@ -265,7 +299,7 @@ export default function Sidebar({ onClose }) {
                     href={`/dashboard/media-providers/${kind.id}`}
                     onClick={onClose}
                     className={cn(
-                      "flex items-center gap-3 px-4 py-2 rounded-lg transition-all group",
+                      "flex min-h-11 items-center gap-3 px-4 py-2.5 rounded-lg transition-all group",
                       pathname.startsWith(`/dashboard/media-providers/${kind.id}`)
                         ? "bg-primary/10 text-primary"
                         : "text-text-muted hover:bg-surface-2 hover:text-text-main"
@@ -280,7 +314,7 @@ export default function Sidebar({ onClose }) {
                   href={COMBINED_WEB_ITEM.href}
                   onClick={onClose}
                   className={cn(
-                    "flex items-center gap-3 px-4 py-2 rounded-lg transition-all group",
+                    "flex min-h-11 items-center gap-3 px-4 py-2.5 rounded-lg transition-all group",
                     pathname.startsWith(COMBINED_WEB_ITEM.href)
                       ? "bg-primary/10 text-primary"
                       : "text-text-muted hover:bg-surface-2 hover:text-text-main"
@@ -298,7 +332,7 @@ export default function Sidebar({ onClose }) {
                 href={item.href}
                 onClick={onClose}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group",
+                  "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-lg transition-all group",
                   isActive(item.href)
                     ? "bg-primary/10 text-primary"
                     : "text-text-muted hover:bg-surface-2 hover:text-text-main"
@@ -326,7 +360,7 @@ export default function Sidebar({ onClose }) {
                   href={item.href}
                   onClick={onClose}
                   className={cn(
-                    "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group",
+                    "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-lg transition-all group",
                     isActive(item.href)
                       ? "bg-primary/10 text-primary"
                       : "text-text-muted hover:bg-surface-2 hover:text-text-main"
@@ -351,7 +385,7 @@ export default function Sidebar({ onClose }) {
               href="/dashboard/profile"
               onClick={onClose}
               className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group",
+                "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-lg transition-all group",
                 isActive("/dashboard/profile")
                   ? "bg-primary/10 text-primary"
                   : "text-text-muted hover:bg-surface-2 hover:text-text-main"
@@ -376,7 +410,7 @@ export default function Sidebar({ onClose }) {
               rel="noreferrer"
               onClick={onClose}
               className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group w-full",
+                "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-lg transition-all group w-full",
                 "text-text-muted hover:bg-surface-2 hover:text-text-main"
               )}
             >
@@ -396,7 +430,7 @@ export default function Sidebar({ onClose }) {
               rel="noreferrer"
               onClick={onClose}
               className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group w-full",
+                "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-lg transition-all group w-full",
                 "text-text-muted hover:bg-surface-2 hover:text-text-main"
               )}
             >
@@ -411,7 +445,7 @@ export default function Sidebar({ onClose }) {
               href="/dashboard/about"
               onClick={onClose}
               className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-lg transition-all group",
+                "flex min-h-11 items-center gap-3 px-3 py-2.5 rounded-lg transition-all group",
                 isActive("/dashboard/about")
                   ? "bg-primary/10 text-primary"
                   : "text-text-muted hover:bg-surface-2 hover:text-text-main"

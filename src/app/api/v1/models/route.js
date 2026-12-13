@@ -26,6 +26,7 @@ import { resolveConnectionProxyConfig, resolveEffectiveProxyPoolId } from "@/lib
 import { capabilitiesFromServiceKind, getCapabilitiesForModel, aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { fetchLiveModelFeed, findLiveLimits } from "@/lib/liveModelFeed";
+import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 
 // Qoder shares one live resolver across intl (qoder) and CN (qoder-cn); the
 // credentials carry the provider id so qoderModels picks the right region's
@@ -246,20 +247,31 @@ function inferKindFromUnknownModelId(modelId) {
 }
 
 async function fetchCompatibleModelFeed(connection) {
-  if (!connection?.apiKey) return null;
-
   const baseUrl = typeof connection?.providerSpecificData?.baseUrl === "string"
     ? connection.providerSpecificData.baseUrl.trim().replace(/\/$/, "")
     : "";
+  // Registry providers may declare a public modelsFetcher feed (dahl etc.)
+  // even without a compatible-node baseUrl or an API key.
+  const entry = AI_PROVIDERS[connection?.provider];
+  const transport = entry?.transport || {};
+  const derivedUrl = transport.validateUrl
+    || (typeof transport.baseUrl === "string" && transport.baseUrl.includes("/chat/completions")
+      ? transport.baseUrl.replace(/\/chat\/completions.*$/, "/models")
+      : typeof transport.baseUrl === "string" && transport.baseUrl.endsWith("/messages")
+        ? `${transport.baseUrl.slice(0, -9)}/models`
+        : "");
+  const fetcherUrl = entry?.modelsFetcher?.url || derivedUrl;
+  if (!baseUrl && !fetcherUrl) return null;
+  if (baseUrl && !connection?.apiKey) return null;
 
-  if (!baseUrl) return null;
-
-  let url = `${baseUrl}/models`;
+  let url = baseUrl ? `${baseUrl}/models` : fetcherUrl;
   const headers = {
     "Content-Type": "application/json",
   };
 
-  if (isOpenAICompatibleProvider(connection.provider)) {
+  if (!baseUrl) {
+    if (connection?.apiKey) headers.Authorization = `Bearer ${connection.apiKey}`;
+  } else if (isOpenAICompatibleProvider(connection.provider)) {
     headers.Authorization = `Bearer ${connection.apiKey}`;
   } else if (isAnthropicCompatibleProvider(connection.provider)) {
     if (url.endsWith("/messages/models")) {
@@ -277,9 +289,33 @@ async function fetchCompatibleModelFeed(connection) {
   // The feed carries ids AND limits; the fetcher caches ~5 min per
   // credential and returns null on any failure, so the caller falls back
   // to the static registry without ever emptying the provider.
+  // Route through the effective proxy pool (provider-level rotation wins,
+  // per-connection pool is the fallback): region-blocked gateways such as
+  // tokenharbor reject the server's direct IP, so a direct feed fetch
+  // silently returned null and their newest models never auto-detected.
+  const settings = await getSettings().catch(() => ({}));
+  const providerOverride = (settings.providerStrategies || {})[connection.provider] || {};
+  const effectivePoolId = await resolveEffectiveProxyPoolId(
+    providerOverride,
+    connection.provider,
+    connection.providerSpecificData?.proxyPoolId,
+  ).catch(() => null);
+  const proxy = await resolveConnectionProxyConfig({
+    ...(connection.providerSpecificData || {}),
+    proxyPoolId: effectivePoolId,
+  }).catch(() => null);
+  const proxyOptions = proxy ? {
+    connectionProxyEnabled: proxy.connectionProxyEnabled === true,
+    connectionProxyUrl: proxy.connectionProxyUrl || "",
+    connectionNoProxy: proxy.connectionNoProxy || "",
+    vercelRelayUrl: proxy.vercelRelayUrl || "",
+    strictProxy: proxy.strictProxy === true,
+  } : null;
+  const hasProxy = proxyOptions && (proxyOptions.connectionProxyEnabled || proxyOptions.vercelRelayUrl);
   return fetchLiveModelFeed({
     url,
     headers: { ...headers, [INTERNAL_MODELS_FETCH_HEADER]: "1" },
+    ...(hasProxy ? { fetchImpl: (u, opts) => proxyAwareFetch(u, opts, proxyOptions) } : {}),
   });
 }
 
@@ -448,10 +484,13 @@ export async function buildModelsList(kindFilter, options = {}) {
   const liveFeedByProvider = new Map();
   if (!skipDynamicFetch) {
     const feedEntries = [...activeConnectionByProvider.entries()].filter(([providerId, conn]) =>
-      (isOpenAICompatibleProvider(providerId) || isAnthropicCompatibleProvider(providerId))
-      && typeof conn?.apiKey === "string" && conn.apiKey !== ""
-      && typeof conn?.providerSpecificData?.baseUrl === "string"
-      && conn.providerSpecificData.baseUrl.trim() !== ""
+      ((isOpenAICompatibleProvider(providerId) || isAnthropicCompatibleProvider(providerId))
+        && typeof conn?.apiKey === "string" && conn.apiKey !== ""
+        && typeof conn?.providerSpecificData?.baseUrl === "string"
+        && conn.providerSpecificData.baseUrl.trim() !== "")
+      || Boolean(AI_PROVIDERS[providerId]?.modelsFetcher?.url
+        || AI_PROVIDERS[providerId]?.transport?.validateUrl
+        || /\/(chat\/completions|messages)$/.test(AI_PROVIDERS[providerId]?.transport?.baseUrl || ""))
     );
     if (feedEntries.length) {
       const settled = await Promise.all(feedEntries.map(async ([providerId, conn]) => {
@@ -666,11 +705,14 @@ export async function buildModelsList(kindFilter, options = {}) {
           )
         : providerModels.map((model) => model.id);
 
-      // No static models: the live feed is the model list (as before),
-      // now served from the shared 5-minute cache built above.
-      if (isCompatibleProvider && rawModelIds.length === 0) {
+      // Auto-detect: union the live feed ids into the static list so a
+      // gateway's newest models appear without a registry update. An
+      // explicit enabledModels list stays authoritative (user-curated).
+      if (!hasExplicitEnabledModels && liveFeedByProvider.has(providerId)) {
         const feed = liveFeedByProvider.get(providerId);
-        if (feed?.ids?.length) rawModelIds = feed.ids;
+        if (feed?.ids?.length) {
+          rawModelIds = Array.from(new Set([...rawModelIds, ...feed.ids]));
+        }
       }
 
       // Config-driven live catalog override (e.g. Kiro returns dynamic

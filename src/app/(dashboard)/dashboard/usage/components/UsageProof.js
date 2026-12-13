@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Card from "@/shared/components/Card";
+import { fmt, fmtCompact } from "./format";
 
 // R8 usage proof, inside the Usage page (no new page): an activity
 // heatmap from the existing chart buckets, plus a savings view that reads
@@ -19,18 +20,26 @@ function fmtBytes(n) {
 
 export function UsageHeatmap() {
   const [buckets, setBuckets] = useState(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    fetch("/api/usage/chart?period=30d")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (Array.isArray(data)) setBuckets(data); })
-      .catch(() => {});
+    const controller = new AbortController();
+    fetch("/api/usage/chart?period=30d", { signal: controller.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Chart request failed (${r.status})`);
+        return r.json();
+      })
+      .then((data) => { if (Array.isArray(data)) setBuckets(data); else setFailed(true); })
+      .catch((e) => { if (e?.name !== "AbortError") setFailed(true); });
+    return () => controller.abort();
   }, []);
   const max = buckets ? Math.max(1, ...buckets.map((b) => b.requests || 0)) : 1;
   return (
     <Card className="p-4">
       <h3 className="text-sm font-semibold">Activity — last 30 days</h3>
       <p className="text-xs text-text-muted mt-1">Requests per day, from existing usage history. Darker = busier.</p>
-      {!buckets ? (
+      {failed ? (
+        <p className="text-sm text-red-500 mt-3" role="alert">Couldn&apos;t load activity. Refresh the page to retry.</p>
+      ) : !buckets ? (
         <p className="text-sm text-text-muted mt-3">Loading…</p>
       ) : buckets.every((b) => !(b.requests || 0)) ? (
         <p className="text-sm text-text-muted mt-3">No requests in the last 30 days yet.</p>
@@ -42,7 +51,7 @@ export function UsageHeatmap() {
             return (
               <div
                 key={i}
-                title={`${b.label}: ${b.requests || 0} requests, ${b.tokens || 0} tokens`}
+                title={`${b.label}: ${fmt(b.requests)} requests, ${fmtCompact(b.tokens)} tokens`}
                 className="aspect-square rounded-sm bg-primary"
                 style={{ opacity }}
               />
@@ -56,11 +65,17 @@ export function UsageHeatmap() {
 
 export function SavingsProof() {
   const [stats, setStats] = useState(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    fetch("/api/token-saver/stats?days=14")
-      .then((r) => (r.ok ? r.json() : null))
+    const controller = new AbortController();
+    fetch("/api/token-saver/stats?days=14", { signal: controller.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Token saver request failed (${r.status})`);
+        return r.json();
+      })
       .then(setStats)
-      .catch(() => {});
+      .catch((e) => { if (e?.name !== "AbortError") setFailed(true); });
+    return () => controller.abort();
   }, []);
   const t = stats?.totals;
   const savedBytes = t ? (t.bytesBefore || 0) - (t.bytesAfter || 0) : 0;
@@ -68,16 +83,21 @@ export function SavingsProof() {
   return (
     <Card className="p-4">
       <h3 className="text-sm font-semibold">What usage saved you</h3>
-      {!stats ? (
+      {failed ? (
+        <p className="text-sm text-red-500 mt-2" role="alert">Couldn&apos;t load savings. Refresh the page to retry.</p>
+      ) : !stats ? (
         <p className="text-sm text-text-muted mt-2">Loading…</p>
       ) : (
         <>
           <p className="mt-2 text-2xl font-bold">
-            {fmtBytes(savedBytes)} <span className="text-sm font-medium text-text-muted">saved ({pct}%)</span>
+            {fmtBytes(Math.abs(savedBytes))}{" "}
+            <span className="text-sm font-medium text-text-muted">
+              {savedBytes >= 0 ? `saved (${pct}%)` : `larger after RTK (${String(pct).replace("-", "")}%)`}
+            </span>
           </p>
           <p className="text-xs text-text-muted mt-1">
             RTK byte savings over the last 14 days, counted on this instance only — the same numbers as the Token Saver page.
-            {t?.requests ? ` Across ${t.requests} cached requests.` : ""}
+            {t?.requests ? ` Across ${fmt(t.requests)} cached requests.` : ""}
           </p>
           <Link href="/dashboard/token-saver" className="mt-2 inline-block text-sm text-primary hover:underline">
             See the full Token Saver breakdown →

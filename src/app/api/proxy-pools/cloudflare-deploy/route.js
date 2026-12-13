@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/apiError";
 import { createProxyPool } from "@/models";
+import { toPublicProxyPool } from "@/lib/db/repos/proxyPoolsRepo";
+import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_MAX_MUTATE } from "@/lib/auth/dashboardThrottle";
 
 // Relay worker source code deployed to Cloudflare
 const RELAY_WORKER_CODE = `
@@ -38,7 +40,10 @@ export default {
         headers: response.headers,
       });
     } catch (error) {
-    return apiErrorResponse(error, { code: "proxy_deploy_relay_failed", message: "Deploy request failed", status: 502 });
+    return new Response(JSON.stringify({ error: "Relay request failed" }), {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    });
     }
   },
 };
@@ -46,18 +51,23 @@ export default {
 
 // POST /api/proxy-pools/cloudflare-deploy
 export async function POST(request) {
+  const throttle = checkDashboardThrottle(request, "proxy-pools/cloudflare-deploy", DASHBOARD_THROTTLE_MAX_MUTATE);
+  if (!throttle.allowed) return dashboardThrottleResponse(throttle.retryAfterSec);
   try {
     const body = await request.json();
-    const accountId = body.accountId?.trim();
-    const apiToken = body.apiToken?.trim();
-    const projectName = body.projectName?.trim() || `relay-${Date.now().toString(36)}`;
+    const accountId = typeof body.accountId === "string" ? body.accountId.trim() : "";
+    const apiToken = typeof body.apiToken === "string" ? body.apiToken.trim() : "";
+    const projectName = (typeof body.projectName === "string" ? body.projectName.trim().toLowerCase() : "") || `relay-${Date.now().toString(36)}`;
 
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(projectName) || projectName.length > 63) {
+      return NextResponse.json({ error: "Worker name must be letters, numbers and hyphens" }, { status: 400 });
+    }
     if (!accountId || !apiToken) {
       return NextResponse.json({ error: "Cloudflare Account ID and API Token are required" }, { status: 400 });
     }
 
     // 1. Upload Worker Script
-    const workerScriptUrl = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${projectName}`;
+    const workerScriptUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/workers/scripts/${encodeURIComponent(projectName)}`;
     
     // Cloudflare requires multipart/form-data for worker script upload
     const formData = new FormData();
@@ -74,6 +84,7 @@ export async function POST(request) {
         Authorization: `Bearer ${apiToken}`,
       },
       body: formData,
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!uploadRes.ok) {
@@ -93,6 +104,7 @@ export async function POST(request) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ enabled: true }),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!enableSubdomainRes.ok) {
@@ -103,12 +115,13 @@ export async function POST(request) {
 
     // 3. Get the workers.dev subdomain for the account to construct the final URL
     let deployUrl = "";
-    const subdomainRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/subdomain`, {
+    const subdomainRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/workers/subdomain`, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${apiToken}`,
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(30000),
     });
 
     if (subdomainRes.ok) {
@@ -135,7 +148,7 @@ export async function POST(request) {
       strictProxy: false,
     });
 
-    return NextResponse.json({ proxyPool, deployUrl }, { status: 201 });
+    return NextResponse.json({ proxyPool: toPublicProxyPool(proxyPool), deployUrl }, { status: 201 });
   } catch (error) {
     console.log("Error deploying Cloudflare relay:", error);
     return apiErrorResponse(error, { code: "cloudflare_deploy_failed", message: "Deploy failed" });

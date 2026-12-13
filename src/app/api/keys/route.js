@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, getAllKeyQuotas, getKeyUsageInWindow, getAllKeyLimits, getKeyQuota, getKeyLimits, setKeyQuota, setKeyLimits } from "@/lib/localDb";
+import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, getAllKeyQuotas, getKeysUsageBatch, getAllKeyLimits, getKeyQuota, getKeyLimits, setKeyQuota, setKeyLimits } from "@/lib/localDb";
 import { getAdapter } from "@/lib/db/driver.js";
 import { recordQuotaPressure } from "@/lib/trustEvents.js";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
-import { getAllDailyCaps, getDailySpend, setDailyCap } from "@/lib/dailySpendCap.js";
+import { getAllDailyCaps, setDailyCap } from "@/lib/dailySpendCap.js";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { validateCustomKey } from "@/shared/utils/apiKey";
 import { maskApiKey, toMaskedApiKeyRecord } from "@/shared/utils/maskApiKey.js";
@@ -19,10 +19,23 @@ export async function GET() {
       const quotas = await getAllKeyQuotas();
       const allLimits = await getAllKeyLimits();
       const dailyCaps = await getAllDailyCaps();
+      // One usageHistory scan aggregates every key (quotaUsed / tpmUsed /
+      // dailySpentUsd / lastUsedAt / lastIp) — the old per-key loop ran a
+      // full window scan per hashed key, so the list slowed with every
+      // quota'd key added. Hashed rows match by hashing the presented key
+      // recorded in usageHistory (see getKeysUsageBatch).
+      const usage = await getKeysUsageBatch(keys.map((key) => ({
+        id: key.id,
+        rawKey: key.key,
+        quota: quotas[key.id] || null,
+        limits: allLimits[key.id] || null,
+        dailyCapUsd: dailyCaps[key.id] ?? null,
+      })));
       for (const key of keys) {
         const quota = quotas[key.id] || null;
+        const u = usage.get(key.id) || { quotaUsed: 0, tpmUsed: 0, dailySpentUsd: 0, lastUsedAt: null, lastIp: null };
         key.quota = quota;
-        key.quotaUsed = quota ? await getKeyUsageInWindow(key.key, quota.windowHours, quota.resetAt, quota.absolute) : 0;
+        key.quotaUsed = quota ? u.quotaUsed : 0;
         // R2 quota-pressure: deduped in recordQuotaPressure, and cleared
         // (re-arming) when usage drops below 90% — fire-and-forget.
         if (quota && Number(quota.limit) > 0) {
@@ -34,21 +47,16 @@ export async function GET() {
         key.limits = limits;
         key.limitsUsage = {
           ...getKeyLimitUsage(key.id),
-          tpmUsed: limits?.tpm ? await getKeyUsageInWindow(key.key, 1 / 60) : 0,
+          tpmUsed: limits?.tpm ? u.tpmUsed : 0,
         };
         // B7 daily spend cap (UTC calendar day): visible on every key in
         // the list, with today's spend so the dashboard can show remaining.
         key.dailyCapUsd = dailyCaps[key.id] ?? null;
-        key.dailySpentUsd = key.dailyCapUsd ? Math.round((await getDailySpend(key.id, key.key)) * 100) / 100 : 0;
+        key.dailySpentUsd = key.dailyCapUsd ? Math.round(u.dailySpentUsd * 100) / 100 : 0;
+        key.lastUsedAt = u.lastUsedAt;
+        key.lastIp = u.lastIp;
       }
     } catch {}
-    // NOTE (audit item 3): usageHistory rows are keyed by the PLAINTEXT
-    // presented key, while apiKeys.key is now a hash — so for a hashed
-    // row getKeyUsageInWindow(storedHash) matches nothing and quotaUsed /
-    // tpmUsed read 0 in this list response. Quota ENFORCEMENT is unaffected
-    // (admission passes the presented raw key). Per-key usage display for
-    // hashed keys needs usage attribution by key id/hash — follow-up work,
-    // not a silent change: do not "fix" this by echoing plaintext here.
     return NextResponse.json({ keys: keys.map(toMaskedApiKeyRecord) });
   } catch (error) {
     console.log("Error fetching keys:", error);

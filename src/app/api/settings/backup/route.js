@@ -25,7 +25,7 @@ export async function GET() {
       autoBackupEnabled: settings.autoBackupEnabled !== false,
       autoBackupKeep: normalizeKeep(settings.autoBackupKeep),
       snapshots: listSnapshots(),
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.log("Error reading backup info:", error);
     return NextResponse.json({ error: "Failed to read backup info" }, { status: 500 });
@@ -36,7 +36,7 @@ export async function GET() {
 export async function POST() {
   try {
     const snapshot = await createSnapshot("manual");
-    return NextResponse.json({ success: true, snapshot });
+    return NextResponse.json({ success: true, snapshot }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.log("Error creating backup snapshot:", error);
     return NextResponse.json({ error: "Failed to create backup snapshot" }, { status: 500 });

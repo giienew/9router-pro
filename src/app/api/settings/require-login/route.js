@@ -8,8 +8,8 @@ export async function GET() {
     const tunnelDashboardAccess = settings.tunnelDashboardAccess !== false;
     const tunnelUrl = settings.tunnelUrl || "";
     const tailscaleUrl = settings.tailscaleUrl || "";
-    return NextResponse.json({ requireLogin, tunnelDashboardAccess, tunnelUrl, tailscaleUrl });
+    return NextResponse.json({ requireLogin, tunnelDashboardAccess, tunnelUrl, tailscaleUrl }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return NextResponse.json({ requireLogin: true }, { status: 200 });
+    return NextResponse.json({ requireLogin: true }, { status: 200, headers: { "Cache-Control": "no-store" } });
   }
 }

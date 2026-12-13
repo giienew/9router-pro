@@ -235,6 +235,7 @@ export default function CombosPage() {
       }
     } catch (error) {
       console.log("Error creating combo:", error);
+      notify.error("Failed to create combo");
     }
   };
 
@@ -283,6 +284,7 @@ export default function CombosPage() {
       }
     } catch (error) {
       console.log("Error updating combo:", error);
+      notify.error("Failed to update combo");
     }
   };
 
@@ -303,21 +305,23 @@ export default function CombosPage() {
   });
 
   const persistComboStrategies = async (updated) => {
-    await fetch("/api/settings", {
+    const res = await fetch("/api/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ comboStrategies: updated }),
     });
+    if (!res.ok) throw new Error("Failed to save combo strategy");
     setComboStrategies(updated);
   };
 
   // Per-member account pins (P3-28): { [comboName]: { [member]: { id, label } } }
   const persistComboMemberPins = async (updated) => {
-    await fetch("/api/settings", {
+    const res = await fetch("/api/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ comboMemberPins: updated }),
     });
+    if (!res.ok) throw new Error("Failed to save combo member pins");
     setComboMemberPins(updated);
   };
   const prunePinsForNames = (names, base = comboMemberPins) => {
@@ -366,6 +370,7 @@ export default function CombosPage() {
           }
         } catch (error) {
           console.log("Error deleting combo:", error);
+          notify.error("Failed to delete combo");
           setConfirmState((prev) => prev ? { ...prev, loading: false } : null);
         }
       }
@@ -1236,7 +1241,7 @@ function ModelItem({ id, index, model, prefixById = {}, isFirst, isLast, onEdit,
         {...attributes}
         {...listeners}
         type="button"
-        className="cursor-grab touch-none p-0.5 rounded text-text-muted hover:text-primary active:cursor-grabbing shrink-0"
+        className="cursor-grab touch-none p-1.5 rounded text-text-muted hover:text-primary active:cursor-grabbing shrink-0"
         title="Drag to reorder"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
@@ -1274,18 +1279,18 @@ function ModelItem({ id, index, model, prefixById = {}, isFirst, isLast, onEdit,
         <button
           onClick={onMoveUp}
           disabled={isFirst}
-          className={`p-0.5 rounded ${isFirst ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
+          className={`p-1.5 rounded ${isFirst ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
           title="Move up"
         >
-          <span className="material-symbols-outlined text-[12px]">arrow_upward</span>
+          <span className="material-symbols-outlined text-[16px] leading-none">arrow_upward</span>
         </button>
         <button
           onClick={onMoveDown}
           disabled={isLast}
-          className={`p-0.5 rounded ${isLast ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
+          className={`p-1.5 rounded ${isLast ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
           title="Move down"
         >
-          <span className="material-symbols-outlined text-[12px]">arrow_downward</span>
+          <span className="material-symbols-outlined text-[16px] leading-none">arrow_downward</span>
         </button>
       </div>
 
@@ -1295,7 +1300,7 @@ function ModelItem({ id, index, model, prefixById = {}, isFirst, isLast, onEdit,
       {onPin && model.includes("/") && (
         <button
           onClick={onPin}
-          className={`p-0.5 rounded shrink-0 ${pinLabel ? "text-primary" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
+          className={`p-1.5 rounded shrink-0 ${pinLabel ? "text-primary" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
           title={pinLabel ? `Pinned to ${pinLabel} — click to change` : "Pin to a specific account (falls back to normal selection when unavailable)"}
         >
           <span className={`material-symbols-outlined text-[12px] ${pinLabel ? "fill-1" : ""}`}>push_pin</span>
@@ -1305,10 +1310,10 @@ function ModelItem({ id, index, model, prefixById = {}, isFirst, isLast, onEdit,
       {/* Remove */}
       <button
         onClick={onRemove}
-        className="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all"
+        className="p-1.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all"
         title="Remove"
       >
-        <span className="material-symbols-outlined text-[12px]">close</span>
+        <span className="material-symbols-outlined text-[16px] leading-none">close</span>
       </button>
     </div>
   );

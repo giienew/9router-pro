@@ -12,14 +12,9 @@ import {
   Cell,
 } from "recharts";
 import Card from "@/shared/components/Card";
+import { fmtCompact } from "./format";
 
 const COLORS = ["#8b5cf6", "#a855f7", "#c026d3", "#e879f9", "#ec4899", "#3b82f6", "#06b6d4", "#14b8a6"];
-
-const fmtTokens = (n) => {
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-  return String(n || 0);
-};
 
 export default function ProviderBarChart({ byProvider, providerNames = {} }) {
   const [viewMode, setViewMode] = useState("tokens");
@@ -28,15 +23,19 @@ export default function ProviderBarChart({ byProvider, providerNames = {} }) {
     if (!byProvider) return [];
     return Object.entries(byProvider)
       .map(([id, data]) => ({
+        id,
         name: providerNames[id] || id,
         tokens: (data.promptTokens || 0) + (data.completionTokens || 0),
         requests: data.requests || 0,
       }))
       .filter((d) => d[viewMode] > 0)
-      .sort((a, b) => b[viewMode] - a[viewMode]);
+      .sort((a, b) => b[viewMode] - a[viewMode])
+      // Cap the bars: with dozens of providers every X label overlapped
+      // into mush on a phone (interval="preserveStartEnd" minTickGap={8} forced all of them).
+      .slice(0, 12);
   }, [byProvider, providerNames, viewMode]);
 
-  const fmt = viewMode === "tokens" ? fmtTokens : String;
+  const fmt = fmtCompact;
   const label = viewMode === "tokens" ? "Tokens" : "Requests";
 
   return (
@@ -74,7 +73,7 @@ export default function ProviderBarChart({ byProvider, providerNames = {} }) {
               tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.6 }}
               tickLine={false}
               axisLine={false}
-              interval={0}
+              interval="preserveStartEnd" minTickGap={8}
               tickFormatter={(v) => v.length > 10 ? v.slice(0, 10) + "…" : v}
             />
             <YAxis
@@ -92,6 +91,10 @@ export default function ProviderBarChart({ byProvider, providerNames = {} }) {
                 fontSize: "12px",
               }}
               formatter={(value) => [fmt(value), label]}
+              labelFormatter={(_, payload) => {
+                const d = payload?.[0]?.payload;
+                return d && d.id !== d.name ? `${d.name} (${d.id})` : d?.name || "";
+              }}
             />
             <Bar dataKey={viewMode} radius={[4, 4, 0, 0]}>
               {chartData.map((_, i) => (

@@ -4,6 +4,7 @@ import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { startWebLogin, getWebLoginStatus, cancelWebLogin, listWebLoginProfiles } from "open-sse/services/webLogin.js";
 import { getWebLoginConfig, listWebLoginProviders } from "open-sse/services/webLoginConfig.js";
 import { fetchWebIdentity } from "open-sse/services/webIdentity.js";
+import { invalidateStatsCache } from "@/lib/providerStatsCache";
 
 /**
  * Interactive web login: open a headed browser at the provider's login page,
@@ -24,7 +25,8 @@ export async function GET(request) {
     return NextResponse.json({ error: "No login session for this provider" }, { status: 404 });
   }
 
-  if (session.status === "success" && !session.savedConnectionId) {
+  if (session.status === "success" && !session.savedConnectionId && !session.saving) {
+    session.saving = true;
     try {
       const config = getWebLoginConfig(provider);
       const identity = await fetchWebIdentity(provider, session.credential);
@@ -95,11 +97,14 @@ export async function GET(request) {
         session.savedConnectionId = connection.id;
       }
       session.credential = undefined; // drop the secret once persisted
+      invalidateStatsCache();
     } catch (error) {
       session.status = "error";
       session.error = error?.code === "PROVIDER_NAME_CONFLICT"
         ? `A connection named "${error.existingName}" already exists — edit or delete it first`
         : error?.message || "Failed to save connection";
+    } finally {
+      session.saving = false;
     }
   }
 
@@ -110,7 +115,7 @@ export async function GET(request) {
     error: session.error || null,
     connectionId: session.savedConnectionId || null,
     email: session.accountEmail || null,
-    credentialPreview: session.credential ? `${session.credential.slice(0, 10)}…` : null,
+    credentialPreview: session.credential ? "••••••••" : null,
   });
 }
 

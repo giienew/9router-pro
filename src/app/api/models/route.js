@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { getModelAliases, setModelAlias, getCustomModels } from "@/models";
+import { getComboByName, getInjectVariants } from "@/lib/localDb";
+import { cleanModelAliasInput, modelAliasConflict } from "@/lib/modelAliasValidation";
+import { getModelsCatalogCache, setModelsCatalogCache, invalidateModelsCatalogCache } from "@/lib/modelsCatalogCache";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
 import { AI_MODELS } from "@/shared/constants/config";
 import { getProviderAlias, ALIAS_TO_ID } from "@/shared/constants/providers";
@@ -11,21 +14,44 @@ import { sanitizeModelCapsOverride } from "@/shared/constants/models";
 // dashboard loads after the first are instant. Alias/disabled/custom edits
 // show up within the TTL.
 const MODELS_CACHE_TTL_MS = 30000;
-let modelsCache = { at: 0, payload: null };
 
 // Test hook (precedent: __resetKeyRateLimiter): drop the cached catalog so a
-// test can re-drive GET with different aliases/disabled/custom rows.
+// test can re-drive GET with different aliases/disabled/custom rows. Alias
+// writes invalidate through the same lib slot, immediately, not via TTL.
 export function __resetModelsCache() {
-  modelsCache = { at: 0, payload: null };
+  invalidateModelsCatalogCache();
+}
+
+// Canonical alias storage is { alias: "provider/model" }, so the per-model
+// `alias` field needs a reverse lookup by target. The UI stores targets in
+// routed form (`ocg/model`), the catalog also lists full form
+// (`opencode-go/model`) — index by the stored target and check both.
+// Several aliases may point at one model; prefer the bare model-id alias
+// (the "Add Model" pattern) so the field is deterministic.
+function aliasByTarget(modelAliases) {
+  const map = new Map();
+  for (const [alias, target] of Object.entries(modelAliases || {})) {
+    const full = typeof target === "string"
+      ? target
+      : target && typeof target === "object" && target.provider && target.model
+        ? `${target.provider}/${target.model}`
+        : null;
+    if (!full || !full.includes("/")) continue;
+    const bareId = full.slice(full.indexOf("/") + 1);
+    if (!map.has(full) || alias === bareId) map.set(full, alias);
+  }
+  return map;
 }
 
 // GET /api/models - Get models with aliases
 export async function GET() {
   try {
-    if (modelsCache.payload && Date.now() - modelsCache.at < MODELS_CACHE_TTL_MS) {
-      return NextResponse.json(modelsCache.payload);
+    const cached = getModelsCatalogCache(MODELS_CACHE_TTL_MS);
+    if (cached) {
+      return NextResponse.json(cached);
     }
     const modelAliases = await getModelAliases();
+    const aliasFor = aliasByTarget(modelAliases);
     const disabled = await getDisabledModels();
 
     const models = AI_MODELS
@@ -43,7 +69,7 @@ export async function GET() {
           ...m,
           fullModel,
           routedModel,
-          alias: modelAliases[fullModel] || m.model,
+          alias: aliasFor.get(fullModel) || aliasFor.get(routedModel) || m.model,
           caps: {
             vision: c.vision,
             search: c.search,
@@ -96,7 +122,7 @@ export async function GET() {
         name: m.name || m.id,
         fullModel,
         routedModel: fullModel,
-        alias: modelAliases[fullModel] || m.id,
+        alias: aliasFor.get(fullModel) || m.id,
         caps: {
           vision: c.vision,
           search: c.search,
@@ -109,37 +135,36 @@ export async function GET() {
       });
     }
 
-    modelsCache = { at: Date.now(), payload: { models } };
-    return NextResponse.json(modelsCache.payload);
+    return NextResponse.json(setModelsCatalogCache({ models }));
   } catch (error) {
     console.log("Error fetching models:", error);
     return NextResponse.json({ error: "Failed to fetch models" }, { status: 500 });
   }
 }
 
-// PUT /api/models - Update model alias
+// PUT /api/models - Update model alias (same contract as
+// PUT /api/models/alias: storage is { alias: "provider/model" })
 export async function PUT(request) {
   try {
-    const body = await request.json();
-    const { model, alias } = body;
+    const body = await request.json().catch(() => null);
+    const clean = cleanModelAliasInput(body);
+    if (clean.error) {
+      return NextResponse.json({ error: clean.error }, { status: 400 });
+    }
+    const { alias, model } = clean;
 
-    if (!model || !alias) {
-      return NextResponse.json({ error: "Model and alias required" }, { status: 400 });
+    const [aliases, combo, variants] = await Promise.all([
+      getModelAliases(),
+      getComboByName(alias).catch(() => null),
+      getInjectVariants().catch(() => ({})),
+    ]);
+    const conflict = modelAliasConflict({ alias, model, aliases, combo, variants });
+    if (conflict) {
+      return NextResponse.json({ error: conflict.error }, { status: conflict.status });
     }
 
-    const modelAliases = await getModelAliases();
-
-    // Check if alias already exists for different model
-    const existingModel = Object.entries(modelAliases).find(
-      ([key, val]) => val === alias && key !== model
-    );
-
-    if (existingModel) {
-      return NextResponse.json({ error: "Alias already in use" }, { status: 400 });
-    }
-
-    // Update alias
-    await setModelAlias(model, alias);
+    await setModelAlias(alias, model);
+    invalidateModelsCatalogCache();
 
     return NextResponse.json({ success: true, model, alias });
   } catch (error) {

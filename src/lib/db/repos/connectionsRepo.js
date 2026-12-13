@@ -146,46 +146,116 @@ export async function getProviderConnectionById(id) {
 // providers page no longer downloads every connection (18k+ rows ≈ 7MB).
 // Mirrors the page's own rules: "unavailable" counts as connected unless a
 // modelLock_* is still in the future (cooldown), in which case it's an error.
-export async function getProviderConnectionStats() {
-  const db = await getAdapter();
-  const rows = db.all(`SELECT provider, authType, isActive, data FROM providerConnections`);
-  const nowMs = Date.now();
+//
+// `cooldown` (additive) counts ACTIVE rows with at least one unexpired
+// modelLock_* — the status-filter's Cooldown bucket. It overlaps the other
+// buckets by design: unavailable+cooling is also `error`, while an
+// active-status row with a per-model lock is also `connected`.
+// Pure over normalized rows so both query paths below share one rule set.
+export function aggregateProviderConnectionStats(rows) {
   const stats = {};
   for (const row of rows) {
-    const extra = parseJson(row.data, {});
     const key = `${row.provider}|${row.authType}`;
     const s = (stats[key] ||= {
       provider: row.provider, authType: row.authType,
-      total: 0, connected: 0, error: 0, allDisabled: true, latestError: null, lastTested: null,
+      total: 0, connected: 0, error: 0, cooldown: 0, allDisabled: true, latestError: null, lastTested: null,
     });
     s.total++;
     if (row.isActive === 1 || row.isActive === true) s.allDisabled = false;
-    // A switched-off row is not connected anywhere: connected/error (and
-    // the latest error) count active rows only. total still covers all
+    // A switched-off row is not connected anywhere: connected/error/cooldown
+    // (and the latest error) count active rows only. total still covers all
     // stored rows, so the shelf can show stored vs serving totals distinctly.
     if (!(row.isActive === 1 || row.isActive === true)) continue;
-    const cooling = Object.entries(extra).some(
-      ([k, v]) => k.startsWith(MODEL_LOCK_PREFIX) && v && new Date(v).getTime() > nowMs,
-    );
-    const status = extra.testStatus === "unavailable" && !cooling ? "active" : extra.testStatus;
+    const cooling = row.cooling === 1 || row.cooling === true;
+    if (cooling) s.cooldown++;
+    const status = row.testStatus === "unavailable" && !cooling ? "active" : row.testStatus;
     if (status === "active" || status === "success") {
       s.connected++;
     } else if (status === "error" || status === "expired" || status === "unavailable") {
       s.error++;
-      if (!s.latestError || new Date(extra.lastErrorAt || 0) > new Date(s.latestError.lastErrorAt || 0)) {
+      if (!s.latestError || new Date(row.lastErrorAt || 0) > new Date(s.latestError.lastErrorAt || 0)) {
         s.latestError = {
-          lastErrorType: extra.lastErrorType || null,
-          errorCode: extra.errorCode ?? null,
-          lastError: extra.lastError || null,
-          lastErrorAt: extra.lastErrorAt || null,
+          lastErrorType: row.lastErrorType || null,
+          errorCode: row.errorCode ?? null,
+          lastError: row.lastError || null,
+          lastErrorAt: row.lastErrorAt || null,
         };
       }
     }
-    if (!s.lastTested || (extra.lastTested && new Date(extra.lastTested) > new Date(s.lastTested))) {
-      s.lastTested = extra.lastTested || null;
+    if (!s.lastTested || (row.lastTested && new Date(row.lastTested) > new Date(s.lastTested))) {
+      s.lastTested = row.lastTested || null;
     }
   }
   return stats;
+}
+
+export async function getProviderConnectionStats() {
+  const db = await getAdapter();
+  const nowMs = Date.now();
+  try {
+    // Project only the scalars the aggregation reads, inside SQLite:
+    // the old path transferred + JSON-parsed every row's whole `data`
+    // blob (credentials, providerSpecificData, model locks) just to
+    // read six fields. modelLock_* keys are dynamic, so cooldown is an
+    // EXISTS over json_each; lock values are ISO strings
+    // (buildModelLockUpdate), numeric epoch-ms is tolerated for legacy
+    // rows, anything else (garbage/null) is not cooling — same as the
+    // JS `new Date(v).getTime() > now` check this replaces.
+    const rows = db.all(
+      `SELECT provider, authType, isActive,
+         json_extract(data, '$.testStatus') AS testStatus,
+         json_extract(data, '$.lastErrorType') AS lastErrorType,
+         json_extract(data, '$.errorCode') AS errorCode,
+         json_extract(data, '$.lastError') AS lastError,
+         json_extract(data, '$.lastErrorAt') AS lastErrorAt,
+         json_extract(data, '$.lastTested') AS lastTested,
+         EXISTS (
+           SELECT 1 FROM json_each(data)
+           WHERE substr(key, 1, 10) = 'modelLock_'
+             AND value IS NOT NULL
+             AND ((typeof(value) = 'text' AND unixepoch(value) * 1000 > ?)
+               OR (typeof(value) IN ('integer', 'real') AND value > ?))
+         ) AS cooling
+       FROM providerConnections`,
+      [nowMs, nowMs],
+    );
+    return aggregateProviderConnectionStats(rows);
+  } catch {
+    // JSON1 unavailable (some sql.js builds) or a malformed `data` blob
+    // json_extract refuses: fall back to the blob parse, which tolerates
+    // both. Slower, but stats must never 500 the providers page.
+    const rows = db.all(`SELECT provider, authType, isActive, data FROM providerConnections`);
+    return aggregateProviderConnectionStats(rows.map((row) => {
+      const extra = parseJson(row.data, {});
+      return {
+        provider: row.provider, authType: row.authType, isActive: row.isActive,
+        testStatus: extra.testStatus, lastErrorType: extra.lastErrorType,
+        errorCode: extra.errorCode, lastError: extra.lastError,
+        lastErrorAt: extra.lastErrorAt, lastTested: extra.lastTested,
+        cooling: Object.entries(extra).some(
+          ([k, v]) => k.startsWith(MODEL_LOCK_PREFIX) && v && new Date(v).getTime() > nowMs,
+        ),
+      };
+    }));
+  }
+}
+
+// 9Router Pro: identity-only refs for batch testing — the batch runner
+// needs id/provider/authType/name/email per connection and re-loads each
+// row by id inside testSingleConnection, so loading + decrypting every
+// active connection up front (getProviderConnections) was pure waste.
+// Column-only SELECT (no `data` blob), optionally scoped to one provider
+// in SQL. Order mirrors getProviderConnections' priority sort
+// (null/0 priority sorts last), createdAt breaks ties deterministically.
+export async function getActiveConnectionRefs(providerId) {
+  const db = await getAdapter();
+  const scoped = typeof providerId === "string" && providerId.length > 0;
+  return db.all(
+    `SELECT id, provider, authType, name, email FROM providerConnections
+     WHERE isActive = 1${scoped ? " AND provider = ?" : ""}
+     ORDER BY CASE WHEN priority IS NULL OR priority = 0 THEN 999 ELSE priority END ASC, createdAt ASC`,
+    scoped ? [providerId] : [],
+  );
 }
 
 // 9Router Pro: server-side pagination + search for connection lists, so a
@@ -196,7 +266,7 @@ export async function getProviderConnectionsPage({ provider, page = 1, pageSize 
   const params = [];
   if (provider) { where.push("provider = ?"); params.push(provider); }
   const q = typeof search === "string" ? search.trim() : "";
-  if (q) { where.push("(name LIKE ? OR email LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
+  if (q) { const esc = q.replace(/[%_\\]/g, "\\$&"); where.push("(name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')"); params.push(`%${esc}%`, `%${esc}%`); }
   const whereSql = where.length ? ` WHERE ${where.join(" AND ")}` : "";
   const total = db.get(`SELECT COUNT(*) AS n FROM providerConnections${whereSql}`, params)?.n ?? 0;
   const safePage = Math.max(1, Math.floor(page) || 1);
@@ -269,7 +339,27 @@ export async function getBoundProxyPoolIds() {
 // identical with or without the rewrite. Skipping it there is what makes
 // import O(1) per key instead of O(pool) — see createProviderConnection.
 function reorderInTx(db, providerId) {
-  const list = db.all(`SELECT * FROM providerConnections WHERE provider = ?`, [providerId]).map(rowToConn);
+  // Fast path: priorities already exactly {1..N} (unique integers,
+  // min 1, max N) — the rewrite below would change nothing, so skip
+  // the scan. One aggregate over idx_pc_priority instead of N rows.
+  // The integer check matters: priority is client-writable, and a
+  // fractional set like {1, 2.5, 3} passes min/max/distinct alone.
+  const agg = db.get(
+    `SELECT COUNT(*) AS n, MIN(priority) AS mn, MAX(priority) AS mx,
+            COUNT(DISTINCT priority) AS dn,
+            COALESCE(SUM(CASE WHEN priority = CAST(priority AS INTEGER) THEN 1 ELSE 0 END), 0) AS ints
+     FROM providerConnections WHERE provider = ?`,
+    [providerId],
+  );
+  if (agg && agg.n > 0 && agg.mn === 1 && agg.mx === agg.n && agg.dn === agg.n && agg.ints === agg.n) return;
+  // Column-only scan: the old SELECT * + rowToConn parsed and decrypted
+  // every row's `data` blob (18k keys for a big pool) on every delete
+  // and every priority PUT, to read three columns. Sort is unchanged:
+  // priority asc (null/0 first), updatedAt desc breaks ties.
+  const list = db.all(
+    `SELECT id, priority, updatedAt FROM providerConnections WHERE provider = ?`,
+    [providerId],
+  );
   list.sort((a, b) => {
     const pDiff = (a.priority || 0) - (b.priority || 0);
     if (pDiff !== 0) return pDiff;

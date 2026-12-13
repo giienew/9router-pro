@@ -38,7 +38,7 @@ export {
 // Provider connections
 export {
   getProviderConnections, getProviderConnectionById, getUsageEligibleConnections,
-  getProviderConnectionStats, bulkSetConnectionsActive, getProviderConnectionsPage,
+  getProviderConnectionStats, getActiveConnectionRefs, bulkSetConnectionsActive, getProviderConnectionsPage,
   createProviderConnection, updateProviderConnection,
   deleteProviderConnection, deleteProviderConnectionsByProvider,
   reorderProviderConnections, cleanupProviderConnections,
@@ -92,7 +92,7 @@ export {
 // Key Quotas (9Router Pro)
 export {
   getKeyQuota, getAllKeyQuotas, setKeyQuota, deleteKeyQuota,
-  getKeyUsageInWindow, getKeyCostInWindow, checkKeyQuota,
+  getKeyUsageInWindow, getKeyCostInWindow, getKeysUsageBatch, checkKeyQuota,
   resetKeyQuota, isLifetimeQuota,
 } from "./repos/keyQuotaRepo.js";
 

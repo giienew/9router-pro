@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/apiError";
 import { createProxyPool } from "@/models";
+import { toPublicProxyPool } from "@/lib/db/repos/proxyPoolsRepo";
+import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_MAX_MUTATE } from "@/lib/auth/dashboardThrottle";
 import {
   NETLIFY_API,
   NETLIFY_FUNCTION_NAME,
@@ -26,9 +28,11 @@ async function readError(res, fallback) {
 
 // POST /api/proxy-pools/netlify-deploy
 export async function POST(request) {
+  const throttle = checkDashboardThrottle(request, "proxy-pools/netlify-deploy", DASHBOARD_THROTTLE_MAX_MUTATE);
+  if (!throttle.allowed) return dashboardThrottleResponse(throttle.retryAfterSec);
   try {
     const body = await request.json();
-    const netlifyToken = body.netlifyToken?.trim?.() ?? body.netlifyToken;
+    const netlifyToken = typeof body.netlifyToken === "string" ? body.netlifyToken.trim() : "";
     const siteName = sanitizeSiteName(body.projectName ?? body.siteName);
 
     if (!netlifyToken) {
@@ -45,6 +49,7 @@ export async function POST(request) {
       method: "POST",
       headers,
       body: JSON.stringify({ name: siteName }),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!siteRes.ok) {
@@ -68,13 +73,14 @@ export async function POST(request) {
     const { zip, sha256 } = buildRelayFunctionZip();
     const { content: indexContent, sha1 } = buildIndexFile();
 
-    const deployRes = await fetch(`${NETLIFY_API}/sites/${siteId}/deploys`, {
+    const deployRes = await fetch(`${NETLIFY_API}/sites/${encodeURIComponent(siteId)}/deploys`, {
       method: "POST",
       headers,
       body: JSON.stringify({
         files: { "/index.html": sha1 },
         functions: { [NETLIFY_FUNCTION_NAME]: sha256 },
       }),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!deployRes.ok) {
@@ -95,10 +101,11 @@ export async function POST(request) {
     const requiredFunctions = new Set(deploy.required_functions || []);
 
     if (requiredFiles.has(sha1)) {
-      const fileRes = await fetch(`${NETLIFY_API}/deploys/${deployId}/files/index.html`, {
+      const fileRes = await fetch(`${NETLIFY_API}/deploys/${encodeURIComponent(deployId)}/files/index.html`, {
         method: "PUT",
         headers: { ...netlifyHeaders(netlifyToken), "Content-Type": "application/octet-stream" },
         body: Buffer.from(indexContent),
+        signal: AbortSignal.timeout(30000),
       });
       if (!fileRes.ok) {
         return NextResponse.json(
@@ -110,11 +117,12 @@ export async function POST(request) {
 
     if (requiredFunctions.has(sha256)) {
       const fnRes = await fetch(
-        `${NETLIFY_API}/deploys/${deployId}/functions/${NETLIFY_FUNCTION_NAME}?runtime=js`,
+        `${NETLIFY_API}/deploys/${encodeURIComponent(deployId)}/functions/${NETLIFY_FUNCTION_NAME}?runtime=js`,
         {
           method: "PUT",
           headers: { ...netlifyHeaders(netlifyToken), "Content-Type": "application/octet-stream" },
           body: zip,
+          signal: AbortSignal.timeout(30000),
         }
       );
       if (!fnRes.ok) {
@@ -139,7 +147,7 @@ export async function POST(request) {
       strictProxy: false,
     });
 
-    return NextResponse.json({ proxyPool, deployUrl: relayUrl }, { status: 201 });
+    return NextResponse.json({ proxyPool: toPublicProxyPool(proxyPool), deployUrl: relayUrl }, { status: 201 });
   } catch (error) {
     console.log("Error deploying Netlify relay:", error);
     return apiErrorResponse(error, { code: "netlify_deploy_failed", message: "Deploy failed" });

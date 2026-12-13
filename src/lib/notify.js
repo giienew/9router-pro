@@ -38,7 +38,7 @@ export function normalizeNotifyConfig(raw) {
     telegram: {
       enabled: t.enabled === true,
       botToken: typeof t.botToken === "string" ? t.botToken.trim() : "",
-      chatId: typeof t.chatId === "string" ? t.chatId.trim() : "",
+      chatId: typeof t.chatId === "string" ? t.chatId.trim() : Number.isFinite(t.chatId) ? String(t.chatId) : "",
     },
     webhook: {
       enabled: w.enabled === true,

@@ -237,9 +237,9 @@ describe("API route contract — validation boundary", () => {
     expect(body.pagination.pageSize).toBe(20);
   });
 
-  it("invalid startDate → route catches, returns 500 (not thrown)", async () => {
+  it("invalid startDate → route validates, returns 400 (not thrown)", async () => {
     const res = await GET(makeReq("startDate=not-a-date"));
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toBeDefined();
   });

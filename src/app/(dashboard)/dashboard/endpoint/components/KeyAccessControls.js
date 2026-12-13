@@ -14,13 +14,6 @@ import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { Toggle, ModelSelectModal } from "@/shared/components";
 
-const QUOTA_WINDOWS = [
-  // PATCH-ABCE (2026-11-19): quota is all-time (lifetime) only — the mode
-  // is carried by `absolute: true`, so the dropdown keeps a single
-  // "All time" option whose value (24) is only a formal representation.
-  { hours: 24, label: "All time" },
-];
-
 // 9Router Pro: per-key rate limits (for reselling). Empty field = unlimited.
 const LIMIT_FIELDS_UI = [
   { field: "rpm", label: "Requests / min" },

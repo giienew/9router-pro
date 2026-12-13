@@ -151,6 +151,90 @@ export async function getKeyCostInWindow(rawKey, windowHours, since, absolute) {
   return spent;
 }
 
+// Batch usage for the keys list (audit: GET /api/keys N+1). One scan of
+// usageHistory from the earliest needed cutoff aggregates EVERY key at
+// once, instead of getKeyUsageInWindow/getDailySpend per key (each a full
+// window scan for hashed keys). Results are identical to the per-key
+// helpers: quotaUsed (quota window/resetAt), tpmUsed (last minute, only
+// when a TPM limit exists), dailySpentUsd (UTC day, only when capped),
+// plus lastUsedAt/lastIp from each key's newest row (IP rides in
+// meta.clientIp; null when absent). Entries: [{ id, rawKey, quota,
+// limits, dailyCapUsd }] → Map id → { quotaUsed, tpmUsed, dailySpentUsd,
+// lastUsedAt, lastIp }.
+export async function getKeysUsageBatch(entries) {
+  const out = new Map();
+  const now = Date.now();
+  const dayStart = new Date(now);
+  dayStart.setUTCHours(0, 0, 0, 0);
+  const prepared = [];
+  let earliest = Infinity;
+  for (const e of entries || []) {
+    if (!e?.id) continue;
+    const rec = { quotaUsed: 0, tpmUsed: 0, dailySpentUsd: 0, lastUsedAt: null, lastIp: null };
+    out.set(e.id, rec);
+    if (!e.rawKey) continue;
+    let quotaCutoff = null;
+    if (e.quota) {
+      const lifetime = e.quota.absolute === true || Number(e.quota.windowHours) === 0;
+      const windowCutoff = lifetime ? 0 : now - Number(e.quota.windowHours) * 3600 * 1000;
+      const sinceMs = e.quota.resetAt ? Date.parse(e.quota.resetAt) : NaN;
+      quotaCutoff = Math.max(windowCutoff, Number.isNaN(sinceMs) ? 0 : sinceMs);
+    }
+    const tpmCutoff = e.limits?.tpm ? now - 60 * 1000 : null;
+    const dailyCutoff = e.dailyCapUsd ? dayStart.getTime() : null;
+    for (const c of [quotaCutoff, tpmCutoff, dailyCutoff]) {
+      if (c !== null) earliest = Math.min(earliest, c);
+    }
+    prepared.push({ id: e.id, rawKey: e.rawKey, rec, quotaCutoff, tpmCutoff, dailyCutoff });
+  }
+  if (!prepared.length) return out;
+  const db = await getAdapter();
+  // Match presented-key rows to entries: plaintext rows hash to the stored
+  // value; legacy rows may store the value verbatim. Cache per distinct
+  // apiKey so hashing runs once per distinct key, not per row.
+  const byStored = new Map(prepared.map((p) => [p.rawKey, p]));
+  const matchCache = new Map();
+  const match = (apiKey) => {
+    if (!apiKey || typeof apiKey !== "string") return null;
+    if (!matchCache.has(apiKey)) {
+      matchCache.set(apiKey, byStored.get(apiKey) || byStored.get(hashApiKey(apiKey)) || null);
+    }
+    return matchCache.get(apiKey);
+  };
+  if (earliest !== Infinity) {
+    const rows = db.all(
+      `SELECT apiKey, timestamp, promptTokens, completionTokens, cost
+       FROM usageHistory WHERE timestamp >= ?`,
+      [new Date(earliest).toISOString()]
+    );
+    for (const r of rows) {
+      const p = match(r.apiKey);
+      if (!p) continue;
+      const ts = Date.parse(r.timestamp);
+      if (Number.isNaN(ts)) continue;
+      const tokens = (Number(r.promptTokens) || 0) + (Number(r.completionTokens) || 0);
+      if (p.quotaCutoff !== null && ts >= p.quotaCutoff) p.rec.quotaUsed += tokens;
+      if (p.tpmCutoff !== null && ts >= p.tpmCutoff) p.rec.tpmUsed += tokens;
+      if (p.dailyCutoff !== null && ts >= p.dailyCutoff) p.rec.dailySpentUsd += Number(r.cost) || 0;
+    }
+  }
+  // Newest row per distinct presented key (id is autoincrement ≈ chrono).
+  const lastRows = db.all(
+    `SELECT apiKey, timestamp, meta FROM usageHistory
+     WHERE id IN (SELECT MAX(id) FROM usageHistory GROUP BY apiKey)`
+  );
+  for (const r of lastRows) {
+    const p = match(r.apiKey);
+    if (!p) continue;
+    if (!p.rec.lastUsedAt || r.timestamp > p.rec.lastUsedAt) {
+      p.rec.lastUsedAt = r.timestamp;
+      try { p.rec.lastIp = JSON.parse(r.meta || "{}")?.clientIp || null; }
+      catch { p.rec.lastIp = null; }
+    }
+  }
+  return out;
+}
+
 // Move a key's quota baseline to now (manual reset). Usage history is
 // kept; the counter restarts from resetAt. Returns the saved quota.
 export async function resetKeyQuota(keyId) {

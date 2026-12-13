@@ -29,6 +29,7 @@ import CustomConfigCard from "./CustomConfigCard";
 import AutoPingScheduleModal from "./AutoPingScheduleModal";
 import WebLoginButton, { WEB_LOGIN_PROVIDERS } from "../components/WebLoginButton.js";
 import MinimaxLeaseButton from "../components/MinimaxLeaseButton.js";
+import AddMlaiModal from "../components/AddMlaiModal.js";
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
 
 const ONE_BY_ONE_DELAY_MS = 1000;
@@ -65,6 +66,7 @@ export default function ProviderDetailPage() {
   const [showXiaomiMimoModal, setShowXiaomiMimoModal] = useState(false);
   const [showIFlowCookieModal, setShowIFlowCookieModal] = useState(false);
   const [showAddApiKeyModal, setShowAddApiKeyModal] = useState(false);
+  const [showMlaiModal, setShowMlaiModal] = useState(false);
   const [addConnectionError, setAddConnectionError] = useState("");
   const [showBulkImportCodex, setShowBulkImportCodex] = useState(false);
   const [showBulkImportGrokCli, setShowBulkImportGrokCli] = useState(false);
@@ -186,6 +188,13 @@ export default function ProviderDetailPage() {
   const isOpenAICompatible = isOpenAICompatibleProvider(providerId);
   const isAnthropicCompatible = isAnthropicCompatibleProvider(providerId);
   const isCompatible = isOpenAICompatible || isAnthropicCompatible;
+  // ml.ai is managed inside its own provider page, like Antigravity/Kiro:
+  // either the registry entry ("mlai", fresh install) or the connected
+  // OpenAI-compatible node named "mlai". Its setup (install → login →
+  // connect → bulk) lives in AddMlaiModal, opened from this page.
+  const isMlai =
+    providerId === "mlai" ||
+    (isCompatible && providerNode?.name === "mlai");
   const hasDualAuthModes = !isCompatible && isOAuth && supportsApiKeyAuth;
   const oauthConnectionLabel =
     providerId === "xai" ? "Grok Build OAuth"
@@ -251,6 +260,7 @@ export default function ProviderDetailPage() {
       if (res.ok) await fetchDisabledModels();
     } catch (error) {
       console.log("Error disabling model:", error);
+      notify.error("Failed: disabling model");
     }
   };
 
@@ -260,6 +270,7 @@ export default function ProviderDetailPage() {
       if (res.ok) await fetchDisabledModels();
     } catch (error) {
       console.log("Error enabling model:", error);
+      notify.error("Failed: enabling model");
     }
   };
 
@@ -279,6 +290,7 @@ export default function ProviderDetailPage() {
           if (res.ok) await fetchDisabledModels();
         } catch (error) {
           console.log("Error disabling all models:", error);
+          notify.error("Failed: disabling all models");
         }
       }
     });
@@ -290,6 +302,7 @@ export default function ProviderDetailPage() {
       if (res.ok) await fetchDisabledModels();
     } catch (error) {
       console.log("Error enabling all models:", error);
+      notify.error("Failed: enabling all models");
     }
   };
 
@@ -432,6 +445,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error updating provider node:", error);
+      notify.error("Failed: updating provider node");
     }
   };
 
@@ -469,6 +483,7 @@ export default function ProviderDetailPage() {
       });
     } catch (error) {
       console.log("Error saving provider strategy:", error);
+      notify.error("Failed: saving provider strategy");
     }
   };
 
@@ -503,6 +518,7 @@ export default function ProviderDetailPage() {
       });
     } catch (error) {
       console.log("Error saving thinking config:", error);
+      notify.error("Failed: saving thinking config");
     }
   };
 
@@ -524,6 +540,7 @@ export default function ProviderDetailPage() {
       });
     } catch (error) {
       console.log("Error saving auto-ping config:", error);
+      notify.error("Failed: saving auto-ping config");
     }
   };
 
@@ -609,6 +626,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error setting alias:", error);
+      notify.error("Failed: setting alias");
     }
   };
 
@@ -622,6 +640,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error deleting alias:", error);
+      notify.error("Failed: deleting alias");
     }
   };
 
@@ -645,6 +664,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error adding custom model:", error);
+      notify.error("Failed: adding custom model");
     }
   };
 
@@ -667,6 +687,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error updating custom model:", error);
+      notify.error("Failed: updating custom model");
     }
   };
 
@@ -688,6 +709,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error deleting custom model:", error);
+      notify.error("Failed: deleting custom model");
     }
   };
 
@@ -740,6 +762,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error importing Qoder models:", error);
+      notify.error("Failed: importing Qoder models");
       notify.error(translate("Error fetching models") + ": " + error.message);
     } finally {
       setImportingQoderModels(false);
@@ -787,6 +810,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error importing Cline models:", error);
+      notify.error("Failed: importing Cline models");
       notify.error(translate("Error fetching models") + ": " + error.message);
     } finally {
       setImportingClineModels(false);
@@ -898,6 +922,7 @@ export default function ProviderDetailPage() {
           }
         } catch (error) {
           console.log("Error deleting connection:", error);
+          notify.error("Failed: deleting connection");
         }
       }
     });
@@ -911,20 +936,37 @@ export default function ProviderDetailPage() {
       message: `Delete ${count} connection${count > 1 ? "s" : ""}? This cannot be undone.`,
       onConfirm: async () => {
         setConfirmState(null);
-        let failed = 0;
         const idsToDelete = [...selectedConnectionIds];
+        const failedIds = [];
         for (const id of idsToDelete) {
           try {
             const res = await fetch(`/api/providers/${id}`, { method: "DELETE" });
-            if (!res.ok) failed += 1;
+            if (!res.ok) failedIds.push(id);
           } catch (error) {
             console.log("Error deleting connection:", error);
-            failed += 1;
+            failedIds.push(id);
           }
         }
-        setConnections(prev => prev.filter(c => !idsToDelete.includes(c.id)));
-        setSelectedConnectionIds([]);
-        if (failed > 0) notify.warning(`Deleted ${idsToDelete.length - failed} connection(s), ${failed} failed.`);
+        // Partial failure must stay visible: only confirmed deletions leave
+        // the list, failed rows remain AND stay selected for a retry. The
+        // old code removed every selected row regardless of the result.
+        const deletedIds = idsToDelete.filter((id) => !failedIds.includes(id));
+        if (deletedIds.length > 0) {
+          setConnections(prev => prev.filter(c => !deletedIds.includes(c.id)));
+          setConnTotal(prev => Math.max(0, prev - deletedIds.length));
+        }
+        setSelectedConnectionIds(failedIds);
+        if (failedIds.length === 0) {
+          notify.success(`Deleted ${deletedIds.length} connection(s).`);
+        } else {
+          const failedNames = connections
+            .filter((c) => failedIds.includes(c.id))
+            .map((c) => c.name || c.email || c.id)
+            .slice(0, 3);
+          notify.warning(
+            `Deleted ${deletedIds.length} of ${idsToDelete.length} connection(s); ${failedIds.length} failed and stayed selected${failedNames.length ? `: ${failedNames.join(", ")}${failedIds.length > failedNames.length ? ", …" : ""}` : ""}.`,
+          );
+        }
       }
     });
   };
@@ -964,6 +1006,7 @@ export default function ProviderDetailPage() {
       setAddConnectionError(data?.error || "Failed to save connection");
     } catch (error) {
       console.log("Error saving connection:", error);
+      notify.error("Failed: saving connection");
       setAddConnectionError("Failed to save connection");
     }
   };
@@ -981,6 +1024,7 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error updating connection:", error);
+      notify.error("Failed: updating connection");
     }
   };
 
@@ -1000,18 +1044,25 @@ export default function ProviderDetailPage() {
       }
     } catch (error) {
       console.log("Error updating connection status:", error);
+      notify.error("Failed: updating connection status");
       notify.error("Failed to update connection status.");
     }
   };
 
   const handleSwapPriority = async (index1, index2) => {
-    // Optimistic update state
+    if (index2 < 0 || index2 >= connections.length) return;
+    // Optimistic update: swap rows AND their priority values, so the
+    // displayed #N follows the row immediately (stored priorities are the
+    // 0-based list index; the row renders index+1 via displayPriority).
     const newConnections = [...connections];
-    [newConnections[index1], newConnections[index2]] = [newConnections[index2], newConnections[index1]];
+    [newConnections[index1], newConnections[index2]] = [
+      { ...newConnections[index2], priority: index1 },
+      { ...newConnections[index1], priority: index2 },
+    ];
     setConnections(newConnections);
 
     try {
-      await Promise.all([
+      const results = await Promise.all([
         fetch(`/api/providers/${newConnections[index1].id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -1023,8 +1074,10 @@ export default function ProviderDetailPage() {
           body: JSON.stringify({ priority: index2 }),
         }),
       ]);
+      if (results.some((res) => !res.ok)) throw new Error("priority update rejected");
     } catch (error) {
       console.log("Error swapping priority:", error);
+      notify.error("Failed: swapping priority");
       await fetchConnections();
     }
   };
@@ -1089,6 +1142,7 @@ export default function ProviderDetailPage() {
                 isOAuth={isOAuth}
                 isFirst={index === 0}
                 isLast={index === connections.length - 1}
+                displayPriority={index + 1}
                 onMoveUp={() => handleSwapPriority(index, index - 1)}
                 onMoveDown={() => handleSwapPriority(index, index + 1)}
                 onToggleActive={(isActive) => handleUpdateConnectionStatus(conn.id, isActive)}
@@ -1451,17 +1505,30 @@ export default function ProviderDetailPage() {
               </p>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-              <Button
-                size="sm"
-                icon="add"
-                onClick={() => {
-                  setAddConnectionError("");
-                  setShowAddApiKeyModal(true);
-                }}
-                className="w-full sm:w-auto"
-              >
-                Add API Key
-              </Button>
+              {providerNode?.name === "mlai" && (
+                <Button
+                  size="sm"
+                  icon="settings"
+                  onClick={() => setShowMlaiModal(true)}
+                  className="w-full sm:w-auto"
+                >
+                  Manage ml.ai
+                </Button>
+              )}
+              {/* ml.ai accounts are managed via device-token pool in Manage ml.ai — the generic Add API Key modal cannot be filled correctly for ml.ai, so it is hidden here. */}
+              {!isMlai && (
+                <Button
+                  size="sm"
+                  icon="add"
+                  onClick={() => {
+                    setAddConnectionError("");
+                    setShowAddApiKeyModal(true);
+                  }}
+                  className="w-full sm:w-auto"
+                >
+                  Add API Key
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="secondary"
@@ -1488,6 +1555,7 @@ export default function ProviderDetailPage() {
                         }
                       } catch (error) {
                         console.log("Error deleting provider node:", error);
+                        notify.error("Failed: deleting provider node");
                       }
                     }
                   });
@@ -1616,13 +1684,23 @@ export default function ProviderDetailPage() {
                         {translate("Bulk Add")}
                       </Button>
                     )}
-                    <Button
-                      size="sm"
-                      icon="add"
-                      onClick={triggerAddConnection}
-                    >
-                      {isCompatible ? "Add API Key" : (providerId === "iflow" ? "OAuth" : "Add Connection")}
-                    </Button>
+                    {isMlai ? (
+                      <Button
+                        size="sm"
+                        icon="settings"
+                        onClick={() => setShowMlaiModal(true)}
+                      >
+                        Manage ml.ai
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        icon="add"
+                        onClick={triggerAddConnection}
+                      >
+                        {isCompatible ? "Add API Key" : (providerId === "iflow" ? "OAuth" : "Add Connection")}
+                      </Button>
+                    )}
                   </>
                 )}
               </div>
@@ -1703,7 +1781,16 @@ export default function ProviderDetailPage() {
                       {translate("Bulk Add")}
                     </Button>
                   )}
-                  {hasDualAuthModes ? (
+                  {isMlai ? (
+                    <Button
+                      size="sm"
+                      icon="settings"
+                      onClick={() => setShowMlaiModal(true)}
+                      className="w-full sm:w-auto"
+                    >
+                      Manage ml.ai
+                    </Button>
+                  ) : hasDualAuthModes ? (
                     <>
                       <Button
                         size="sm"
@@ -1890,6 +1977,22 @@ export default function ProviderDetailPage() {
           setShowAddApiKeyModal(false);
         }}
       />
+      {/* ml.ai setup (install → login → connect → bulk), opened from this
+          provider's own page — never from the providers list header. */}
+      {isMlai && (
+        <AddMlaiModal
+          isOpen={showMlaiModal}
+          onClose={() => setShowMlaiModal(false)}
+          onCreated={(node) => {
+            fetchConnections();
+            // Fresh install: after connecting, the ml.ai node is the provider
+            // page that shows connections — land there.
+            if (node?.id && providerId === "mlai") {
+              router.push(`/dashboard/providers/${node.id}`);
+            }
+          }}
+        />
+      )}
       <EditConnectionModal
         isOpen={showEditModal}
         connection={selectedConnection}

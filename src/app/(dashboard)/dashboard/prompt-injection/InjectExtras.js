@@ -70,10 +70,10 @@ async function callModel(keyId, model, prompt) {
     });
     const json = await res.json().catch(() => null);
     const ms = ((performance.now() - t0) / 1000).toFixed(1);
-    if (json?.error) {
+    if (!res.ok || json?.error) {
       return {
         model, verdict: "REQUEST FAILED", ms, tokens: null,
-        text: typeof json.error === "string" ? json.error : (json.error?.message || JSON.stringify(json.error)),
+        text: typeof json?.error === "string" ? json.error : (json?.error?.message || `HTTP ${res.status}`),
       };
     }
     const { text, finish, note } = extractResult(json || {});
@@ -120,13 +120,14 @@ function ResultCard({ title, result }) {
   );
 }
 
-export function InjectionTester() {
-  const [keys, setKeys] = useState([]);
+// Keys + model names come from the page's single load (props) — the
+// tester used to refetch /api/keys and /api/models on mount and keep a
+// second datalist, duplicating both the requests and the picker data.
+export function InjectionTester({ keys = [] }) {
   const [keyId, setKeyId] = useState("");
   const [mode, setMode] = useState("single"); // single | vs
   const [modelA, setModelA] = useState("");
   const [modelB, setModelB] = useState("");
-  const [models, setModels] = useState([]);
   const [prompt, setPrompt] = useState(PROBES[0].text);
   const [running, setRunning] = useState(false);
   const [resA, setResA] = useState(null);
@@ -138,37 +139,16 @@ export function InjectionTester() {
       setModelA(localStorage.getItem("injectTesterA") || "");
       setModelB(localStorage.getItem("injectTesterB") || "");
     } catch { /* ignore */ }
-    (async () => {
-      try {
-        const r = await fetch("/api/keys");
-        const d = await r.json();
-        const list = Array.isArray(d?.keys) ? d.keys : Array.isArray(d) ? d : [];
-        setKeys(list);
-        if (list.length) setKeyId(list[0].id);
-      } catch { /* the selects just stay empty */ }
-    })();
   }, []);
 
-  const selectedKey = keys.find((k) => k.id === keyId);
-
-  // Model autocomplete comes from the dashboard /api/models list (key-free);
-  // the old /v1/models call needed the raw client key, which the browser no
-  // longer holds since keys are hashed at rest (pro.29).
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const r = await fetch("/api/models", { cache: "no-store" });
-        const d = await r.json();
-        const list = Array.isArray(d?.models) ? d.models : [];
-        if (alive) setModels(list.map((m) => m.routedModel || m.fullModel).filter(Boolean));
-      } catch { if (alive) setModels([]); }
-    })();
-    return () => { alive = false; };
-  }, []);
+  // Default to the first key once the page load lands; if the chosen
+  // key disappears (deleted elsewhere), fall back instead of testing
+  // against a stale id. Derived, not synced via effect.
+  const selectedKey = keys.find((k) => k.id === keyId) || keys[0] || null;
 
   const run = async () => {
-    if (!selectedKey || !modelA || running) return;
+    if (!selectedKey || !modelA.trim() || !prompt.trim() || running) return;
+    if (mode === "vs" && !modelB.trim()) return;
     try {
       localStorage.setItem("injectTesterA", modelA);
       localStorage.setItem("injectTesterB", modelB);
@@ -176,7 +156,7 @@ export function InjectionTester() {
     setRunning(true);
     setResA(null);
     setResB(null);
-    const jobs = [callModel(selectedKey.id, modelA, prompt).then(setResA)];
+    const jobs = [callModel(selectedKey.id, modelA.trim(), prompt).then(setResA)];
     if (mode === "vs" && modelB.trim()) {
       jobs.push(callModel(selectedKey.id, modelB.trim(), prompt).then(setResB));
     }
@@ -197,7 +177,7 @@ export function InjectionTester() {
         <input
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          list="inject-tester-models"
+          list="pi-model-names"
           className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px]"
           placeholder={translate("model name")}
         />
@@ -228,7 +208,7 @@ export function InjectionTester() {
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-text-muted">Client key</span>
           <select
-            value={keyId}
+            value={selectedKey?.id || ""}
             onChange={(e) => setKeyId(e.target.value)}
             className="rounded-lg border border-border bg-surface px-3 py-2"
           >
@@ -240,9 +220,8 @@ export function InjectionTester() {
         </label>
         {modelField(mode === "vs" ? "Model A" : "Model", modelA, setModelA, "A")}
         {mode === "vs" && modelField("Model B", modelB, setModelB, "B")}
-        <datalist id="inject-tester-models">
-          {models.map((m) => <option key={m} value={m} />)}
-        </datalist>
+        {/* Model autocomplete reuses the page-level #pi-model-names
+            datalist — one picker list for the whole page. */}
         <div className="flex flex-wrap gap-2">
           {PROBES.map((p) => (
             <button
@@ -266,7 +245,7 @@ export function InjectionTester() {
           <button
             type="button"
             onClick={run}
-            disabled={running || !selectedKey || !modelA.trim()}
+            disabled={running || !selectedKey || !modelA.trim() || !prompt.trim() || (mode === "vs" && !modelB.trim())}
             className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {running ? "Running…" : "Run test"}

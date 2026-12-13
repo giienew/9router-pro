@@ -115,6 +115,7 @@ export default function PassthroughModelsSection({ providerAlias, modelAliases, 
       setNewModel("");
     } catch (error) {
       console.log("Error adding model:", error);
+      notify.error("Failed: adding model");
     } finally {
       setAdding(false);
     }

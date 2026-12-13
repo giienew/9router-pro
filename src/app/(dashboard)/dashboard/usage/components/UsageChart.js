@@ -11,15 +11,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import Card from "@/shared/components/Card";
-
-const fmtTokens = (n) => {
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-  return String(n || 0);
-};
-
-const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
-const fmtRequests = (n) => String(n || 0);
+import { fmtCompact, fmtCost, fmtCostAxis } from "./format";
 
 const VIEW_MODES = [
   { value: "tokens", label: "Tokens" },
@@ -28,34 +20,51 @@ const VIEW_MODES = [
 ];
 
 const VIEW_CONFIG = {
-  tokens:   { dataKey: "tokens",   color: "#8B5CF6", gradId: "gradTokens",   formatter: fmtTokens,   label: "Tokens" },
-  requests: { dataKey: "requests", color: "#14b8a6", gradId: "gradRequests", formatter: fmtRequests, label: "Requests" },
-  cost:     { dataKey: "cost",     color: "#f59e0b", gradId: "gradCost",     formatter: fmtCost,     label: "Cost (est.)" },
+  tokens:   { dataKey: "tokens",   color: "#8B5CF6", gradId: "gradTokens",   formatter: fmtCompact,   label: "Tokens" },
+  requests: { dataKey: "requests", color: "#14b8a6", gradId: "gradRequests", formatter: fmtCompact, label: "Requests" },
+  cost:     { dataKey: "cost",     color: "#f59e0b", gradId: "gradCost",     formatter: fmtCost,     axisFormatter: fmtCostAxis, label: "Cost (est.)" },
 };
 
-export default function UsageChart({ period = "7d" }) {
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(true);
+// `buckets` + `bucketsState` let a parent that already fetched
+// /api/usage/chart for this period (UsageStats sparklines) hand the rows
+// over instead of this chart fetching the same endpoint a second time.
+// bucketsState: "loading" | "ready" | "error" (parent-owned), or omitted
+// for standalone use, where this chart fetches itself.
+export default function UsageChart({ period = "7d", buckets = null, bucketsState = null, onRetryBuckets = null }) {
+  const parentOwned = bucketsState !== null;
+  const [fetched, setFetched] = useState([]);
+  const [loading, setLoading] = useState(!parentOwned);
+  const [error, setError] = useState("");
   const [viewMode, setViewMode] = useState("tokens");
+  const data = parentOwned ? (buckets || []) : fetched;
+  const showLoading = parentOwned ? bucketsState === "loading" : loading;
+  const showError = parentOwned
+    ? (bucketsState === "error" ? "Couldn't load the chart for this period." : "")
+    : error;
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/usage/chart?period=${period}`);
-      if (res.ok) {
-        const json = await res.json();
-        setData(json);
-      }
+      const res = await fetch(`/api/usage/chart?period=${period}`, { signal });
+      if (!res.ok) throw new Error(`Chart request failed (${res.status})`);
+      const json = await res.json();
+      if (!Array.isArray(json)) throw new Error("Chart data was not a list");
+      setFetched(json);
+      setError("");
     } catch (e) {
-      console.error("Failed to fetch chart data:", e);
+      if (e?.name === "AbortError") return;
+      setError("Couldn't load the chart for this period.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [period]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (parentOwned) return;
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
+  }, [fetchData, parentOwned]);
 
   const cfg = VIEW_CONFIG[viewMode];
   const hasData = data.some((d) => (d[cfg.dataKey] || 0) > 0);
@@ -77,8 +86,15 @@ export default function UsageChart({ period = "7d" }) {
         ))}
       </div>
 
-      {loading ? (
+      {showLoading ? (
         <div className="h-48 flex items-center justify-center text-text-muted text-sm">Loading...</div>
+      ) : showError ? (
+        <div className="h-48 flex flex-col items-center justify-center gap-2 text-center text-sm">
+          <span className="text-red-500">{showError}</span>
+          <button type="button" onClick={() => (parentOwned ? onRetryBuckets?.() : fetchData())} className="text-xs font-medium text-primary hover:underline">
+            Retry
+          </button>
+        </div>
       ) : !hasData ? (
         <div className="h-48 flex flex-col items-center justify-center gap-2 text-center text-text-muted text-sm">
           <span>No data for this period</span>
@@ -109,12 +125,13 @@ export default function UsageChart({ period = "7d" }) {
               tickLine={false}
               axisLine={false}
               interval="preserveStartEnd"
+              minTickGap={24}
             />
             <YAxis
               tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
               tickLine={false}
               axisLine={false}
-              tickFormatter={cfg.formatter}
+              tickFormatter={cfg.axisFormatter || cfg.formatter}
               width={50}
             />
             <Tooltip
@@ -144,4 +161,7 @@ export default function UsageChart({ period = "7d" }) {
 
 UsageChart.propTypes = {
   period: PropTypes.string,
+  buckets: PropTypes.array,
+  bucketsState: PropTypes.string,
+  onRetryBuckets: PropTypes.func,
 };

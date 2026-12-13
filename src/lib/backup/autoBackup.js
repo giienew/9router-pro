@@ -6,6 +6,7 @@
 // pre-import safety backup first.
 import fs from "node:fs";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { DATA_DIR } from "@/lib/dataDir.js";
 import { exportDb, getSettings, updateSettings } from "@/lib/localDb";
 import { summarizeBackup, pruneSnapshotList, normalizeKeep } from "./summary.js";
@@ -17,7 +18,11 @@ const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const STARTUP_DELAY_MS = 90 * 1000;
 
 function ensureDir() {
-  fs.mkdirSync(AUTO_BACKUP_DIR, { recursive: true });
+  // Snapshots are full plaintext exports (every credential in the DB), so
+  // the directory and files are owner-only. mkdir mode only applies on
+  // creation; chmod tightens a pre-existing world-readable directory too.
+  fs.mkdirSync(AUTO_BACKUP_DIR, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(AUTO_BACKUP_DIR, 0o700); } catch {}
 }
 
 function readIndex() {
@@ -31,7 +36,8 @@ function readIndex() {
 
 function writeIndex(entries) {
   ensureDir();
-  fs.writeFileSync(INDEX_FILE, JSON.stringify(entries, null, 2));
+  fs.writeFileSync(INDEX_FILE, JSON.stringify(entries, null, 2), { mode: 0o600 });
+  try { fs.chmodSync(INDEX_FILE, 0o600); } catch {}
 }
 
 export function listSnapshots() {
@@ -42,10 +48,14 @@ export async function createSnapshot(reason = "manual") {
   ensureDir();
   const payload = await exportDb();
   const createdAt = new Date().toISOString();
-  const id = `auto-${createdAt.replace(/[.:]/g, "-")}`;
+  // Random suffix: two snapshots in the same millisecond (double-click,
+  // manual + scheduled) used to collide on id/file and overwrite each other.
+  const id = `auto-${createdAt.replace(/[.:]/g, "-")}-${randomBytes(3).toString("hex")}`;
   const file = `${id}.json`;
   const content = JSON.stringify(payload);
-  fs.writeFileSync(path.join(AUTO_BACKUP_DIR, file), content);
+  const filePath = path.join(AUTO_BACKUP_DIR, file);
+  fs.writeFileSync(filePath, content, { mode: 0o600 });
+  try { fs.chmodSync(filePath, 0o600); } catch {}
 
   const settings = await getSettings();
   const keep = normalizeKeep(settings.autoBackupKeep);

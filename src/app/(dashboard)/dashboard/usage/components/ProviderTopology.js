@@ -488,7 +488,11 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
 
   useEffect(() => {
     if (rawActiveSet.size === 0) return;
-    const id = setInterval(() => setTick((t) => t + 1), FE_ACTIVE_TICK_MS);
+    // Tick only drives the 60s force-stop check; re-rendering the whole
+    // ReactFlow layout every second in a hidden tab is pure waste.
+    const id = setInterval(() => {
+      if (!document.hidden) setTick((t) => t + 1);
+    }, FE_ACTIVE_TICK_MS);
     return () => clearInterval(id);
   }, [rawActiveSet]);
 

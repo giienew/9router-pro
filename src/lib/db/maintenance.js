@@ -14,13 +14,35 @@ function changesOf(result) {
   return typeof result?.changes === "number" ? result.changes : 0;
 }
 
+const PRUNE_BATCH = 10000;
+
+// Delete in bounded batches: one unbounded DELETE over a huge history
+// table holds the write lock for the whole scan. Each batch is its own
+// statement, so a crash mid-prune just leaves the rest for the next run.
+function pruneBatched(db, table, column, cutoff) {
+  let total = 0;
+  for (;;) {
+    const n = changesOf(db.run(
+      `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${column} < ? LIMIT ?)`,
+      [cutoff, PRUNE_BATCH]
+    ));
+    total += n;
+    if (n < PRUNE_BATCH) return total;
+  }
+}
+
 // Pure over a db adapter (real or fake) so tests can drive it directly.
 export async function runMaintenance(db, { retentionDays = 90 } = {}) {
-  const cutoff = new Date(Date.now() - Math.max(1, retentionDays) * DAY_MS).toISOString();
+  // A non-numeric setting used to make cutoff an Invalid Date, throw on
+  // toISOString, and silently disable pruning forever (unbounded growth).
+  const days = Number.isFinite(Number(retentionDays))
+    ? Math.min(3650, Math.max(1, Math.floor(Number(retentionDays))))
+    : 90;
+  const cutoff = new Date(Date.now() - days * DAY_MS).toISOString();
   const now = new Date().toISOString();
-  const prunedUsage = changesOf(db.run(`DELETE FROM usageHistory WHERE timestamp < ?`, [cutoff]));
-  const prunedDetails = changesOf(db.run(`DELETE FROM requestDetails WHERE timestamp < ?`, [cutoff]));
-  const prunedCache = changesOf(db.run(`DELETE FROM responseCache WHERE expiresAt < ?`, [now]));
+  const prunedUsage = pruneBatched(db, "usageHistory", "timestamp", cutoff);
+  const prunedDetails = pruneBatched(db, "requestDetails", "timestamp", cutoff);
+  const prunedCache = pruneBatched(db, "responseCache", "expiresAt", now);
   let vacuum = "done";
   try {
     db.run(`VACUUM`);

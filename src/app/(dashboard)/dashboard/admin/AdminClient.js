@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, Button, ConfirmModal, Badge } from "@/shared/components";
 import { formatBytes } from "@/shared/utils/adminHelpers.js";
 import SpamRankingClient from "../spam/SpamRankingClient";
+import { countryFlag, isBlockableIp } from "@/shared/utils/clientMeta.js";
 
 const fmtTime = (iso) => {
   if (!iso) return "-";
@@ -21,6 +23,18 @@ const fmtAgo = (iso) => {
   if (diff < 60) return `${diff}m ago`;
   if (diff < 1440) return `${Math.floor(diff / 60)}h ago`;
   return new Date(iso).toLocaleDateString();
+};
+
+// Future counterpart of fmtAgo, for lockout expiry. fmtAgo on a future
+// timestamp clamps to "Just now", which read as "locked, Just now left".
+const fmtUntil = (iso) => {
+  if (!iso) return "-";
+  const diff = Math.ceil((new Date(iso) - Date.now()) / 60000);
+  if (!Number.isFinite(diff)) return "-";
+  if (diff <= 0) return "expired";
+  if (diff < 60) return `${diff}m`;
+  if (diff < 1440) return `${Math.floor(diff / 60)}h ${diff % 60}m`;
+  return `${Math.floor(diff / 1440)}d`;
 };
 
 const fmtUptime = (sec) => {
@@ -62,10 +76,21 @@ function Stat({ label, value, sub }) {
 
 // Small requests sparkline. Reuses the spam-ranking series (same gradient
 // language as the Usage chart). No new dependency.
-function TrafficSpark({ series }) {
+const fmtCompact = (n) => {
+  const v = Number(n) || 0;
+  if (Math.abs(v) >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+  if (Math.abs(v) >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
+  return String(Math.round(v));
+};
+
+function TrafficSpark({ series, loadFailed = false }) {
   const hasData = (series || []).some((d) => (d.requests || 0) > 0);
   if (!series || !hasData) {
-    return <div className="flex h-24 items-center justify-center text-sm text-text-muted">No requests yet.</div>;
+    return (
+      <div className="flex h-24 items-center justify-center text-sm text-text-muted">
+        {loadFailed ? "Couldn't load request traffic." : "No requests yet."}
+      </div>
+    );
   }
   return (
     <ResponsiveContainer width="100%" height={110}>
@@ -76,14 +101,121 @@ function TrafficSpark({ series }) {
             <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0} />
           </linearGradient>
         </defs>
-        <XAxis dataKey="label" tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-        <YAxis tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }} tickLine={false} axisLine={false} width={36} allowDecimals={false} />
+        <XAxis dataKey="label" tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
+        <YAxis tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }} tickLine={false} axisLine={false} width={40} allowDecimals={false} tickFormatter={fmtCompact} />
         <Tooltip contentStyle={{ backgroundColor: "var(--color-bg)", border: "none", borderRadius: "8px", fontSize: "12px" }} />
         <Area type="monotone" dataKey="requests" stroke="#8B5CF6" strokeWidth={2} fill="url(#adminReq)" dot={false} activeDot={{ r: 3 }} />
       </AreaChart>
     </ResponsiveContainer>
   );
 }
+
+// --- Per-key monitoring detail (Admin > API Keys) ---
+const ratePct = (part, total) => (total > 0 ? Math.round((Number(part || 0) / total) * 100) : 0);
+
+// Spam flag for one key in the selected period. Thresholds need a
+// minimum volume so one failed request never brands a buyer a spammer.
+function keySpamFlag(u) {
+  const req = Number(u?.requests || 0);
+  if (!req) return { label: "No traffic", variant: "default", reasons: [] };
+  const reasons = [];
+  if (req >= 20 && ratePct(u.errors, req) >= 50) reasons.push(`error rate ${ratePct(u.errors, req)}%`);
+  if (req >= 20 && ratePct(u.rate429, req) >= 20) reasons.push(`429 rate ${ratePct(u.rate429, req)}%`);
+  if (Number(u.uniqueIps || 0) >= 10) reasons.push(`${u.uniqueIps} unique IPs`);
+  return reasons.length
+    ? { label: "Suspicious", variant: "warning", reasons }
+    : { label: "Normal", variant: "success", reasons: [] };
+}
+
+// Tiny inline trend (requests violet, errors red) from the per-key
+// series spam-ranking already buckets — no chart lib, no extra fetch.
+function MiniTrend({ series }) {
+  const pts = (series || []).filter((d) => d && typeof d === "object");
+  const hasData = pts.some((d) => (d.requests || 0) > 0);
+  if (!hasData) return <p className="text-xs text-text-muted">No traffic trend in this period.</p>;
+  const W = 320, H = 64, PAD = 4;
+  const max = Math.max(1, ...pts.map((d) => d.requests || 0));
+  const line = (field) => pts.map((d, i) => {
+    const x = PAD + (i / Math.max(1, pts.length - 1)) * (W - PAD * 2);
+    const y = H - PAD - ((d[field] || 0) / max) * (H - PAD * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-16 w-full" role="img" aria-label="Request trend for this key">
+        <polyline points={line("requests")} fill="none" stroke="#8B5CF6" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <polyline points={line("errors")} fill="none" stroke="#ef4444" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      <div className="flex justify-between text-[11px] text-text-muted">
+        <span>{pts[0]?.label || ""}</span>
+        <span className="flex items-center gap-3">
+          <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-[#8B5CF6]" />Requests</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-red-500" />Errors</span>
+        </span>
+        <span>{pts[pts.length - 1]?.label || ""}</span>
+      </div>
+    </div>
+  );
+}
+
+// Two-tap confirm for block/unblock inside key detail (same pattern as
+// Traffic): first tap arms for 3s, second tap runs. 44px tap target.
+function IpBlockButton({ ip, blocked, busy, onBlock, onUnblock }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 3000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  if (!isBlockableIp(ip) && !blocked) {
+    return <span className="text-[11px] text-text-muted">Private / unknown — cannot block</span>;
+  }
+  if (armed) {
+    return (
+      <button type="button" disabled={busy}
+        onClick={() => { setArmed(false); blocked ? onUnblock(ip) : onBlock(ip); }}
+        className="flex min-h-11 items-center gap-1 rounded-full bg-red-500 px-3 text-xs font-semibold text-white disabled:opacity-50">
+        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">warning</span>
+        {busy ? "Working…" : blocked ? "Sure? Unblock" : "Sure? Block"}
+      </button>
+    );
+  }
+  return (
+    <button type="button" disabled={busy} onClick={() => setArmed(true)}
+      title={`${blocked ? "Unblock" : "Block"} ${ip}. Tap twice to confirm.`}
+      className={`flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-medium transition-colors disabled:opacity-50 ${blocked ? "text-green-600 hover:bg-green-500/10 dark:text-green-400" : "text-red-600 hover:bg-red-500/10 dark:text-red-400"}`}>
+      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">{blocked ? "lock_open" : "block"}</span>
+      {busy ? "Working…" : blocked ? "Unblock" : "Block"}
+    </button>
+  );
+}
+
+// Admin categories. One home per feature: Traffic owns spam/abuse + IP
+// blocklist, Security owns encryption/lockouts/sessions, Clean owns every
+// maintenance action. Query aliases keep old/bookmarked links landing in
+// the right category instead of silently falling back to Overview.
+const ADMIN_TABS = [
+  { id: "overview", label: "Overview", icon: "monitor_heart", description: "System status, request traffic and provider health." },
+  { id: "keys", label: "API Keys", icon: "key", description: "Per-key usage, policy, quota and actions." },
+  { id: "traffic", label: "Traffic", icon: "shield", description: "Spam, abuse, top callers and IP blocklist." },
+  { id: "security", label: "Security", icon: "verified_user", description: "Encryption, login lockouts and dashboard sessions." },
+  { id: "clean", label: "Clean", icon: "cleaning_services", description: "Caches, breakers, backups, logs and restart." },
+];
+const ADMIN_TAB_ALIASES = {
+  system: "overview",
+  health: "overview",
+  apikey: "keys",
+  "api-keys": "keys",
+  spam: "traffic",
+  abuse: "traffic",
+  sessions: "security",
+  maintenance: "clean",
+  settings: "clean",
+};
+const resolveAdminTab = (value) => {
+  const tab = ADMIN_TAB_ALIASES[value] || value;
+  return ADMIN_TABS.some((t) => t.id === tab) ? tab : "overview";
+};
 
 // One confirm modal drives every maintenance action.
 const MAINTENANCE_ACTIONS = [
@@ -99,7 +231,14 @@ const MAINTENANCE_ACTIONS = [
 ];
 
 export default function AdminClient() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activeTab = resolveAdminTab(searchParams.get("tab"));
   const [loading, setLoading] = useState(true);
+  const [trafficRefreshNonce, setTrafficRefreshNonce] = useState(0);
+  const loadedTabsRef = useRef(new Set());
+  const tabRefs = useRef({});
   const [error, setError] = useState("");
   const [system, setSystem] = useState(null);
   const [health, setHealth] = useState(null);
@@ -107,43 +246,167 @@ export default function AdminClient() {
   const [security, setSecurity] = useState(null);
   const [keys, setKeys] = useState([]);
   const [series, setSeries] = useState(null);
+  const [spamData, setSpamData] = useState(null);
+  const [keyPeriod, setKeyPeriod] = useState("7d");
+  const [keysLoadFailed, setKeysLoadFailed] = useState(false);
+  const [seriesLoadFailed, setSeriesLoadFailed] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(null);
   const [pending, setPending] = useState(null);
   const [pendingKey, setPendingKey] = useState(null);
+  const [expandedKeyId, setExpandedKeyId] = useState(null);
+  const [busyIp, setBusyIp] = useState(null);
   const [restartState, setRestartState] = useState(null);
   const restartTimer = useRef(null);
 
-  const loadAll = useCallback(async () => {
+  // Lazy per category: opening Admin only fetches the active tab's data.
+  // Traffic's SpamRankingClient fetches itself when mounted; Clean needs
+  // no data up front (system is fetched only for restart context).
+  const loadTab = useCallback(async (tab, { force = false } = {}) => {
+    if (!force && loadedTabsRef.current.has(tab)) return;
+    if (tab === "traffic") {
+      loadedTabsRef.current.add(tab);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const [sys, hlth, mon, sec, keyData, spam] = await Promise.all([
-        fetchJson("/api/admin/system").catch((e) => { throw new Error(`System status: ${e.message}`); }),
-        fetchJson("/api/health").catch(() => null),
-        fetchJson("/api/monitoring").catch(() => null),
-        fetchJson("/api/admin/security").catch((e) => { throw new Error(`Security center: ${e.message}`); }),
-        fetchJson("/api/keys").catch(() => ({ keys: [] })),
-        fetchJson("/api/spam-ranking?period=7d").catch(() => null),
-      ]);
-      setSystem(sys);
-      setHealth(hlth);
-      setMonitoring(mon);
-      setSecurity(sec);
-      setKeys(keyData?.keys || []);
-      setSeries(spam?.series || null);
+      if (tab === "overview") {
+        const [sys, hlth, mon, spam] = await Promise.all([
+          fetchJson("/api/admin/system").catch((e) => { throw new Error(`System status: ${e.message}`); }),
+          fetchJson("/api/health").catch(() => null),
+          fetchJson("/api/monitoring").catch(() => null),
+          fetchJson("/api/spam-ranking?period=7d").then((d) => { setSeriesLoadFailed(false); return d; }).catch(() => { setSeriesLoadFailed(true); return null; }),
+        ]);
+        setSystem(sys);
+        setHealth(hlth);
+        setMonitoring(mon);
+        setSeries(spam?.series || null);
+        if (keyPeriod === "7d") setSpamData(spam || null);
+      } else if (tab === "keys") {
+        const [keyData, spam] = await Promise.all([
+          // Partial failures keep the page usable but must not masquerade
+          // as empty data ("No API keys yet" when /api/keys just failed).
+          fetchJson("/api/keys").then((d) => { setKeysLoadFailed(false); return d; }).catch(() => { setKeysLoadFailed(true); return { keys: [] }; }),
+          fetchJson(`/api/spam-ranking?period=${encodeURIComponent(keyPeriod)}`).catch(() => null),
+        ]);
+        setKeys(keyData?.keys || []);
+        setSpamData(spam || null);
+        if (keyPeriod === "7d") setSeries(spam?.series || null);
+      } else if (tab === "security") {
+        setSecurity(await fetchJson("/api/admin/security").catch((e) => { throw new Error(`Security center: ${e.message}`); }));
+      } else if (tab === "clean") {
+        if (!system || force) setSystem(await fetchJson("/api/admin/system").catch(() => system));
+      }
+      loadedTabsRef.current.add(tab);
     } catch (e) {
       setError(e?.message || "Failed to load Admin");
     } finally {
       setLoading(false);
     }
+  }, [keyPeriod, system]);
+
+  // Lazy category data is an external-system sync keyed by the URL tab.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { loadTab(activeTab); }, [activeTab, loadTab]);
+
+  // Keep the active category visible in the horizontally scrolling navbar
+  // on phones (deep link to Clean must not hide its own tab off-screen).
+  useEffect(() => {
+    tabRefs.current[activeTab]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeTab]);
+
+  const selectTab = useCallback((tab) => {
+    if (tab === activeTab) return;
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", tab);
+    router.push(`${pathname}?${params.toString()}`, { scroll: false });
+  }, [activeTab, pathname, router, searchParams]);
+
+  const refreshActiveTab = useCallback(() => {
+    if (activeTab === "traffic") {
+      setTrafficRefreshNonce((n) => n + 1);
+      return;
+    }
+    loadTab(activeTab, { force: true });
+  }, [activeTab, loadTab]);
+
+  const onTabKeyDown = (event, index) => {
+    let nextIndex = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % ADMIN_TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + ADMIN_TABS.length) % ADMIN_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = ADMIN_TABS.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = ADMIN_TABS[nextIndex].id;
+    selectTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  };
+
+  const refreshSpam = useCallback(async (period) => {
+    const spam = await fetchJson(`/api/spam-ranking?period=${encodeURIComponent(period)}`);
+    setSpamData(spam);
+    // Overview sparkline is labelled 7 days; another key period must
+    // not silently relabel its series.
+    if (period === "7d") setSeries(spam?.series || null);
+    return spam;
   }, []);
 
-  useEffect(() => { loadAll(); }, [loadAll]);
+  async function changeKeyPeriod(period) {
+    setKeyPeriod(period);
+    try {
+      await refreshSpam(period);
+    } catch (e) {
+      setNotice(`Key usage period failed: ${e?.message || "unknown error"}`);
+    }
+  }
+
+  // Block/unblock straight from a key's IP list. Same endpoint Traffic
+  // uses; private/loopback/Tailscale IPs are refused server-side too.
+  async function blockKeyIp(ip, country) {
+    setBusyIp(ip);
+    try {
+      await fetchJson("/api/blocked-ips", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip, country }),
+      });
+      setNotice(`IP ${ip} blocked. It now gets 403 on every public LLM endpoint.`);
+      await refreshSpam(keyPeriod).catch(() => {});
+    } catch (e) {
+      setNotice(`Block failed: ${e?.message || "unknown error"}`);
+    } finally {
+      setBusyIp(null);
+    }
+  }
+
+  async function unblockKeyIp(ip) {
+    setBusyIp(ip);
+    try {
+      await fetchJson(`/api/blocked-ips?ip=${encodeURIComponent(ip)}`, { method: "DELETE" });
+      setNotice(`IP ${ip} unblocked.`);
+      await refreshSpam(keyPeriod).catch(() => {});
+    } catch (e) {
+      setNotice(`Unblock failed: ${e?.message || "unknown error"}`);
+    } finally {
+      setBusyIp(null);
+    }
+  }
   useEffect(() => () => { if (restartTimer.current) clearInterval(restartTimer.current); }, []);
 
-  async function refreshSecurity() {
-    try { setSecurity(await fetchJson("/api/admin/security")); } catch {}
+  async function refreshSecurity({ notifyFailure = false } = {}) {
+    try {
+      setSecurity(await fetchJson("/api/admin/security"));
+    } catch (e) {
+      if (notifyFailure) setNotice(`Security re-check failed: ${e?.message || "unknown error"}`);
+    }
+  }
+
+  async function recheckSecurity() {
+    setBusy("sec-refresh");
+    try { await refreshSecurity({ notifyFailure: true }); } finally { setBusy(null); }
   }
 
   async function runMaintenance(actionId, extra = {}) {
@@ -171,7 +434,7 @@ export default function AdminClient() {
       else if (actionId === "disk-cleanup") msg = `Disk cleanup freed ${formatBytes(r.freedBytes || 0)}.`;
       else if (actionId === "refresh-tokens") msg = `Token refresh tick done. ${r.dueConnections ?? 0} connection(s) were due.`;
       setNotice(msg);
-      await refreshSecurity();
+      if (loadedTabsRef.current.has("security")) await refreshSecurity();
     } catch (e) {
       setNotice(`Failed: ${e?.message || actionId}`);
     } finally {
@@ -192,8 +455,9 @@ export default function AdminClient() {
       });
       setNotice(`Restarting PM2 process "${json?.process || "9router-pro"}". Waiting for it to come back.`);
       const beforeBuild = system?.buildId;
-      const startedAt = Date.now();
+      let startedAt = Date.now();
       restartTimer.current = setInterval(async () => {
+        if (document.hidden) { startedAt += 3000; return; }
         if (Date.now() - startedAt > 90000) {
           clearInterval(restartTimer.current);
           setRestartState({ phase: "timeout", buildId: beforeBuild });
@@ -274,12 +538,22 @@ export default function AdminClient() {
           body: JSON.stringify({ regenerate: true }),
         });
         setNotice(`Key "${key.name}" regenerated. The new value is NOT shown anywhere (masked-only reads). Update your clients from the Endpoint page, which shows the one-time value on creation only.`);
+      } else if (kind === "delete") {
+        await fetchJson(`/api/keys/${key.id}`, { method: "DELETE" });
+        setNotice(`Key "${key.name}" deleted.`);
       } else if (kind === "reset-usage") {
         await fetchJson(`/api/keys/${key.id}/reset`, { method: "POST" });
         setNotice(`Usage counter reset for "${key.name}".`);
       }
-      const data = await fetchJson("/api/keys");
-      setKeys(data?.keys || []);
+      try {
+        const data = await fetchJson("/api/keys");
+        setKeys(data?.keys || []);
+        setKeysLoadFailed(false);
+      } catch {
+        // The action above already succeeded (a regenerate must not be
+        // retried because the list refresh hiccuped).
+        setNotice((prev) => `${prev} The key list couldn't refresh — use Refresh above.`);
+      }
     } catch (e) {
       setNotice(`Key action failed: ${e?.message || "unknown error"}`);
     } finally {
@@ -287,6 +561,131 @@ export default function AdminClient() {
       setPendingKey(null);
     }
   }
+
+  const blockedIpSet = new Set((spamData?.blocked || []).map((b) => b.ip));
+  // Match a dashboard key to its spam-ranking row: exact masked value
+  // first (legacy plaintext keys), then last4 (hashed keys only expose
+  // last4; presented keys mask as prefix***last4).
+  const keyUsage = (k) => {
+    const rows = spamData?.byKey || [];
+    return rows.find((r) => k.keyMasked && r.apiKeyMasked === k.keyMasked)
+      || rows.find((r) => k.last4 && String(r.apiKeyMasked || "").endsWith(k.last4))
+      || null;
+  };
+
+  const renderQuota = (k) => {
+    if (!k.quota) return <span className="text-xs text-text-muted">No quota</span>;
+    const used = Number(k.quotaUsed || 0);
+    const limit = Number(k.quota.limit || 0);
+    const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+    return (
+      <div>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg">
+          <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-pink-500" style={{ width: `${pct}%` }} />
+        </div>
+        <div className="mt-1 text-xs text-text-muted">
+          {used.toLocaleString()} / {limit.toLocaleString()} · {Math.max(0, limit - used).toLocaleString()} left
+          {k.limitsUsage?.rpmUsed != null ? `, ${k.limitsUsage.rpmUsed} rpm` : ""}
+        </div>
+      </div>
+    );
+  };
+
+  const renderKeyActions = (k) => (
+    <div className="flex flex-wrap gap-1.5 [&_button]:min-h-11">
+      {k.isActive === false ? (
+        <Button variant="secondary" size="xs" loading={busy === `resume-${k.id}`} onClick={() => keyAction(k, "resume")}>Resume</Button>
+      ) : (
+        <Button variant="secondary" size="xs" loading={busy === `pause-${k.id}`} onClick={() => keyAction(k, "pause")}>Pause</Button>
+      )}
+      <Button variant="outline" size="xs" loading={busy === `reset-usage-${k.id}`} onClick={() => keyAction(k, "reset-usage")} disabled={!k.quota}>Reset usage</Button>
+      <Button
+        variant="outline" size="xs"
+        onClick={() => setPendingKey({ key: k, kind: "regenerate", title: "Regenerate this key?", message: `This replaces the value of "${k.name}". The new value is NOT shown anywhere. Key reads are masked-only, so update your clients right away from the Endpoint page flow. The old value stops working immediately.` })}
+      >
+        Regenerate
+      </Button>
+      <Link href="/dashboard/endpoint" className="inline-flex"><Button variant="outline" size="xs">Edit</Button></Link>
+      <Button variant="outline" size="xs" loading={busy === `delete-${k.id}`}
+        onClick={() => setPendingKey({ key: k, kind: "delete", title: "Delete this key?", message: `Delete "${k.name}" permanently? Clients using it stop working immediately. Usage history is kept.` })}>
+        Delete
+      </Button>
+    </div>
+  );
+
+  const renderKeyDetail = (k, u) => {
+    const req = Number(u?.requests || 0);
+    const flag = keySpamFlag(u);
+    const ipRows = (u?.ipBreakdown?.length ? u.ipBreakdown : (u?.ips || []).map((ip) => ({ ip, requests: 0, errors: 0, rate429: 0, lastSeen: null })));
+    const capLeft = k.dailyCapUsd ? Math.max(0, Number(k.dailyCapUsd) - Number(k.dailySpentUsd || 0)) : null;
+    return (
+      <div className="flex min-w-0 flex-col gap-3 rounded-xl bg-bg p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={flag.variant} size="sm">{flag.label}</Badge>
+          {flag.reasons.length ? <span className="text-xs text-text-muted">{flag.reasons.join(" · ")}</span> : null}
+          <span className="ml-auto text-xs text-text-muted">
+            Last used {k.lastUsedAt ? fmtAgo(k.lastUsedAt) : u?.lastSeen ? fmtAgo(u.lastSeen) : "never"}
+            {k.lastIp ? <span className="font-mono"> · {k.lastIp}</span> : null}
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          <Stat label={`Requests (${keyPeriod})`} value={req.toLocaleString()} />
+          <Stat label="Errors" value={Number(u?.errors || 0).toLocaleString()} sub={req ? `${ratePct(u?.errors, req)}% error rate` : ""} />
+          <Stat label="429s" value={Number(u?.rate429 || 0).toLocaleString()} sub={req ? `${ratePct(u?.rate429, req)}% rate` : ""} />
+          <Stat label="Tokens" value={fmtCompact(u?.tokens || 0)} />
+          <Stat label="Cost" value={`$${Number(u?.cost || 0).toFixed(4)}`} />
+          <Stat label="Unique IPs" value={Number(u?.uniqueIps ?? ipRows.length).toLocaleString()} />
+        </div>
+        <MiniTrend series={u?.series} />
+        <div className="grid gap-2 text-xs text-text-muted sm:grid-cols-2">
+          <div className="min-w-0">
+            <div className="mb-1 font-medium uppercase tracking-wide">Quota / cap left</div>
+            {renderQuota(k)}
+            {k.dailyCapUsd ? <div className="mt-1">Daily cap ${Number(k.dailySpentUsd || 0).toFixed(2)} / ${Number(k.dailyCapUsd).toFixed(2)} · ${capLeft.toFixed(2)} left today</div> : <div className="mt-1">No daily spend cap</div>}
+          </div>
+          <div className="min-w-0">
+            <div className="mb-1 font-medium uppercase tracking-wide">Policy</div>
+            <div>{k.limits ? [k.limits.rpm && `${k.limits.rpm} rpm`, k.limits.tpm && `${k.limits.tpm} tpm`, k.limits.rph && `${k.limits.rph} rph`, k.limits.rpd && `${k.limits.rpd} rpd`, k.limits.maxConcurrent && `${k.limits.maxConcurrent} concurrent`].filter(Boolean).join(" · ") || "Limits set" : "No rate limits"}</div>
+            <div>{k.expiresAt ? `Expires ${new Date(k.expiresAt).toLocaleDateString()}` : "No expiry"}</div>
+            <div>{k.accessRestricted ? "Restricted models" : "All models"}</div>
+          </div>
+        </div>
+        <div>
+          <div className="mb-1 text-xs font-medium uppercase tracking-wide text-text-muted">IPs using this key ({keyPeriod})</div>
+          {ipRows.length === 0 ? (
+            <p className="text-xs text-text-muted">No IP traffic recorded for this key in this period.</p>
+          ) : (
+            <ul className="divide-y divide-border-subtle/60">
+              {ipRows.map((row) => {
+                const blocked = blockedIpSet.has(row.ip);
+                return (
+                  <li key={row.ip} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-xs text-text-main">
+                      <span aria-hidden="true">{row.flag || countryFlag(row.country) || "🌐"}</span>
+                      <span className="break-all">{row.ip}</span>
+                      {row.country && row.country !== "unknown" ? <span className="text-text-muted">({row.country})</span> : null}
+                    </span>
+                    {blocked ? <Badge variant="error" size="sm">Blocked</Badge> : null}
+                    <span className="text-xs text-text-muted">
+                      {Number(row.requests || 0).toLocaleString()} req · {Number(row.errors || 0).toLocaleString()} err · {Number(row.rate429 || 0).toLocaleString()} 429
+                      {row.lastSeen ? ` · ${fmtAgo(row.lastSeen)}` : ""}
+                    </span>
+                    <span className="ml-auto">
+                      <IpBlockButton ip={row.ip} blocked={blocked} busy={busyIp === row.ip}
+                        onBlock={(ip) => blockKeyIp(ip, row.country)} onUnblock={unblockKeyIp} />
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {Number(u?.uniqueIps || 0) > ipRows.length ? (
+            <p className="mt-1 text-[11px] text-text-muted">Showing top {ipRows.length} of {u.uniqueIps} IPs. Full list in Traffic.</p>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
 
   const enc = security?.encryption;
   const locked = (security?.lockouts || []).filter((l) => l.locked);
@@ -297,213 +696,317 @@ export default function AdminClient() {
     <div className="flex min-w-0 flex-col gap-4 px-1 sm:px-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-text-main">Admin</h1>
-        <Button variant="secondary" size="sm" icon="refresh" onClick={loadAll} loading={loading}>Refresh</Button>
+        <Button variant="secondary" size="sm" icon="refresh" onClick={refreshActiveTab} loading={loading && activeTab !== "traffic"}>Refresh</Button>
+      </div>
+
+      <div className="sticky top-0 z-20 -mx-1 bg-bg/90 px-1 py-2 backdrop-blur">
+        <nav aria-label="Admin categories" className="overflow-x-auto rounded-[18px] border border-border-subtle bg-surface p-1 shadow-[var(--shadow-soft)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div role="tablist" aria-label="Admin categories" className="flex min-w-max gap-1">
+            {ADMIN_TABS.map((tab, index) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(node) => { tabRefs.current[tab.id] = node; }}
+                  id={`admin-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`admin-panel-${tab.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => selectTab(tab.id)}
+                  onKeyDown={(event) => onTabKeyDown(event, index)}
+                  className={`flex min-h-11 shrink-0 items-center gap-2 rounded-[14px] px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 ${selected ? "bg-brand-500 text-white" : "text-text-muted hover:bg-surface-2 hover:text-text-main"}`}
+                >
+                  <span className="material-symbols-outlined text-[19px]" aria-hidden="true">{tab.icon}</span>
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+        <p className="px-2 pt-2 text-xs text-text-muted">{ADMIN_TABS.find((tab) => tab.id === activeTab)?.description}</p>
       </div>
 
       {error && (
-        <Card><p className="text-sm text-red-500">{error}</p></Card>
+        <Card><p className="text-sm text-red-500" role="alert">{error}</p></Card>
       )}
       {notice && (
-        <Card><p className="text-sm text-text-main">{notice}</p></Card>
+        <Card><p className="text-sm text-text-main" role="status">{notice}</p></Card>
       )}
 
-      <Card title="System status" subtitle="Live" icon="monitor_heart">
-        {loading && !system ? (
-          <p className="text-sm text-text-muted">Loading…</p>
-        ) : system ? (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            <Stat label="Version" value={system.version ? `v${system.version}` : "-"} sub={system.buildId ? `BUILD ${system.buildId.slice(0, 12)}` : "BUILD unknown"} />
-            <Stat label="App uptime" value={fmtUptime(system.appUptimeSec)} sub={`Host ${fmtUptime(system.uptimeSec)}`} />
-            <Stat label="Memory" value={system.memory ? `${formatBytes(system.memory.totalBytes - system.memory.freeBytes)} / ${formatBytes(system.memory.totalBytes)}` : "-"} sub={system.memory ? `RSS ${formatBytes(system.memory.rssBytes)}` : ""} />
-            <Stat label="Disk" value={system.disk ? `${formatBytes(system.disk.usedBytes)} / ${formatBytes(system.disk.totalBytes)}` : "-"} sub={system.disk ? `${formatBytes(system.disk.availBytes)} free` : "df unavailable"} />
-            <Stat label="PM2" value={system.pm2?.available ? (pm2Target ? pm2Target.status || "online" : "No 9router process") : "Not available"} sub={pm2Target ? pm2Target.name : system.pm2?.available ? `${(system.pm2.processes || []).length} process(es)` : "Restart unavailable here"} />
-          </div>
-        ) : (
-          <p className="text-sm text-text-muted">System status unavailable.</p>
-        )}
-        <div className="mt-3">
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-[11px] font-medium uppercase tracking-wide text-text-muted">Requests, last 7 days</span>
-            {restartState?.phase ? <span className="text-[11px] text-text-muted">Restart: {restartLabel}</span> : null}
-          </div>
-          <TrafficSpark series={series} />
-        </div>
-      </Card>
-
-      <Card title="Security center" subtitle="Encryption, lockouts, sessions." icon="shield">
-        <div className="grid gap-3 lg:grid-cols-3">
-          <div className="rounded-xl bg-bg p-4">
-            <div className="flex items-center gap-2">
-              <StatusDot ok={!!enc?.configured} />
-              <h4 className="font-semibold text-text-main">Encryption</h4>
-              <Badge>{enc?.configured ? "Key set" : "Key NOT set"}</Badge>
+      {activeTab === "overview" && (
+        <section role="tabpanel" id="admin-panel-overview" aria-labelledby="admin-tab-overview" className="flex min-w-0 flex-col gap-4">
+        <Card title="System status" subtitle="Live" icon="monitor_heart">
+          {loading && !system ? (
+            <p className="text-sm text-text-muted">Loading…</p>
+          ) : system ? (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              <Stat label="Version" value={system.version ? `v${system.version}` : "-"} sub={system.buildId ? `BUILD ${system.buildId.slice(0, 12)}` : "BUILD unknown"} />
+              <Stat label="App uptime" value={fmtUptime(system.appUptimeSec)} sub={`Host ${fmtUptime(system.uptimeSec)}`} />
+              <Stat label="Memory" value={system.memory ? `${formatBytes(system.memory.totalBytes - system.memory.freeBytes)} / ${formatBytes(system.memory.totalBytes)}` : "-"} sub={system.memory ? `RSS ${formatBytes(system.memory.rssBytes)}` : ""} />
+              <Stat label="Disk" value={system.disk ? `${formatBytes(system.disk.usedBytes)} / ${formatBytes(system.disk.totalBytes)}` : "-"} sub={system.disk ? `${formatBytes(system.disk.availBytes)} free` : "df unavailable"} />
+              <Stat label="PM2" value={system.pm2?.available ? (pm2Target ? pm2Target.status || "online" : "No 9router process") : "Not available"} sub={pm2Target ? pm2Target.name : system.pm2?.available ? `${(system.pm2.processes || []).length} process(es)` : "Restart unavailable here"} />
             </div>
-            <p className="mt-2 text-2xl font-bold text-text-main">
-              {enc?.configured ? `${enc.encrypted} encrypted` : "Plaintext"}
-            </p>
-            <p className="text-xs text-text-muted">
-              {enc?.configured ? `${enc.plaintext} plaintext across ${enc.connections} connection(s).` : "Set PRO_CREDENTIAL_KEY, restart, then migrate."}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={refreshSecurity} loading={busy === "sec-refresh"}>Re-check</Button>
-              <Link href="/dashboard/profile"><Button variant="outline" size="sm">Encryption settings</Button></Link>
+          ) : (
+            <p className="text-sm text-text-muted">System status unavailable.</p>
+          )}
+          <div className="mt-3">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[11px] font-medium uppercase tracking-wide text-text-muted">Requests, last 7 days</span>
+              {restartState?.phase ? <span className="text-[11px] text-text-muted">Restart: {restartLabel}</span> : null}
             </div>
+            <TrafficSpark series={series} loadFailed={seriesLoadFailed} />
           </div>
+        </Card>
 
-          <div className="rounded-xl bg-bg p-4">
-            <div className="flex items-center gap-2">
-              <StatusDot ok={locked.length === 0} />
-              <h4 className="font-semibold text-text-main">Lockouts</h4>
-              <Badge>{locked.length === 0 ? "None locked" : `${locked.length} locked`}</Badge>
+        <Card title="System health" subtitle="Connections, breakers, providers." icon="health_and_safety">
+          {monitoring ? (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              <Stat label="Connections" value={`${monitoring.providers?.active ?? 0} / ${monitoring.providers?.total ?? 0}`} sub={`${monitoring.combos?.total ?? 0} combos, ${monitoring.keys?.total ?? 0} keys`} />
+              <Stat label="Database" value={monitoring.health?.db === "ok" ? "OK" : "Error"} sub={`Breakers open: ${monitoring.health?.breakersOpen ?? "?"}`} />
+              <Stat label="Breakers" value={health ? `${health.checks?.breakers?.open ?? 0} open, ${health.checks?.breakers?.halfOpen ?? 0} half` : "-"} sub={health ? `${health.checks?.breakers?.preTrip ?? 0} pre-trip, ${health.checks?.breakers?.total ?? 0} tracked` : ""} />
+              <Stat label="Fastest provider" value={monitoring.fastest ? `${monitoring.fastest.name} (${monitoring.fastest.p50Ms}ms)` : "No data"} sub={monitoring.fastest ? `${monitoring.fastest.samples} samples (7d)` : ""} />
+              <Stat label="Most used" value={monitoring.mostUsed ? `${monitoring.mostUsed.name} (${Number(monitoring.mostUsed.requests || 0).toLocaleString()})` : "No data"} sub={monitoring.mostUsed ? `${Number(monitoring.mostUsed.tokens || 0).toLocaleString()} tokens (7d)` : ""} />
+              <Stat label="Proxy pools" value={`${monitoring.proxies?.activePools ?? 0} / ${monitoring.proxies?.pools ?? 0}`} sub={`${(monitoring.proxies?.totalProxies || 0).toLocaleString()} proxies`} />
+              <Stat label="Most keys" value={monitoring.mostKeys ? `${monitoring.mostKeys.name} (${monitoring.mostKeys.total})` : "-"} sub="Provider holding the most keys" />
+              <Stat label="Most-used key" value={monitoring.mostUsedKey?.name || "-"} sub={monitoring.mostUsedKey ? `${Number(monitoring.mostUsedKey.requests || 0).toLocaleString()} requests (7d)` : ""} />
             </div>
-            {loading && !security ? (
-              <p className="mt-2 text-sm text-text-muted">Loading…</p>
-            ) : (security?.lockouts || []).length === 0 ? (
-              <p className="mt-2 text-sm text-text-muted">No failed-login lockouts recorded.</p>
-            ) : (
-              <ul className="mt-2 space-y-1.5">
-                {(security.lockouts || []).slice(0, 8).map((l) => (
-                  <li key={l.ip} className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="break-all font-mono text-xs text-text-main">{l.ip}</span>
-                    <span className="text-text-muted">{l.locked ? `locked, ${fmtAgo(new Date(l.lockUntil).toISOString())} left` : `not locked, ${l.fails} fail(s)`}, level {l.lockLevel}</span>
-                    {l.locked && (
-                      <Button variant="secondary" size="xs" loading={busy === `unlock-${l.ip}`} onClick={() => unlockIp(l.ip)}>Unlock</Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+          ) : (
+            <p className="text-sm text-text-muted">{loading ? "Loading…" : "Monitoring data unavailable."}</p>
+          )}
+        </Card>
+        </section>
+      )}
+
+      {activeTab === "keys" && (
+        <section role="tabpanel" id="admin-panel-keys" aria-labelledby="admin-tab-keys" className="flex min-w-0 flex-col gap-4">
+        <Card title="Key management" subtitle="Per-key usage, policy and actions. Masked values only." icon="key">
+          <div className="mb-3 flex flex-wrap items-center gap-1">
+            {["24h", "7d", "30d", "all"].map((period) => (
+              <button key={period} type="button" onClick={() => changeKeyPeriod(period)}
+                className={`min-h-11 rounded-md px-3 text-xs font-medium ${keyPeriod === period ? "bg-brand-500 text-white" : "text-text-muted hover:text-text-main"}`}>
+                {period === "all" ? "All" : period.toUpperCase()}
+              </button>
+            ))}
+            <span className="ml-2 text-xs text-text-muted">Usage period</span>
           </div>
-
-          <div className="rounded-xl bg-bg p-4">
-            <div className="flex items-center gap-2">
-              <StatusDot ok />
-              <h4 className="font-semibold text-text-main">Sessions</h4>
-              <Badge>Epoch {security?.sessions?.tokenVersion ?? "?"}</Badge>
-            </div>
-            <p className="mt-2 text-sm text-text-muted">
-              {security?.sessions?.currentTokenIssuedAt ? `This session started ${fmtAgo(security.sessions.currentTokenIssuedAt)}, expires ${fmtTime(security.sessions.currentTokenExpiresAt)}.` : "Stateless JWTs, one shared epoch."}
-            </p>
-            <div className="mt-3">
-              <Button
-                variant="danger" size="sm" icon="logout"
-                loading={busy === "revoke"}
-                onClick={() => setPending({ id: "revoke-sessions", title: "Revoke all other sessions?", message: "This invalidates every dashboard session except yours. Any other browser or device is logged out immediately. Your own session is re-issued, so you stay logged in." })}
-              >
-                Revoke other sessions
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <SpamRankingClient />
-        </div>
-      </Card>
-
-      <Card title="Key management" subtitle="Masked values only." icon="key">
-        {keys.length === 0 ? (
-          <p className="text-sm text-text-muted">{loading ? "Loading…" : "No API keys yet. Create one on the Endpoint and Keys page."}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-border-subtle text-xs uppercase tracking-wide text-text-muted">
-                  <th className="py-2 pr-2">Key</th>
-                  <th className="py-2 pr-2">Masked value</th>
-                  <th className="py-2 pr-2">Usage</th>
-                  <th className="py-2 pr-2">Status</th>
-                  <th className="py-2">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
+          {keys.length === 0 ? (
+            <p className="text-sm text-text-muted">{loading ? "Loading…" : keysLoadFailed ? "Couldn't load API keys — use Refresh above to retry." : "No API keys yet. Create one on the Endpoint and Keys page."}</p>
+          ) : (
+            <>
+              {/* Mobile: one card per key — status and actions always
+                  visible, no horizontal scroll (owner screenshot cut
+                  the Status/Actions columns off on phones). */}
+              <ul className="flex flex-col gap-2 lg:hidden">
                 {keys.map((k) => {
-                  const pct = k.quota?.limit ? Math.min(100, Math.round((Number(k.quotaUsed || 0) / Number(k.quota.limit || 1)) * 100)) : null;
+                  const u = keyUsage(k);
+                  const expanded = expandedKeyId === k.id;
+                  const flag = keySpamFlag(u);
                   return (
-                    <tr key={k.id} className="border-b border-border-subtle/50 last:border-0">
-                      <td className="max-w-[120px] break-words py-2 pr-2 font-medium text-text-main">{k.name || k.id}</td>
-                      <td className="py-2 pr-2 font-mono text-xs text-text-muted">{k.keyMasked || k.last4 || "-"}</td>
-                      <td className="min-w-[120px] py-2 pr-2">
-                        {k.quota ? (
-                          <div>
-                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg">
-                              <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-pink-500" style={{ width: `${pct}%` }} />
-                            </div>
-                            <div className="mt-1 text-xs text-text-muted">{Number(k.quotaUsed || 0).toLocaleString()} / {Number(k.quota.limit || 0).toLocaleString()}{k.limitsUsage?.rpmUsed != null ? `, ${k.limitsUsage.rpmUsed} rpm` : ""}</div>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-text-muted">No quota set</span>
-                        )}
-                      </td>
-                      <td className="py-2 pr-2">{k.isActive === false ? <Badge>Paused</Badge> : <Badge>Active</Badge>}</td>
-                      <td className="py-2">
-                        <div className="flex flex-wrap gap-1.5">
-                          {k.isActive === false ? (
-                            <Button variant="secondary" size="xs" loading={busy === `resume-${k.id}`} onClick={() => keyAction(k, "resume")}>Resume</Button>
-                          ) : (
-                            <Button variant="secondary" size="xs" loading={busy === `pause-${k.id}`} onClick={() => keyAction(k, "pause")}>Pause</Button>
-                          )}
-                          <Button variant="outline" size="xs" loading={busy === `reset-usage-${k.id}`} onClick={() => keyAction(k, "reset-usage")} disabled={!k.quota}>Reset usage</Button>
-                          <Button
-                            variant="outline" size="xs"
-                            onClick={() => setPendingKey({ key: k, kind: "regenerate", title: "Regenerate this key?", message: `This replaces the value of "${k.name}". The new value is NOT shown anywhere. Key reads are masked-only, so update your clients right away from the Endpoint page flow. The old value stops working immediately.` })}
-                          >
-                            Regenerate
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
+                    <li key={k.id} className="min-w-0 rounded-xl border border-border-subtle bg-surface p-3">
+                      <button type="button" aria-expanded={expanded}
+                        onClick={() => setExpandedKeyId(expanded ? null : k.id)}
+                        className="flex min-h-11 w-full min-w-0 items-center gap-2 text-left">
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words font-medium text-text-main">{k.name || k.id}</span>
+                          <span className="block font-mono text-[11px] text-text-muted">{k.keyMasked || k.last4 || "-"}</span>
+                        </span>
+                        {flag.label === "Suspicious" ? <Badge variant="warning" size="sm">Suspicious</Badge> : null}
+                        {k.isActive === false ? <Badge>Paused</Badge> : <Badge variant="success">Active</Badge>}
+                        <span className={`material-symbols-outlined shrink-0 text-text-muted transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true">expand_more</span>
+                      </button>
+                      <div className="mt-1 text-xs text-text-main">
+                        {Number(u?.requests || 0).toLocaleString()} req · {Number(u?.errors || 0).toLocaleString()} err · {Number(u?.rate429 || 0).toLocaleString()} 429
+                        <span className="text-text-muted"> · {fmtCompact(u?.tokens || 0)} tok · ${Number(u?.cost || 0).toFixed(4)}</span>
+                      </div>
+                      <div className="mt-2">{renderQuota(k)}</div>
+                      <div className="mt-1 text-xs text-text-muted">
+                        Last used {k.lastUsedAt ? fmtAgo(k.lastUsedAt) : "never"}{k.lastIp ? <span className="font-mono"> · {k.lastIp}</span> : null}
+                      </div>
+                      {expanded ? <div className="mt-3">{renderKeyDetail(k, u)}</div> : null}
+                      <div className="mt-3">{renderKeyActions(k)}</div>
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+              </ul>
+              {/* Desktop: table, expandable detail row per key. */}
+              <div className="hidden overflow-x-auto lg:block">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border-subtle text-xs uppercase tracking-wide text-text-muted">
+                    <th className="py-2 pr-2">Key</th>
+                    <th className="py-2 pr-2">Usage ({keyPeriod})</th>
+                    <th className="py-2 pr-2">Last used / IP</th>
+                    <th className="py-2 pr-2">Policy</th>
+                    <th className="py-2 pr-2">Status</th>
+                    <th className="py-2">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {keys.map((k) => {
+                    const u = keyUsage(k);
+                    const expanded = expandedKeyId === k.id;
+                    const flag = keySpamFlag(u);
+                    return (
+                      <Fragment key={k.id}>
+                      <tr className="border-b border-border-subtle/50">
+                        <td className="max-w-[180px] py-2 pr-2">
+                          <button type="button" aria-expanded={expanded}
+                            onClick={() => setExpandedKeyId(expanded ? null : k.id)}
+                            className="flex min-h-11 min-w-0 items-center gap-1.5 text-left font-medium text-text-main">
+                            <span className={`material-symbols-outlined shrink-0 text-[18px] text-text-muted transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true">expand_more</span>
+                            <span className="min-w-0">
+                              <span className="block break-words">{k.name || k.id}</span>
+                              <span className="block font-mono text-[11px] font-normal text-text-muted">{k.keyMasked || k.last4 || "-"}</span>
+                            </span>
+                          </button>
+                        </td>
+                        <td className="min-w-[170px] py-2 pr-2">
+                          <div className="text-xs text-text-main">{Number(u?.requests || 0).toLocaleString()} req · {Number(u?.errors || 0).toLocaleString()} err · {Number(u?.rate429 || 0).toLocaleString()} 429</div>
+                          <div className="mb-1 text-xs text-text-muted">{fmtCompact(u?.tokens || 0)} tok · ${Number(u?.cost || 0).toFixed(4)}</div>
+                          {renderQuota(k)}
+                        </td>
+                        <td className="py-2 pr-2 text-xs text-text-muted">{k.lastUsedAt ? fmtAgo(k.lastUsedAt) : "Never"}<div className="font-mono">{k.lastIp || "-"}</div></td>
+                        <td className="py-2 pr-2 text-xs text-text-muted">
+                          {k.dailyCapUsd ? <div>Cap ${Number(k.dailySpentUsd || 0).toFixed(2)}/${Number(k.dailyCapUsd).toFixed(2)}</div> : null}
+                          {k.limits ? <div>{[k.limits.rpm && `${k.limits.rpm} rpm`, k.limits.tpm && `${k.limits.tpm} tpm`, k.limits.rpd && `${k.limits.rpd} rpd`].filter(Boolean).join(" · ") || "Limits set"}</div> : null}
+                          {k.expiresAt ? <div>Expires {new Date(k.expiresAt).toLocaleDateString()}</div> : null}
+                          {!k.dailyCapUsd && !k.limits && !k.expiresAt ? "-" : null}
+                        </td>
+                        <td className="py-2 pr-2">
+                          <div className="flex flex-col items-start gap-1">
+                            {k.isActive === false ? <Badge>Paused</Badge> : <Badge variant="success">Active</Badge>}
+                            {flag.label === "Suspicious" ? <Badge variant="warning" size="sm">Suspicious</Badge> : null}
+                          </div>
+                        </td>
+                        <td className="py-2">{renderKeyActions(k)}</td>
+                      </tr>
+                      {expanded ? (
+                        <tr key={`${k.id}-detail`} className="border-b border-border-subtle/50">
+                          <td colSpan={6} className="py-2">{renderKeyDetail(k, u)}</td>
+                        </tr>
+                      ) : null}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+              </div>
+            </>
+          )}
+        </Card>
+        </section>
+      )}
 
-      <Card title="System health" subtitle="Connections, breakers, providers." icon="health_and_safety">
-        {monitoring ? (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            <Stat label="Connections" value={`${monitoring.providers?.active ?? 0} / ${monitoring.providers?.total ?? 0}`} sub={`${monitoring.combos?.total ?? 0} combos, ${monitoring.keys?.total ?? 0} keys`} />
-            <Stat label="Database" value={monitoring.health?.db === "ok" ? "OK" : "Error"} sub={`Breakers open: ${monitoring.health?.breakersOpen ?? "?"}`} />
-            <Stat label="Breakers" value={health ? `${health.checks?.breakers?.open ?? 0} open, ${health.checks?.breakers?.halfOpen ?? 0} half` : "-"} sub={health ? `${health.checks?.breakers?.preTrip ?? 0} pre-trip, ${health.checks?.breakers?.total ?? 0} tracked` : ""} />
-            <Stat label="Fastest provider" value={monitoring.fastest ? `${monitoring.fastest.name} (${monitoring.fastest.p50Ms}ms)` : "No data"} sub={monitoring.fastest ? `${monitoring.fastest.samples} samples (7d)` : ""} />
-            <Stat label="Most used" value={monitoring.mostUsed ? `${monitoring.mostUsed.name} (${monitoring.mostUsed.requests})` : "No data"} sub={monitoring.mostUsed ? `${monitoring.mostUsed.tokens.toLocaleString()} tokens (7d)` : ""} />
-            <Stat label="Proxy pools" value={`${monitoring.proxies?.activePools ?? 0} / ${monitoring.proxies?.pools ?? 0}`} sub={`${(monitoring.proxies?.totalProxies || 0).toLocaleString()} proxies`} />
-            <Stat label="Most keys" value={monitoring.mostKeys ? `${monitoring.mostKeys.name} (${monitoring.mostKeys.total})` : "-"} sub="Provider holding the most keys" />
-            <Stat label="Most-used key" value={monitoring.mostUsedKey?.name || "-"} sub={monitoring.mostUsedKey ? `${monitoring.mostUsedKey.requests} requests (7d)` : ""} />
-          </div>
-        ) : (
-          <p className="text-sm text-text-muted">{loading ? "Loading…" : "Monitoring data unavailable."}</p>
-        )}
-      </Card>
+      {activeTab === "traffic" && (
+        <section role="tabpanel" id="admin-panel-traffic" aria-labelledby="admin-tab-traffic" className="flex min-w-0 flex-col gap-4">
+          <SpamRankingClient refreshNonce={trafficRefreshNonce} />
+        </section>
+      )}
 
-      <Card title="Maintenance" subtitle="Each action asks first." icon="build">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {MAINTENANCE_ACTIONS.map((a) => (
+      {activeTab === "security" && (
+        <section role="tabpanel" id="admin-panel-security" aria-labelledby="admin-tab-security" className="flex min-w-0 flex-col gap-4">
+        <Card title="Security center" subtitle="Encryption, lockouts, sessions." icon="shield">
+          <div className="grid gap-3 lg:grid-cols-3">
+            <div className="rounded-xl bg-bg p-4">
+              <div className="flex items-center gap-2">
+                <StatusDot ok={!!enc?.configured} />
+                <h4 className="font-semibold text-text-main">Encryption</h4>
+                <Badge>{enc?.configured ? "Key set" : "Key NOT set"}</Badge>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-text-main">
+                {enc?.configured ? `${enc.encrypted} encrypted` : "Plaintext"}
+              </p>
+              <p className="text-xs text-text-muted">
+                {enc?.configured ? `${enc.plaintext} plaintext across ${enc.connections} connection(s).` : "Set PRO_CREDENTIAL_KEY, restart, then migrate."}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={recheckSecurity} loading={busy === "sec-refresh"}>Re-check</Button>
+                <Link href="/dashboard/profile"><Button variant="outline" size="sm">Encryption settings</Button></Link>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-bg p-4">
+              <div className="flex items-center gap-2">
+                <StatusDot ok={locked.length === 0} />
+                <h4 className="font-semibold text-text-main">Lockouts</h4>
+                <Badge>{locked.length === 0 ? "None locked" : `${locked.length} locked`}</Badge>
+              </div>
+              {loading && !security ? (
+                <p className="mt-2 text-sm text-text-muted">Loading…</p>
+              ) : (security?.lockouts || []).length === 0 ? (
+                <p className="mt-2 text-sm text-text-muted">No failed-login lockouts recorded.</p>
+              ) : (
+                <ul className="mt-2 space-y-1.5">
+                  {(security.lockouts || []).slice(0, 8).map((l) => (
+                    <li key={l.ip} className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="break-all font-mono text-xs text-text-main">{l.ip}</span>
+                      <span className="text-text-muted">{l.locked ? `locked, ${fmtUntil(l.lockUntil)} left` : `not locked, ${l.fails} fail(s)`}, level {l.lockLevel}</span>
+                      {l.locked && (
+                        <Button variant="secondary" size="xs" loading={busy === `unlock-${l.ip}`} onClick={() => unlockIp(l.ip)}>Unlock</Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-bg p-4">
+              <div className="flex items-center gap-2">
+                <StatusDot ok />
+                <h4 className="font-semibold text-text-main">Sessions</h4>
+                <Badge>Epoch {security?.sessions?.tokenVersion ?? "?"}</Badge>
+              </div>
+              <p className="mt-2 text-sm text-text-muted">
+                {security?.sessions?.currentTokenIssuedAt ? `This session started ${fmtAgo(security.sessions.currentTokenIssuedAt)}, expires ${fmtTime(security.sessions.currentTokenExpiresAt)}.` : "Stateless JWTs, one shared epoch."}
+              </p>
+              <div className="mt-3">
+                <Button
+                  variant="danger" size="sm" icon="logout"
+                  loading={busy === "revoke"}
+                  onClick={() => setPending({ id: "revoke-sessions", title: "Revoke all other sessions?", message: "This invalidates every dashboard session except yours. Any other browser or device is logged out immediately. Your own session is re-issued, so you stay logged in." })}
+                >
+                  Revoke other sessions
+                </Button>
+              </div>
+            </div>
+          </div>
+
+        </Card>
+        </section>
+      )}
+
+      {activeTab === "clean" && (
+        <section role="tabpanel" id="admin-panel-clean" aria-labelledby="admin-tab-clean" className="flex min-w-0 flex-col gap-4">
+        <Card title="Maintenance" subtitle="Each action asks first." icon="build">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {MAINTENANCE_ACTIONS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => setPending({ id: a.id, title: a.confirmTitle, message: a.confirmMessage })}
+                className={`flex min-w-0 items-center gap-2 rounded-xl bg-bg px-3 py-3 text-left transition-colors hover:bg-surface-2 ${a.danger ? "border border-red-500/30" : ""}`}
+              >
+                <span className={`material-symbols-outlined shrink-0 text-[20px] ${a.danger ? "text-red-500" : "text-text-muted"}`}>{a.icon}</span>
+                <span className="min-w-0 break-words text-sm font-semibold text-text-main">{a.title}</span>
+              </button>
+            ))}
             <button
-              key={a.id}
               type="button"
-              onClick={() => setPending({ id: a.id, title: a.confirmTitle, message: a.confirmMessage })}
-              className={`flex min-w-0 items-center gap-2 rounded-xl bg-bg px-3 py-3 text-left transition-colors hover:bg-surface-2 ${a.danger ? "border border-red-500/30" : ""}`}
+              onClick={() => setPending({ id: "restart", title: "Restart the app?", message: "This restarts 9router-pro via PM2. In-flight requests are dropped. The app should come back within seconds and this page will poll until the new BUILD_ID answers. Do not restart during a deploy." })}
+              className="flex min-w-0 items-center gap-2 rounded-xl border border-red-500/30 bg-bg px-3 py-3 text-left transition-colors hover:bg-surface-2"
             >
-              <span className={`material-symbols-outlined shrink-0 text-[20px] ${a.danger ? "text-red-500" : "text-text-muted"}`}>{a.icon}</span>
-              <span className="min-w-0 break-words text-sm font-semibold text-text-main">{a.title}</span>
+              <span className="material-symbols-outlined shrink-0 text-[20px] text-red-500">restart_alt</span>
+              <span className="min-w-0 break-words text-sm font-semibold text-text-main">Restart the app</span>
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setPending({ id: "restart", title: "Restart the app?", message: "This restarts 9router-pro via PM2. In-flight requests are dropped. The app should come back within seconds and this page will poll until the new BUILD_ID answers. Do not restart during a deploy." })}
-            className="flex min-w-0 items-center gap-2 rounded-xl border border-red-500/30 bg-bg px-3 py-3 text-left transition-colors hover:bg-surface-2"
-          >
-            <span className="material-symbols-outlined shrink-0 text-[20px] text-red-500">restart_alt</span>
-            <span className="min-w-0 break-words text-sm font-semibold text-text-main">Restart the app</span>
-          </button>
-        </div>
-        {restartState?.phase ? (
-          <p className="mt-3 text-sm text-text-muted">Restart: {restartLabel}{restartState?.buildId ? `, BUILD_ID ${restartState.buildId}` : ""}.</p>
-        ) : null}
-      </Card>
+          </div>
+          {restartState?.phase ? (
+            <p className="mt-3 text-sm text-text-muted">Restart: {restartLabel}{restartState?.buildId ? `, BUILD_ID ${restartState.buildId}` : ""}.</p>
+          ) : null}
+        </Card>
+        </section>
+      )}
 
       <ConfirmModal
         isOpen={!!pending}

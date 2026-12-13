@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/apiError";
 import { createProxyPool } from "@/models";
+import { toPublicProxyPool } from "@/lib/db/repos/proxyPoolsRepo";
+import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_MAX_MUTATE } from "@/lib/auth/dashboardThrottle";
 
 const DENO_V2_API = "https://api.deno.com/v2";
 
@@ -38,21 +40,32 @@ const DENO_RELAY_CODE = `Deno.serve(async (request) => {
       headers: response.headers,
     });
   } catch (error) {
-    return apiErrorResponse(error, { code: "proxy_deploy_relay_failed", message: "Deploy request failed", status: 502 });
+    return new Response(JSON.stringify({ error: "Relay request failed" }), {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    });
   }
 });`;
 
 export async function POST(request) {
+  const throttle = checkDashboardThrottle(request, "proxy-pools/deno-deploy", DASHBOARD_THROTTLE_MAX_MUTATE);
+  if (!throttle.allowed) return dashboardThrottleResponse(throttle.retryAfterSec);
   try {
     const body = await request.json();
-    const denoToken = body.denoToken?.trim();
-    const orgDomain = body.orgDomain?.trim();
-    const projectName = body.projectName?.trim() || `relay-${Date.now().toString(36)}`;
+    const denoToken = typeof body.denoToken === "string" ? body.denoToken.trim() : "";
+    const orgDomain = typeof body.orgDomain === "string" ? body.orgDomain.trim().toLowerCase() : "";
+    const projectName = (typeof body.projectName === "string" ? body.projectName.trim().toLowerCase() : "") || `relay-${Date.now().toString(36)}`;
 
     if (!orgDomain) {
       return NextResponse.json({ error: "Organization domain is required" }, { status: 400 });
     }
 
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(projectName) || projectName.length > 63) {
+      return NextResponse.json({ error: "App name must be lowercase letters, numbers and hyphens" }, { status: 400 });
+    }
+    if (!/^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*$/.test(orgDomain)) {
+      return NextResponse.json({ error: "Organization domain is not valid" }, { status: 400 });
+    }
     if (!denoToken) {
       return NextResponse.json({ error: "Deno Deploy API token is required" }, { status: 400 });
     }
@@ -76,10 +89,11 @@ export async function POST(request) {
           },
         },
       }),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!createAppRes.ok) {
-      const text = await createAppRes.text().catch(() => "");
+      const text = (await createAppRes.text().catch(() => "")).slice(0, 300);
       if (createAppRes.status === 409) {
         return NextResponse.json(
           { error: `App "${projectName}" already exists. Choose a different name.` },
@@ -94,7 +108,7 @@ export async function POST(request) {
 
     const app = await createAppRes.json();
 
-    const deployRes = await fetch(`${DENO_V2_API}/apps/${app.id}/deploy`, {
+    const deployRes = await fetch(`${DENO_V2_API}/apps/${encodeURIComponent(app.id)}/deploy`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -106,14 +120,16 @@ export async function POST(request) {
           },
         },
       }),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!deployRes.ok) {
-      const text = await deployRes.text().catch(() => "");
+      const text = (await deployRes.text().catch(() => "")).slice(0, 300);
       console.error("Deno Deploy error:", deployRes.status, text);
-      await fetch(`${DENO_V2_API}/apps/${app.id}`, {
+      await fetch(`${DENO_V2_API}/apps/${encodeURIComponent(app.id)}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${denoToken}` },
+        signal: AbortSignal.timeout(15000),
       }).catch(() => {});
       return NextResponse.json(
         { error: `Deploy failed (${deployRes.status}): ${text}` },
@@ -132,8 +148,9 @@ export async function POST(request) {
         throw new Error("Deploy timed out after 60 seconds");
       }
       await new Promise((resolve) => setTimeout(resolve, 2000));
-      const statusRes = await fetch(`${DENO_V2_API}/revisions/${revisionId}`, {
+      const statusRes = await fetch(`${DENO_V2_API}/revisions/${encodeURIComponent(revisionId)}`, {
         headers: { Authorization: `Bearer ${denoToken}` },
+        signal: AbortSignal.timeout(15000),
       });
       if (!statusRes.ok) break;
       const statusData = await statusRes.json();
@@ -142,9 +159,10 @@ export async function POST(request) {
     }
 
     if (status !== "succeeded") {
-      await fetch(`${DENO_V2_API}/apps/${app.id}`, {
+      await fetch(`${DENO_V2_API}/apps/${encodeURIComponent(app.id)}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${denoToken}` },
+        signal: AbortSignal.timeout(15000),
       }).catch(() => {});
       return NextResponse.json(
         { error: `Deploy failed with status: ${status}` },
@@ -165,7 +183,7 @@ export async function POST(request) {
       strictProxy: false,
     });
 
-    return NextResponse.json({ proxyPool, deployUrl }, { status: 201 });
+    return NextResponse.json({ proxyPool: toPublicProxyPool(proxyPool), deployUrl }, { status: 201 });
   } catch (error) {
     console.log("Error deploying Deno Deploy relay:", error);
     return apiErrorResponse(error, { code: "deno_deploy_failed", message: "Deploy failed" });

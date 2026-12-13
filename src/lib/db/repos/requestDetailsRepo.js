@@ -5,6 +5,14 @@ const DEFAULT_MAX_RECORDS = 200;
 const DEFAULT_BATCH_SIZE = 20;
 const DEFAULT_FLUSH_INTERVAL_MS = 5000;
 const DEFAULT_MAX_JSON_SIZE = 5 * 1024;
+const MAX_WRITE_BUFFER = 1000;
+
+// Settings/env values arrive untyped: NaN or <=0 here used to poison the
+// prune comparison (delete everything / nothing) or the truncate size.
+function positiveInt(value, fallback) {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
 const CONFIG_CACHE_TTL_MS = 5000;
 
 let cachedConfig = null;
@@ -20,10 +28,10 @@ async function getObservabilityConfig() {
       const enabled = envRequestLogs.toLowerCase() === "true";
       cachedConfig = {
         enabled,
-        maxRecords: settings.observabilityMaxRecords || parseInt(process.env.OBSERVABILITY_MAX_RECORDS || String(DEFAULT_MAX_RECORDS), 10),
-        batchSize: settings.observabilityBatchSize || parseInt(process.env.OBSERVABILITY_BATCH_SIZE || String(DEFAULT_BATCH_SIZE), 10),
-        flushIntervalMs: settings.observabilityFlushIntervalMs || parseInt(process.env.OBSERVABILITY_FLUSH_INTERVAL_MS || String(DEFAULT_FLUSH_INTERVAL_MS), 10),
-        maxJsonSize: (settings.observabilityMaxJsonSize || parseInt(process.env.OBSERVABILITY_MAX_JSON_SIZE || "5", 10)) * 1024,
+        maxRecords: positiveInt(settings.observabilityMaxRecords, positiveInt(process.env.OBSERVABILITY_MAX_RECORDS, DEFAULT_MAX_RECORDS)),
+        batchSize: positiveInt(settings.observabilityBatchSize, positiveInt(process.env.OBSERVABILITY_BATCH_SIZE, DEFAULT_BATCH_SIZE)),
+        flushIntervalMs: positiveInt(settings.observabilityFlushIntervalMs, positiveInt(process.env.OBSERVABILITY_FLUSH_INTERVAL_MS, DEFAULT_FLUSH_INTERVAL_MS)),
+        maxJsonSize: positiveInt(settings.observabilityMaxJsonSize, positiveInt(process.env.OBSERVABILITY_MAX_JSON_SIZE, 5)) * 1024,
       };
       cachedConfigTs = Date.now();
       return cachedConfig;
@@ -36,10 +44,10 @@ async function getObservabilityConfig() {
 
     cachedConfig = {
       enabled,
-      maxRecords: settings.observabilityMaxRecords || parseInt(process.env.OBSERVABILITY_MAX_RECORDS || String(DEFAULT_MAX_RECORDS), 10),
-      batchSize: settings.observabilityBatchSize || parseInt(process.env.OBSERVABILITY_BATCH_SIZE || String(DEFAULT_BATCH_SIZE), 10),
-      flushIntervalMs: settings.observabilityFlushIntervalMs || parseInt(process.env.OBSERVABILITY_FLUSH_INTERVAL_MS || String(DEFAULT_FLUSH_INTERVAL_MS), 10),
-      maxJsonSize: (settings.observabilityMaxJsonSize || parseInt(process.env.OBSERVABILITY_MAX_JSON_SIZE || "5", 10)) * 1024,
+      maxRecords: positiveInt(settings.observabilityMaxRecords, positiveInt(process.env.OBSERVABILITY_MAX_RECORDS, DEFAULT_MAX_RECORDS)),
+      batchSize: positiveInt(settings.observabilityBatchSize, positiveInt(process.env.OBSERVABILITY_BATCH_SIZE, DEFAULT_BATCH_SIZE)),
+      flushIntervalMs: positiveInt(settings.observabilityFlushIntervalMs, positiveInt(process.env.OBSERVABILITY_FLUSH_INTERVAL_MS, DEFAULT_FLUSH_INTERVAL_MS)),
+      maxJsonSize: positiveInt(settings.observabilityMaxJsonSize, positiveInt(process.env.OBSERVABILITY_MAX_JSON_SIZE, 5)) * 1024,
     };
   } catch {
     cachedConfig = {
@@ -150,6 +158,12 @@ export async function saveRequestDetail(detail) {
   if (!config.enabled) {return;}
 
   writeBuffer.push(detail);
+  // Bounded: if flushes stall (DB busy/down) the buffer must not grow
+  // without limit in a long-lived process. Oldest details drop first —
+  // observability data, newest is the most useful.
+  if (writeBuffer.length > MAX_WRITE_BUFFER) {
+    writeBuffer.splice(0, writeBuffer.length - MAX_WRITE_BUFFER);
+  }
 
   // Trigger immediate flush if batch threshold reached.
   // flushToDatabase() drains entire buffer in a loop, so all pushes during await are persisted.

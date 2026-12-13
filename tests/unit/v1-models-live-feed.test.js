@@ -83,9 +83,10 @@ describe("/v1/models live-feed limits", () => {
       context_length: 262144,
       max_completion_tokens: 32768,
     });
-    // The feed is fetched once, at the gateway's /models, with the
-    // connection's key and the cross-instance loop-breaker header.
-    expect(fetchStub).toHaveBeenCalledTimes(1);
+    // The gateway feed is fetched at its /models with the connection's
+    // key and the cross-instance loop-breaker header. (Registry
+    // modelsFetcher feeds for no-auth providers fetch too.)
+    expect(fetchStub.mock.calls.some(([u]) => u === `${BASE_URL}/models`)).toBe(true);
     const [url, options] = fetchStub.mock.calls[0];
     expect(url).toBe(`${BASE_URL}/models`);
     expect(options.headers.Authorization).toBe(`Bearer ${API_KEY}`);
@@ -159,7 +160,8 @@ describe("/v1/models live-feed limits", () => {
     db.getCombos.mockResolvedValue([]);
     await buildModelsList(["llm"]);
     await buildModelsList(["llm"]);
-    expect(fetchStub).toHaveBeenCalledTimes(1);
+    const gatewayCalls = fetchStub.mock.calls.filter(([u]) => u === `${BASE_URL}/models`);
+    expect(gatewayCalls).toHaveLength(1);
   });
 
   it("skipDynamicFetch never touches the network and keeps static values", async () => {

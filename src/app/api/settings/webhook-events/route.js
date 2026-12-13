@@ -29,7 +29,7 @@ export async function GET() {
 export async function POST(request) {
   try {
     const raw = await request.json().catch(() => ({}));
-    if (!raw || typeof raw.events !== "object" || Array.isArray(raw.events)) {
+    if (!raw || !raw.events || typeof raw.events !== "object" || Array.isArray(raw.events)) {
       return NextResponse.json({ error: "events object required" }, { status: 400 });
     }
     const events = normalizeWebhookEventsConfig(raw.events);

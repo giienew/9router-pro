@@ -68,6 +68,7 @@ export default function ProxyPoolsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
   const relayMenuRef = useRef(null);
+  const fetchSeqRef = useRef(0);
   const notify = useNotificationStore();
 
   useEffect(() => {
@@ -83,6 +84,7 @@ export default function ProxyPoolsPage() {
   }, [showRelayMenu]);
 
   const fetchProxyPools = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     try {
       const params = new URLSearchParams({
         includeUsage: "true",
@@ -92,8 +94,11 @@ export default function ProxyPoolsPage() {
       if (appliedSearch) params.set("search", appliedSearch);
       if (statusFilter !== "all") params.set("status", statusFilter);
       const res = await fetch(`/api/proxy-pools?${params}`, { cache: "no-store" });
-      const data = await res.json();
-      if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (seq !== fetchSeqRef.current) return; // a newer fetch superseded this one
+      if (!res.ok) {
+        notify.error(errorText(data, "Failed to load proxy pools"));
+      } else {
         setProxyPools(data.proxyPools || []);
         setTotal(data.total ?? 0);
         setActiveCount(data.activeCount ?? 0);
@@ -104,10 +109,12 @@ export default function ProxyPoolsPage() {
         if (page > totalPages) setPage(totalPages);
       }
     } catch (error) {
+      if (seq === fetchSeqRef.current) notify.error("Failed to load proxy pools");
       console.log("Error fetching proxy pools:", error);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- notify identity changes per toast; depending on it refetches (and loops on load errors)
   }, [page, pageSize, appliedSearch, statusFilter]);
 
   useEffect(() => {
@@ -170,10 +177,11 @@ export default function ProxyPoolsPage() {
         notify.success(editingProxyPool ? "Proxy pool updated" : "Proxy pool created");
       } else {
         const data = await res.json();
-        notify.error(data.error || "Failed to save proxy pool");
+        notify.error(errorText(data, "Failed to save proxy pool"));
       }
     } catch (error) {
       console.log("Error saving proxy pool:", error);
+      notify.error("Failed to save proxy pool");
     } finally {
       setSaving(false);
     }
@@ -198,7 +206,7 @@ export default function ProxyPoolsPage() {
           if (res.status === 409) {
             notify.warning(`Cannot delete: ${data.boundConnectionCount || 0} connection(s) are still using this pool.`);
           } else {
-            notify.error(data.error || "Failed to delete proxy pool");
+            notify.error(errorText(data, "Failed to delete proxy pool"));
           }
         } catch (error) {
           console.log("Error deleting proxy pool:", error);
@@ -215,12 +223,13 @@ export default function ProxyPoolsPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        notify.error(data.error || "Failed to test proxy");
+        notify.error(errorText(data, "Failed to test proxy"));
         return;
       }
 
       await fetchProxyPools();
-      notify.success(data.ok ? "Proxy test passed" : "Proxy test failed");
+      if (data.ok) notify.success("Proxy test passed");
+      else notify.warning(`Proxy test failed${data.error ? `: ${String(data.error).slice(0, 200)}` : ""}`);
     } catch (error) {
       console.log("Error testing proxy pool:", error);
       notify.error("Failed to test proxy");
@@ -265,26 +274,36 @@ export default function ProxyPoolsPage() {
         if (appliedSearch) params.set("search", appliedSearch);
         if (statusFilter !== "all") params.set("status", statusFilter);
         const res = await fetch(`/api/proxy-pools?${params}`, { cache: "no-store" });
-        const data = await res.json();
-        targets = res.ok ? (data.ids || []) : [];
-      } catch { targets = []; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          notify.error(errorText(data, "Failed to load proxy pools"));
+          return;
+        }
+        targets = data.ids || [];
+      } catch {
+        notify.error("Failed to load proxy pools");
+        return;
+      }
     }
     if (targets.length === 0) return;
     setBulkBusy(true);
     try {
-      let ok = 0; let failed = 0;
-      for (const id of targets) {
-        try {
-          const res = await fetch(`/api/proxy-pools/${id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ isActive }),
-          });
-          if (res.ok) ok += 1; else failed += 1;
-        } catch { failed += 1; }
+      // One bulk request, not one PUT per pool (1000+ sequential requests).
+      const res = await fetch("/api/proxy-pools/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: targets, isActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify.error(errorText(data, "Failed to update proxy pools"));
+        return;
       }
       await fetchProxyPools();
-      notify.success(`${isActive ? "Activated" : "Deactivated"} ${ok}${failed ? `, failed ${failed}` : ""}`);
+      const changed = data.changed ?? 0;
+      notify.success(`${isActive ? "Activated" : "Deactivated"} ${changed}${changed < targets.length ? `, ${targets.length - changed} not found` : ""}`);
+    } catch {
+      notify.error("Failed to update proxy pools");
     } finally {
       setBulkBusy(false);
     }
@@ -294,23 +313,26 @@ export default function ProxyPoolsPage() {
     if (selectedIds.length === 0) return;
     setConfirmState({
       title: "Delete Proxy Pools",
-      message: `Delete ${selectedIds.length} proxy pool(s)?`,
+      message: `Delete ${selectedIds.length} proxy pool(s)? Pools still bound to a connection are kept.`,
       onConfirm: async () => {
         setConfirmState(null);
         setBulkBusy(true);
         try {
-          let ok = 0; let blocked = 0; let failed = 0;
-          for (const id of selectedIds) {
-            try {
-              const res = await fetch(`/api/proxy-pools/${id}`, { method: "DELETE" });
-              if (res.ok) ok += 1;
-              else if (res.status === 409) blocked += 1;
-              else failed += 1;
-            } catch { failed += 1; }
+          const res = await fetch("/api/proxy-pools/bulk", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids: selectedIds, delete: true }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            notify.error(errorText(data, "Failed to delete proxy pools"));
+            return;
           }
           await fetchProxyPools();
           clearSelection();
-          notify.success(`Deleted ${ok}${blocked ? `, ${blocked} bound` : ""}${failed ? `, ${failed} failed` : ""}`);
+          notify.success(`Deleted ${data.deleted ?? 0}${data.skippedBound ? `, ${data.skippedBound} bound (kept)` : ""}`);
+        } catch {
+          notify.error("Failed to delete proxy pools");
         } finally {
           setBulkBusy(false);
         }
@@ -338,6 +360,7 @@ export default function ProxyPoolsPage() {
         return;
       }
       await fetchProxyPools();
+      clearSelection();
       notify.success(`Deleted ${data.deleted} failed proxies${data.skippedBound ? `, ${data.skippedBound} kept (still bound)` : ""}`);
     } catch {
       notify.error("Failed to delete failed proxies");
@@ -359,10 +382,12 @@ export default function ProxyPoolsPage() {
 
   const watchHealthJob = useCallback(() => {
     stopHealthPolling();
+    let pollErrors = 0;
     healthPollRef.current = setInterval(async () => {
       try {
         const res = await fetch("/api/proxy-pools/test-all", { cache: "no-store" });
         const state = await res.json();
+        pollErrors = 0;
         setHealthProgress({ current: state.done || 0, total: state.total || 0 });
         if (!state.running) {
           stopHealthPolling();
@@ -381,16 +406,22 @@ export default function ProxyPoolsPage() {
           }
         }
       } catch {
-        stopHealthPolling();
-        setHealthChecking(false);
+        // One dropped poll (phone network) must not abandon a job that is
+        // still running server-side; give up only after repeated failures.
+        pollErrors += 1;
+        if (pollErrors >= 3) {
+          stopHealthPolling();
+          setHealthChecking(false);
+          notify.error("Lost track of the health check; refresh to see results");
+        }
       }
     }, 2000);
   }, [fetchProxyPools, notify, confirmDeleteFailed]);
 
   // Server-side health check: one POST starts a background job on the server
   // (selected pools when a selection exists, otherwise every pool) and the
-  // page polls its progress. Tested pools update in place: alive stay/become
-  // active, dead are deactivated and marked failed.
+  // page polls its progress. A test only records testStatus/lastError; it
+  // never flips the operator's manual active toggle.
   const handleHealthCheck = async () => {
     if (total === 0) return;
     try {
@@ -401,7 +432,11 @@ export default function ProxyPoolsPage() {
       });
       const state = await res.json();
       if (!res.ok) {
-        notify.error(state.error || "Failed to start health check");
+        notify.error(errorText(state, "Failed to start health check"));
+        return;
+      }
+      if (!state.running && (state.total || 0) === 0) {
+        notify.warning("No proxy pools matched the health check");
         return;
       }
       setHealthChecking(true);
@@ -515,6 +550,11 @@ export default function ProxyPoolsPage() {
       setBatchFileError("Please select valid .txt files");
       return;
     }
+    const totalBytes = txtFiles.reduce((sum, file) => sum + (file.size || 0), 0);
+    if (totalBytes > 5_000_000) {
+      setBatchFileError("Files too large (max 5 MB total)");
+      return;
+    }
     try {
       const parts = [];
       for (const file of txtFiles) {
@@ -607,7 +647,8 @@ export default function ProxyPoolsPage() {
       const data = await res.json();
       if (res.ok) {
         await fetchProxyPools();
-        closeVercelModal();
+        setVercelForm({ vercelToken: "", projectName: "vercel-relay" });
+        setShowVercelModal(false);
         notify.success(`Deployed: ${data.deployUrl}`);
       } else {
         notify.error(errorText(data, "Deploy failed"));
@@ -632,7 +673,8 @@ export default function ProxyPoolsPage() {
       const data = await res.json();
       if (res.ok) {
         await fetchProxyPools();
-        closeCloudflareModal();
+        setCloudflareForm({ accountId: "", apiToken: "", projectName: "cloudflare-relay" });
+        setShowCloudflareModal(false);
         notify.success(`Deployed: ${data.deployUrl}`);
       } else {
         notify.error(errorText(data, "Deploy failed"));
@@ -657,7 +699,8 @@ export default function ProxyPoolsPage() {
       const data = await res.json();
       if (res.ok) {
         await fetchProxyPools();
-        closeDenoModal();
+        setDenoForm({ denoToken: "", orgDomain: "", projectName: "" });
+        setShowDenoModal(false);
         notify.success(`Deployed: ${data.deployUrl}`);
       } else {
         notify.error(errorText(data, "Deploy failed"));
@@ -682,7 +725,8 @@ export default function ProxyPoolsPage() {
       const data = await res.json();
       if (res.ok) {
         await fetchProxyPools();
-        closeNetlifyModal();
+        setNetlifyForm({ netlifyToken: "", projectName: "netlify-relay" });
+        setShowNetlifyModal(false);
         notify.success(`Deployed: ${data.deployUrl}`);
       } else {
         notify.error(errorText(data, "Deploy failed"));
@@ -755,52 +799,35 @@ export default function ProxyPoolsPage() {
     });
 
     if (invalidLines.length > 0) {
-      notify.error(`Invalid proxy format:\n${invalidLines.join("\n")}`);
+      const shown = invalidLines.slice(0, 10).join("\n");
+      const more = invalidLines.length > 10 ? `\n…and ${invalidLines.length - 10} more` : "";
+      notify.error(`Invalid proxy format:\n${shown}${more}`);
+      return;
+    }
+    if (parsedEntries.length > 5000) {
+      notify.error("Too many proxies (max 5000 per import)");
       return;
     }
 
     setImporting(true);
     try {
-      // Dedupe against the full set, not just the current page.
-      const allRes = await fetch("/api/proxy-pools", { cache: "no-store" });
-      const allData = await allRes.json();
-      const existingKeys = new Set(
-        (allData.proxyPools || []).map((pool) => `${(pool.proxyUrl || "").trim()}|||${(pool.noProxy || "").trim()}`)
-      );
-
-      let created = 0;
-      let skipped = 0;
-      let failed = 0;
-
-      for (const entry of parsedEntries) {
-        const dedupeKey = `${entry.proxyUrl}|||`;
-        if (existingKeys.has(dedupeKey)) {
-          skipped += 1;
-          continue;
-        }
-
-        const res = await fetch("/api/proxy-pools", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: entry.name,
-            proxyUrl: entry.proxyUrl,
-            noProxy: "",
-            isActive: true,
-          }),
-        });
-
-        if (res.ok) {
-          created += 1;
-          existingKeys.add(dedupeKey);
-        } else {
-          failed += 1;
-        }
+      const res = await fetch("/api/proxy-pools/bulk-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entries: parsedEntries.map((entry) => ({ name: entry.name, proxyUrl: entry.proxyUrl })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify.error(errorText(data, "Batch import failed"));
+        return;
       }
-
       await fetchProxyPools();
       setShowBatchImportModal(false);
-      notify.success(`Batch import completed: Created ${created}, Skipped ${skipped}, Failed ${failed}`);
+      setBatchImportText("");
+      setBatchFileInfo(null);
+      notify.success(`Batch import completed: Created ${data.created ?? 0}, Skipped ${data.skipped ?? 0}, Failed ${data.failed ?? 0}`);
     } catch (error) {
       console.log("Error batch importing proxies:", error);
       notify.error("Batch import failed");
@@ -952,6 +979,20 @@ export default function ProxyPoolsPage() {
           </div>
         </div>
 
+        {healthChecking && healthProgress.total > 0 && (
+          <div className="mb-4" role="progressbar" aria-valuemin={0} aria-valuemax={healthProgress.total} aria-valuenow={healthProgress.current} aria-label="Health check progress">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+              <div
+                className="h-full rounded-full bg-primary transition-[width] duration-500"
+                style={{ width: `${Math.min(100, Math.round((healthProgress.current / healthProgress.total) * 100))}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[11px] text-text-muted">
+              Checking {healthProgress.current}/{healthProgress.total} proxies…
+            </p>
+          </div>
+        )}
+
         {(selectedIds.length > 0 || healthChecking) && (
           <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
             <span className="material-symbols-outlined text-[18px] text-primary">checklist</span>
@@ -994,6 +1035,7 @@ export default function ProxyPoolsPage() {
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   <input
                     type="checkbox"
+                    aria-label={`Select ${pool.name}`}
                     checked={selectedIds.includes(pool.id)}
                     onChange={() => toggleSelect(pool.id)}
                     className="mt-1 size-4 shrink-0 rounded border-black/20 dark:border-white/20"
@@ -1007,17 +1049,11 @@ export default function ProxyPoolsPage() {
                     <Badge variant={pool.isActive ? "success" : "default"} size="sm">
                       {pool.isActive ? "active" : "inactive"}
                     </Badge>
-                    {pool.type === "vercel" && (
-                      <Badge variant="default" size="sm">vercel relay</Badge>
+                    {pool.type && pool.type !== "http" && (
+                      <Badge variant="default" size="sm">{pool.type} relay</Badge>
                     )}
-                    {pool.type === "cloudflare" && (
-                      <Badge variant="default" size="sm">cloudflare relay</Badge>
-                    )}
-                    {pool.type === "deno" && (
-                      <Badge variant="default" size="sm">deno relay</Badge>
-                    )}
-                    {pool.type === "netlify" && (
-                      <Badge variant="default" size="sm">netlify relay</Badge>
+                    {pool.strictProxy && (
+                      <Badge variant="warning" size="sm">strict</Badge>
                     )}
                     <Badge variant="default" size="sm">
                       {pool.boundConnectionCount || 0} bound
@@ -1027,7 +1063,7 @@ export default function ProxyPoolsPage() {
                   {pool.noProxy ? (
                     <p className="text-xs text-text-muted truncate">No proxy: {pool.noProxy}</p>
                   ) : null}
-                  <p className="text-[11px] text-text-muted mt-1">
+                  <p className="text-[11px] text-text-muted mt-1 break-words">
                     Last tested: {formatDateTime(pool.lastTestedAt)}
                     {pool.lastError ? ` · ${pool.lastError}` : ""}
                   </p>
@@ -1045,6 +1081,7 @@ export default function ProxyPoolsPage() {
                     onClick={() => handleTest(pool.id)}
                     className="p-2 rounded hover:bg-black/5 dark:hover:bg-white/5 text-text-muted hover:text-primary"
                     title="Test proxy"
+                    aria-label="Test proxy"
                     disabled={testingId === pool.id}
                   >
                     <span
@@ -1058,6 +1095,7 @@ export default function ProxyPoolsPage() {
                     onClick={() => openEditModal(pool)}
                     className="p-2 rounded hover:bg-black/5 dark:hover:bg-white/5 text-text-muted hover:text-primary"
                     title="Edit"
+                    aria-label="Edit"
                   >
                     <span className="material-symbols-outlined text-[18px]">edit</span>
                   </button>
@@ -1065,6 +1103,7 @@ export default function ProxyPoolsPage() {
                     onClick={() => handleDelete(pool)}
                     className="p-2 rounded hover:bg-red-500/10 text-red-500"
                     title="Delete"
+                    aria-label="Delete"
                   >
                     <span className="material-symbols-outlined text-[18px]">delete</span>
                   </button>
@@ -1400,6 +1439,9 @@ export default function ProxyPoolsPage() {
             value={formData.proxyUrl}
             onChange={(e) => setFormData((prev) => ({ ...prev, proxyUrl: e.target.value }))}
             placeholder="http://127.0.0.1:7897"
+            hint={editingProxyPool && formData.proxyUrl.includes(":***@")
+              ? "Password is hidden. Leave the URL unchanged to keep it, or paste the full URL to replace it."
+              : undefined}
           />
           <Input
             label="No Proxy"

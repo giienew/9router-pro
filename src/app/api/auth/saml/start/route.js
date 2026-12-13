@@ -5,9 +5,10 @@ import { buildSamlAuthorizeUrl, getSamlBaseUrl, isSamlConfigured } from "@/lib/a
 import { shouldSetSecureCookie } from "@/lib/auth/secureCookie";
 
 export async function GET(request) {
-  const settings = await getSettings();
-  const origin = getSamlBaseUrl(request, settings);
+  let origin;
   try {
+    const settings = await getSettings();
+    origin = getSamlBaseUrl(request, settings);
     if (!isSamlConfigured(settings)) {
       return NextResponse.redirect(new URL("/login?error=saml_not_configured", origin));
     }
@@ -25,8 +26,11 @@ export async function GET(request) {
 
     return NextResponse.redirect(authorizeUrl);
   } catch (error) {
+    // Raw messages can carry IdP/config internals into browser history
+    // and logs via the redirect URL; log server-side, send a stable code.
+    console.error("[auth:saml-start]", error);
     return NextResponse.redirect(
-      new URL(`/login?error=${encodeURIComponent(error.message || "saml_start_failed")}`, origin)
+      new URL("/login?error=saml_start_failed", origin || new URL(request.url).origin)
     );
   }
 }

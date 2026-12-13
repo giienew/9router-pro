@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { getApiKeyById, isKeyExpired } from "@/lib/localDb";
 import { getInternalHeaders } from "@/app/api/models/test/ping";
-import { checkDashboardThrottle, DASHBOARD_THROTTLE_MAX_TEST } from "@/lib/auth/dashboardThrottle";
+import { checkDashboardThrottle } from "@/lib/auth/dashboardThrottle";
 import { enforceKeyAccess } from "@/sse/services/keyAccess.js";
 import { UPDATER_CONFIG } from "@/shared/constants/config";
+import { extractUpstreamError, validateBasicChatRequest } from "@/lib/basicChat";
 
 // POST /api/basic-chat/completions — stream one Basic Chat turn through /v1, server-side.
 //
@@ -29,8 +30,13 @@ import { UPDATER_CONFIG } from "@/shared/constants/config";
 // / per-model rate limits do not apply to the chat call, and usage is not
 // attributed to the key (the internal token is unrestricted and
 // unresolvable to a key record).
+
+// Chat is interactive, not a bulk test: the shared test throttle (10/min)
+// cut off normal back-and-forth. Still bounded per IP.
+const BASIC_CHAT_THROTTLE_MAX = Number(process.env.BASIC_CHAT_THROTTLE_MAX || 60) || 60;
+
 export async function POST(request) {
-  const throttle = checkDashboardThrottle(request, "basic-chat/completions", DASHBOARD_THROTTLE_MAX_TEST);
+  const throttle = checkDashboardThrottle(request, "basic-chat/completions", BASIC_CHAT_THROTTLE_MAX);
   if (!throttle.allowed) {
     return NextResponse.json(
       { error: "Too many messages. Please wait a moment and try again." },
@@ -38,16 +44,14 @@ export async function POST(request) {
     );
   }
   try {
-    const { keyId, model, messages } = await request.json().catch(() => ({}));
-    if (!keyId || typeof keyId !== "string") {
-      return NextResponse.json({ error: "keyId required" }, { status: 400 });
+    // Bounded + normalized: roles, content parts, sizes, and only
+    // role/content forwarded (see @/lib/basicChat). The whole transcript
+    // used to be passed through unchecked, however large.
+    const validated = validateBasicChatRequest(await request.json().catch(() => null));
+    if (validated.error) {
+      return NextResponse.json({ error: validated.error }, { status: 400 });
     }
-    if (!model || typeof model !== "string" || !model.trim()) {
-      return NextResponse.json({ error: "Model required" }, { status: 400 });
-    }
-    if (!Array.isArray(messages) || messages.length === 0) {
-      return NextResponse.json({ error: "messages required" }, { status: 400 });
-    }
+    const { keyId, model, messages } = validated;
     const record = await getApiKeyById(keyId);
     if (!record) {
       return NextResponse.json({ error: "Key not found" }, { status: 404 });
@@ -70,7 +74,7 @@ export async function POST(request) {
         allow: record.access.allow || [],
         _sets: null,
       };
-      const denied = await enforceKeyAccess(ctx, model.trim());
+      const denied = await enforceKeyAccess(ctx, model);
       if (denied) return denied;
     }
     const headers = await getInternalHeaders();
@@ -79,7 +83,7 @@ export async function POST(request) {
       method: "POST",
       headers,
       body: JSON.stringify({
-        model: model.trim(),
+        model,
         stream: true,
         messages,
       }),
@@ -90,16 +94,28 @@ export async function POST(request) {
     });
     if (!res.ok || !res.body) {
       const detail = await res.text().catch(() => "");
-      let message = `HTTP ${res.status}`;
-      try {
-        const parsed = JSON.parse(detail);
-        message = parsed?.error?.message || parsed?.error || message;
-      } catch {
-        if (detail) message = detail;
+      return NextResponse.json(
+        { error: extractUpstreamError(detail, res.status) },
+        { status: res.status || 502 }
+      );
+    }
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("text/event-stream")) {
+      // A 200 that is not SSE (JSON completion or a JSON error some lanes
+      // return with 200) must not be relabeled as an event stream — the
+      // client parser would find no data: lines and show an empty
+      // "successful" reply. Forward JSON as JSON; anything else is an
+      // upstream failure with a bounded message.
+      const detail = await res.text().catch(() => "");
+      if (contentType.includes("application/json")) {
+        return new Response(detail, {
+          status: 200,
+          headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+        });
       }
       return NextResponse.json(
-        { error: typeof message === "string" ? message : JSON.stringify(message) },
-        { status: res.status || 502 }
+        { error: extractUpstreamError(detail, 502) },
+        { status: 502 }
       );
     }
     return new Response(res.body, {
@@ -108,6 +124,8 @@ export async function POST(request) {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache, no-transform",
         Connection: "keep-alive",
+        // Keep reverse proxies from buffering the stream into one blob.
+        "X-Accel-Buffering": "no",
       },
     });
   } catch (err) {
@@ -115,6 +133,7 @@ export async function POST(request) {
       // Client disconnected mid-stream; nothing left to answer.
       return new Response(null, { status: 499 });
     }
-    return NextResponse.json({ error: err?.message || "Chat failed" }, { status: 500 });
+    console.error("Basic chat completions failed:", err);
+    return NextResponse.json({ error: "Chat failed" }, { status: 500 });
   }
 }

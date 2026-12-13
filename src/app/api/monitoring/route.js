@@ -1,4 +1,5 @@
 import os from "node:os";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { NextResponse } from "next/server";
 import { getAdapter } from "@/lib/db/driver.js";
@@ -28,6 +29,15 @@ export function __clearMonitoringCache() {
   const had = cache ? 1 : 0;
   cache = null;
   return had;
+}
+
+function memAvailableBytes() {
+  try {
+    const m = readFileSync("/proc/meminfo", "utf8").match(/^MemAvailable:\s+(\d+)\s+kB/m);
+    return m ? Number(m[1]) * 1024 : null;
+  } catch {
+    return null;
+  }
 }
 
 function getDisk() {
@@ -69,7 +79,9 @@ export async function GET() {
         cpuCores: cpus.length || null,
         load: os.loadavg(),
         memTotalBytes: os.totalmem(),
-        memFreeBytes: os.freemem(),
+        // Linux MemAvailable (free + reclaimable cache) — os.freemem()
+        // alone makes RAM look nearly full on any busy VPS.
+        memFreeBytes: memAvailableBytes() ?? os.freemem(),
         disk: getDisk(),
         uptimeSec: Math.floor(os.uptime()),
         appUptimeSec: Math.floor(process.uptime()),

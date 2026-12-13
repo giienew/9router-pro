@@ -5,6 +5,7 @@ import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 import { getMeta, setMeta } from "../helpers/metaStore.js";
 import { emitUsageWebhook, maskApiKeyForWebhook } from "@/lib/webhookEvents.js";
 import { maskApiKey } from "@/shared/utils/maskApiKey.js";
+import { hashApiKey, isHashedApiKey, parseHashedApiKey } from "@/shared/utils/apiKey.js";
 import { countryFlag } from "@/shared/utils/clientMeta.js";
 
 // Output bucket key for byApiKey stats. The full API key must never leave the
@@ -93,7 +94,12 @@ function aggregateEntryToDay(day, entry) {
   addToCounter(day.byModel, modelKey, { ...vals, meta: { rawModel: entry.model, provider: entry.provider } });
 
   if (entry.connectionId) {
-    addToCounter(day.byAccount, entry.connectionId, { ...vals, meta: { rawModel: entry.model, provider: entry.provider } });
+    // Keyed per model|provider like byModel: keying by connectionId alone
+    // collapsed every model on the connection into one bucket whose
+    // rawModel meta was whichever model wrote last. The reader splits the
+    // first segment back out and still accepts legacy bare-connectionId
+    // keys from older daily blobs.
+    addToCounter(day.byAccount, `${entry.connectionId}|${entry.model}|${entry.provider || "unknown"}`, { ...vals, meta: { rawModel: entry.model, provider: entry.provider } });
   }
 
   // m2: rollup keys store the output bucket (mask + sha256-10), never the
@@ -135,7 +141,6 @@ async function getConnectionMapCached() {
 
 async function ensureRingInitialized() {
   if (recentRing.initialized) return;
-  recentRing.initialized = true;
   try {
     const db = await getAdapter();
     const rows = db.all(`SELECT timestamp, provider, model, connectionId, apiKey, endpoint, cost, status, tokens, meta FROM usageHistory ORDER BY id DESC LIMIT ?`, [RING_CAP]);
@@ -150,6 +155,9 @@ async function ensureRingInitialized() {
         apiKeyMasked: m.apiKeyMasked || maskApiKey(r.apiKey),
       };
     });
+    // Mark initialized only after a successful load: a transient DB error
+    // at startup used to leave Recent Requests empty until process restart.
+    recentRing.initialized = true;
   } catch {}
 }
 
@@ -269,15 +277,39 @@ export async function saveRequestUsage(entry) {
   try {
     const db = await getAdapter();
 
-    if (!entry.timestamp) entry.timestamp = new Date().toISOString();
+    // Normalize the timestamp to ISO-Z and repair garbage values: a
+    // non-ISO string breaks every lexicographic range/prune comparison
+    // (an unparseable timestamp never prunes), and getLocalDateKey would
+    // file the rollup under a "NaN-NaN-NaN" dateKey.
+    const parsedTs = entry.timestamp ? new Date(entry.timestamp) : null;
+    entry.timestamp = parsedTs && !Number.isNaN(parsedTs.getTime())
+      ? parsedTs.toISOString()
+      : new Date().toISOString();
+    // Presented keys are stored trimmed so hash attribution (exact-match
+    // digest) and the bucket key (which trims) agree on one form.
+    if (typeof entry.apiKey === "string") entry.apiKey = entry.apiKey.trim() || null;
+    // Clamp token counts at the write boundary: a provider reporting
+    // negative/NaN usage must not subtract from totals, quotas or cost.
+    // The sanitized copy feeds the columns, the JSON blob and the daily
+    // rollup alike so the three never diverge.
+    if (entry.tokens && typeof entry.tokens === "object") {
+      const clean = { ...entry.tokens };
+      for (const f of ["prompt_tokens", "input_tokens", "completion_tokens", "output_tokens", "cached_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "total_tokens"]) {
+        if (clean[f] !== undefined) {
+          const n = Number(clean[f]);
+          clean[f] = Number.isFinite(n) && n > 0 ? n : 0;
+        }
+      }
+      entry.tokens = clean;
+    }
     // Cost override (G9): modalities whose spend is USD-per-call, not
     // tokens (web search/fetch costPerQuery), have no token price to
     // calculate from — the caller supplies the USD cost directly so cost
     // quotas count it. Token-priced callers omit it and keep the
     // calculated cost exactly as before.
     entry.cost = Number.isFinite(entry.costOverride)
-      ? entry.costOverride
-      : await calculateCost(entry.provider, entry.model, entry.tokens);
+      ? Math.max(0, entry.costOverride)
+      : Math.max(0, await calculateCost(entry.provider, entry.model, entry.tokens) || 0);
 
     const tokens = entry.tokens || {};
     const promptTokens = tokens.prompt_tokens || tokens.input_tokens || 0;
@@ -437,6 +469,61 @@ export async function getKeyUsageBreakdown({ rawKey = null, startDate = null, en
   if (endDate) { conds.push("timestamp <= ?"); params.push(new Date(endDate).toISOString()); }
   const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
 
+  // Hashed stored key (audit item 3): usageHistory.apiKey holds the
+  // PLAINTEXT key the client presented, but the by-key route resolves a
+  // keyId to the stored value — now a `sha256:...` hash. `WHERE apiKey = ?`
+  // would match nothing and the breakdown would read 0 (same bug class
+  // keyQuotaRepo already handles). Aggregate in SQL grouped by the
+  // distinct presented key first, so JS only hashes once per distinct
+  // key/combo instead of scanning every row.
+  if (rawKey && isHashedApiKey(rawKey)) {
+    const dateConds = [];
+    const dateParams = [];
+    if (startDate) { dateConds.push("timestamp >= ?"); dateParams.push(new Date(startDate).toISOString()); }
+    if (endDate) { dateConds.push("timestamp <= ?"); dateParams.push(new Date(endDate).toISOString()); }
+    const dateWhere = dateConds.length ? `WHERE ${dateConds.join(" AND ")}` : "";
+    const grouped = db.all(
+      `SELECT apiKey, provider, model, endpoint, COUNT(*) AS requests,
+         COALESCE(SUM(COALESCE(promptTokens, 0)), 0) AS promptTokens,
+         COALESCE(SUM(COALESCE(completionTokens, 0)), 0) AS completionTokens,
+         COALESCE(SUM(COALESCE(cost, 0)), 0) AS cost
+       FROM usageHistory ${dateWhere} GROUP BY apiKey, provider, model, endpoint`,
+      dateParams
+    );
+    const matchCache = new Map();
+    const matches = (presented) => {
+      if (!presented || typeof presented !== "string") return false;
+      if (!matchCache.has(presented)) {
+        const t = presented.trim();
+        matchCache.set(presented, presented === rawKey || hashApiKey(presented) === rawKey || (t !== presented && hashApiKey(t) === rawKey));
+      }
+      return matchCache.get(presented);
+    };
+    const totals = { requests: 0, promptTokens: 0, completionTokens: 0, cost: 0 };
+    const modelMap = new Map(); const providerMap = new Map(); const endpointMap = new Map();
+    const bump = (map, key, init, r) => {
+      if (!map.has(key)) map.set(key, { ...init, requests: 0, promptTokens: 0, completionTokens: 0, cost: 0 });
+      const e = map.get(key);
+      e.requests += r.requests || 0; e.promptTokens += r.promptTokens || 0;
+      e.completionTokens += r.completionTokens || 0; e.cost += r.cost || 0;
+    };
+    for (const r of grouped) {
+      if (!matches(r.apiKey)) continue;
+      totals.requests += r.requests || 0; totals.promptTokens += r.promptTokens || 0;
+      totals.completionTokens += r.completionTokens || 0; totals.cost += r.cost || 0;
+      bump(modelMap, JSON.stringify([r.provider, r.model]), { provider: r.provider, model: r.model }, r);
+      bump(providerMap, JSON.stringify([r.provider]), { provider: r.provider }, r);
+      bump(endpointMap, JSON.stringify([r.endpoint]), { endpoint: r.endpoint }, r);
+    }
+    const byRequestsDesc = (a, b) => b.requests - a.requests;
+    return {
+      totals,
+      byModel: [...modelMap.values()].sort(byRequestsDesc),
+      byProvider: [...providerMap.values()].sort(byRequestsDesc),
+      byEndpoint: [...endpointMap.values()].sort(byRequestsDesc),
+    };
+  }
+
   const totals = db.get(
     `SELECT COUNT(*) AS requests,
        COALESCE(SUM(COALESCE(promptTokens, 0)), 0) AS promptTokens,
@@ -551,13 +638,26 @@ export async function getUsageStats(period = "all", range = null) {
   }
 
   // Reverse lookup for bucket-form rollup keys (m2): a stored bucket key
-  // carries only mask + sha256-10, so resolve the key name by hashing each
-  // known key — no raw key needed at read time.
+  // carries only mask + sha256-10 of the PRESENTED key. apiKeys.key is now
+  // stored hashed (`sha256:<prefix>:<last4>:<digest>`, digest = sha256 of
+  // the presented key), so the bucket digest is the stored digest's first
+  // 10 chars — hashing the stored value again (the old code) never matched
+  // and every migrated key lost its name in stats. Legacy plaintext rows
+  // keep the direct hash.
   const bucketHashNameMap = {};
-  for (const [rawKey, info] of Object.entries(apiKeyMap)) {
-    const digest = createHash("sha256").update(rawKey.trim()).digest("hex").slice(0, 10);
-    bucketHashNameMap[digest] = info.name;
+  for (const [storedKey, info] of Object.entries(apiKeyMap)) {
+    const parsed = parseHashedApiKey(storedKey);
+    const digest10 = parsed
+      ? parsed.digest.slice(0, 10)
+      : createHash("sha256").update(storedKey.trim()).digest("hex").slice(0, 10);
+    bucketHashNameMap[digest10] = info.name;
   }
+  // Presented (plaintext) key → key record, across both stored forms.
+  const keyInfoForPresented = (presented) => {
+    if (!presented || typeof presented !== "string") return null;
+    const t = presented.trim();
+    return apiKeyMap[t] || apiKeyMap[hashApiKey(t)] || null;
+  };
 
   // recentRequests from live history (last 100 entries enough for 20 deduped)
   const recentRows = db.all(`SELECT timestamp, provider, model, apiKey, tokens, status, meta FROM usageHistory ORDER BY id DESC LIMIT 100`);
@@ -693,7 +793,11 @@ export async function getUsageStats(period = "all", range = null) {
         if (dateKey > (stats.byModel[statsKey].lastUsed || "")) stats.byModel[statsKey].lastUsed = dateKey;
       }
 
-      for (const [connId, a] of Object.entries(day.byAccount || {})) {
+      for (const [acctKey, a] of Object.entries(day.byAccount || {})) {
+        // New blobs key byAccount as connectionId|model|provider; legacy
+        // blobs used the bare connectionId. First segment is the id either
+        // way (connection ids never contain "|").
+        const connId = acctKey.split("|")[0];
         const accountName = connectionMap[connId] || `Account ${connId}...`;
         const rawModel = a.rawModel || "";
         const provider = a.provider || "";
@@ -729,7 +833,7 @@ export async function getUsageStats(period = "all", range = null) {
         } else {
           const apiKeyVal = (ak.apiKey && typeof ak.apiKey === "string" ? ak.apiKey.trim() : null)
             || (firstSeg && firstSeg !== "local-no-key" ? firstSeg : null);
-          const keyInfo = apiKeyVal ? apiKeyMap[apiKeyVal] : null;
+          const keyInfo = apiKeyVal ? keyInfoForPresented(apiKeyVal) : null;
           apiKeyMasked = apiKeyVal ? maskApiKey(apiKeyVal) : (ak.apiKeyMasked || null);
           keyName = keyInfo?.name || (apiKeyVal ? (apiKeyMasked || apiKeyVal.slice(0, 8) + "...") : "Local (No API Key)");
           apiKeyKey = apiKeyMasked || "local-no-key";
@@ -776,6 +880,7 @@ export async function getUsageStats(period = "all", range = null) {
       `SELECT timestamp, provider, model, connectionId, apiKey, endpoint FROM usageHistory WHERE timestamp >= ?`,
       [new Date(overlayCutoff).toISOString()]
     );
+    const bucketCache = new Map();
     for (const e of histRows) {
       const ts = e.timestamp;
       const modelKey = e.provider ? `${e.model} (${e.provider})` : e.model;
@@ -787,9 +892,16 @@ export async function getUsageStats(period = "all", range = null) {
         if (stats.byAccount[accountKey] && new Date(ts) > new Date(stats.byAccount[accountKey].lastUsed)) stats.byAccount[accountKey].lastUsed = ts;
       }
 
-      const apiKeyKey = (e.apiKey && typeof e.apiKey === "string")
-        ? apiKeyBucketKey(e.apiKey, e.model, e.provider || "unknown")
-        : `local-no-key|${e.model}|${e.provider || "unknown"}`;
+      // Cache the sha256 bucket per distinct key/model/provider — hashing
+      // every row of a busy 2-day window was the overlay's main cost.
+      const cacheKey = `${e.apiKey || ""}|${e.model}|${e.provider || "unknown"}`;
+      let apiKeyKey = bucketCache.get(cacheKey);
+      if (!apiKeyKey) {
+        apiKeyKey = (e.apiKey && typeof e.apiKey === "string")
+          ? apiKeyBucketKey(e.apiKey, e.model, e.provider || "unknown")
+          : `local-no-key|${e.model}|${e.provider || "unknown"}`;
+        bucketCache.set(cacheKey, apiKeyKey);
+      }
       if (stats.byApiKey[apiKeyKey] && new Date(ts) > new Date(stats.byApiKey[apiKeyKey].lastUsed)) stats.byApiKey[apiKeyKey].lastUsed = ts;
 
       const endpoint = e.endpoint || "Unknown";
@@ -800,9 +912,11 @@ export async function getUsageStats(period = "all", range = null) {
     // 24h / today: live history
     let cutoff;
     if (period === "today") {
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-      cutoff = startOfDay.toISOString();
+      // UTC day, consistent with usageDaily rollups and daily caps.
+      // Server-local midnight (box may run UTC+8) emptied "Today"
+      // hours before the user's day ended.
+      const now = new Date();
+      cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
     } else {
       cutoff = new Date(Date.now() - PERIOD_MS["24h"]).toISOString();
     }
@@ -825,12 +939,17 @@ export async function getUsageStats(period = "all", range = null) {
       stats.totalCost += entryCost;
       stats.totalRequests++;
 
-      if (!stats.byProvider[r.provider]) stats.byProvider[r.provider] = { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0 };
-      stats.byProvider[r.provider].requests++;
-      stats.byProvider[r.provider].promptTokens += promptTokens;
-      stats.byProvider[r.provider].completionTokens += completionTokens;
-      stats.byProvider[r.provider].cachedTokens += cachedTokens;
-      stats.byProvider[r.provider].cost += entryCost;
+      // Provider-less rows count in totals but not byProvider — same rule
+      // as the daily-rollup path (the old code bucketed them under the
+      // literal key "null"/"undefined" only in 24h/today views).
+      if (r.provider) {
+        if (!stats.byProvider[r.provider]) stats.byProvider[r.provider] = { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cost: 0 };
+        stats.byProvider[r.provider].requests++;
+        stats.byProvider[r.provider].promptTokens += promptTokens;
+        stats.byProvider[r.provider].completionTokens += completionTokens;
+        stats.byProvider[r.provider].cachedTokens += cachedTokens;
+        stats.byProvider[r.provider].cost += entryCost;
+      }
 
       const modelKey = r.provider ? `${r.model} (${r.provider})` : r.model;
       if (!stats.byModel[modelKey]) {
@@ -859,7 +978,7 @@ export async function getUsageStats(period = "all", range = null) {
 
       if (r.apiKey && typeof r.apiKey === "string") {
         const apiKeyVal = r.apiKey.trim();
-        const keyInfo = apiKeyMap[apiKeyVal];
+        const keyInfo = keyInfoForPresented(apiKeyVal);
         const apiKeyMasked = maskApiKey(apiKeyVal);
         const keyName = keyInfo?.name || apiKeyMasked || r.apiKey.slice(0, 8) + "...";
         // Bucket by mask + hash of the full key (see apiKeyBucketKey): every
@@ -908,9 +1027,8 @@ export async function getChartData(period = "7d") {
   if (period === "today") {
     const bucketCount = 24;
     const bucketMs = 3600000;
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    const startTime = startOfDay.getTime();
+    const nowDate = new Date();
+    const startTime = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate());
     const endTime = startTime + bucketCount * bucketMs;
     const labelFn = (ts) => new Date(ts).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
     const buckets = Array.from({ length: bucketCount }, (_, i) => ({ label: labelFn(startTime + i * bucketMs), tokens: 0, cost: 0, requests: 0, cached: 0, completion: 0 }));
@@ -977,9 +1095,16 @@ export async function getChartData(period = "7d") {
     const dayMap = {};
     for (const r of dayRows) dayMap[r.dateKey] = parseJson(r.data, {});
 
-    const earliest = new Date(dayRows[0].dateKey + "T00:00:00");
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    let earliest = new Date(dayRows[0].dateKey + "T00:00:00");
+    // Bound the series: one corrupt/ancient dateKey (e.g. year 0001) would
+    // otherwise materialize hundreds of thousands of empty buckets.
+    const MAX_CHART_DAYS = 3660;
+    if (Number.isNaN(earliest.getTime()) || (today - earliest) / 86400000 >= MAX_CHART_DAYS) {
+      earliest = new Date(today.getTime() - (MAX_CHART_DAYS - 1) * 86400000);
+      earliest.setHours(0, 0, 0, 0);
+    }
     const diffDays = Math.max(1, Math.round((today - earliest) / 86400000) + 1);
 
     return Array.from({ length: diffDays }, (_, i) => {
@@ -1035,6 +1160,7 @@ export async function appendRequestLog() {}
 
 export async function getRecentLogs(limit = 200) {
   try {
+    limit = Math.min(1000, Math.max(1, Math.floor(Number(limit)) || 200));
     const db = await getAdapter();
     const rows = db.all(
       `SELECT timestamp, provider, model, connectionId, promptTokens, completionTokens, status, tokens, meta, apiKey FROM usageHistory ORDER BY id DESC LIMIT ?`,

@@ -89,6 +89,11 @@ export async function blockIp(ip, { country = UNKNOWN_COUNTRY, by = "dashboard",
   if (!isBlockableIp(n)) throw new Error("Invalid IP address");
   const db = await getDb(dbOverride);
   ensureKvTable(db);
+  const existing = db.get(`SELECT key FROM kv WHERE scope = ? AND key = ?`, [BLOCKED_IPS_SCOPE, n]);
+  if (!existing) {
+    const count = db.get(`SELECT COUNT(*) AS c FROM kv WHERE scope = ?`, [BLOCKED_IPS_SCOPE])?.c || 0;
+    if (count >= 1000) throw new Error("Blocklist is full (1000 IPs). Unblock some IPs first.");
+  }
   const entry = {
     ip: n,
     country: /^[A-Za-z]{2}$/.test(String(country || "").trim()) ? String(country).trim().toUpperCase() : UNKNOWN_COUNTRY,
@@ -105,7 +110,7 @@ export async function blockIp(ip, { country = UNKNOWN_COUNTRY, by = "dashboard",
 
 export async function unblockIp(ip, dbOverride) {
   const n = normalizeIp(ip);
-  if (!isBlockableIp(n)) return false;
+  if (n === UNKNOWN_IP) return false; // allow removing legacy private entries
   const db = await getDb(dbOverride);
   ensureKvTable(db);
   const info = db.run(`DELETE FROM kv WHERE scope = ? AND key = ?`, [BLOCKED_IPS_SCOPE, n]);
@@ -157,8 +162,8 @@ export async function getSpamRanking({ period = "7d", limit = 50, dbOverride } =
   const seenRequestIds = new Set();
 
   const usageRows = since
-    ? db.all(`SELECT timestamp, status, meta, apiKey, requestId FROM usageHistory WHERE timestamp >= ? ORDER BY id DESC LIMIT 20000`, [since])
-    : db.all(`SELECT timestamp, status, meta, apiKey, requestId FROM usageHistory ORDER BY id DESC LIMIT 20000`);
+    ? db.all(`SELECT timestamp, status, meta, apiKey, requestId, promptTokens, completionTokens, cost FROM usageHistory WHERE timestamp >= ? ORDER BY id DESC LIMIT 20000`, [since])
+    : db.all(`SELECT timestamp, status, meta, apiKey, requestId, promptTokens, completionTokens, cost FROM usageHistory ORDER BY id DESC LIMIT 20000`);
   for (const r of usageRows) {
     if (r.requestId) seenRequestIds.add(r.requestId);
     const m = parseJson(r.meta, {}) || {};
@@ -168,6 +173,8 @@ export async function getSpamRanking({ period = "7d", limit = 50, dbOverride } =
       apiKeyMasked: maskApiKey(r.apiKey),
       status: r.status || "ok",
       timestamp: r.timestamp,
+      tokens: (Number(r.promptTokens) || 0) + (Number(r.completionTokens) || 0),
+      cost: Number(r.cost) || 0,
     });
   }
 
@@ -188,7 +195,16 @@ export async function getSpamRanking({ period = "7d", limit = 50, dbOverride } =
     });
   }
 
-  return { ...aggregateSpamRanking(rows, { limit: lim }), period, series: buildSeries(rows, period) };
+  const ranking = aggregateSpamRanking(rows, { limit: lim });
+  // Mini trend per top key for Admin key detail — same rows, same
+  // buckets as the global series, bounded to the ranked keys only.
+  for (const entry of ranking.byKey) {
+    entry.series = buildSeries(
+      rows.filter((r) => (r.apiKeyMasked || "local-no-key") === entry.apiKeyMasked),
+      period,
+    );
+  }
+  return { ...ranking, period, series: buildSeries(rows, period) };
 }
 
 // Time series for the Spam trend chart: bucket the same rows by time.

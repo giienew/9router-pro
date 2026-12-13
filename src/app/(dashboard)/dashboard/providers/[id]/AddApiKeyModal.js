@@ -76,6 +76,27 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     if (bulkCloseTimer.current) clearTimeout(bulkCloseTimer.current);
   }, []);
 
+  // Secrets never survive a close: the modal stays mounted in the parent,
+  // so without this the pasted key / bulk list / session token reappear on
+  // the next open. Runs on every close path, including the parent closing
+  // programmatically after a successful single save.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (!isOpen) {
+      if (formData.apiKey) setFormData({ ...formData, apiKey: "" });
+      if (bedrockData.sessionToken) setBedrockData({ ...bedrockData, sessionToken: "" });
+      setBulkText("");
+      setBulkResult(null);
+      setBulkFileInfo(null);
+      setBulkFileError("");
+      setValidationResult(null);
+    }
+  }
+  useEffect(() => {
+    if (!isOpen && bulkCloseTimer.current) clearTimeout(bulkCloseTimer.current);
+  }, [isOpen]);
+
   const buildProviderSpecificData = () => {
     if (isOllamaLocal && formData.ollamaHostUrl.trim()) {
       return { baseUrl: formData.ollamaHostUrl.trim() };
@@ -178,6 +199,21 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     }
   };
 
+  // Bulk must satisfy the same per-provider requirements as single add —
+  // it used to skip them, saving connections with no default model
+  // (compatible), no Azure endpoint/deployment, or no Cloudflare account.
+  const bulkRequirementError = (plan) => {
+    if (isCompatible && !formData.defaultModel.trim()) return "Default Model is required for compatible providers.";
+    if (isAzure && (!azureData.azureEndpoint.trim() || !azureData.deployment.trim() || !azureData.organization.trim())) {
+      return "Azure Endpoint, Deployment Name, and Organization are required.";
+    }
+    if (isCloudflareAi && !cloudflareData.accountId.trim()
+      && plan.some((entry) => !entry.providerSpecificData?.accountId)) {
+      return "Every Cloudflare line needs an accountId (name|apiKey|accountId), or set a fallback Account ID below.";
+    }
+    return "";
+  };
+
   const handleBulkSubmit = async () => {
     const lines = bulkText.split("\n");
     if (!lines.length) return;
@@ -186,6 +222,15 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     // never produce a false "free" name that then 409s. See bulkAdd.js.
     const plan = planBulkAdd(lines, existingNames, { isCloudflareAi });
     if (!plan.length) return;
+    const requirementError = bulkRequirementError(plan);
+    if (requirementError) {
+      setBulkFileError(requirementError);
+      return;
+    }
+    setBulkFileError("");
+    // Shared provider config from the form (Azure/region/Cloudflare
+    // fallback) merges under any per-line values.
+    const sharedPsd = buildProviderSpecificData();
     setSaving(true);
     setBulkResult(null);
     setBulkProgress({ done: 0, total: plan.length, current: plan[0].name });
@@ -199,12 +244,17 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
       // Validation never gates the save: only the save result decides
       // success, and the server-assigned name (not the provisional label)
       // is authoritative.
+      const entryPsd = { ...(sharedPsd || {}), ...(entry.providerSpecificData || {}) };
       let isValid = false;
       try {
         const vres = await fetch("/api/providers/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider, apiKey: entry.apiKey }),
+          body: JSON.stringify({
+            provider,
+            apiKey: entry.apiKey,
+            ...(Object.keys(entryPsd).length ? { providerSpecificData: entryPsd } : {}),
+          }),
         });
         const vdata = await vres.json().catch(() => ({}));
         isValid = !!vdata.valid;
@@ -220,9 +270,11 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             apiKey: entry.apiKey,
             baseName: entry.baseName,
             autoAllocateName: true,
-            priority: 1,
+            ...(isCompatible ? { defaultModel: formData.defaultModel.trim() } : {}),
+            priority: formData.priority,
+            proxyPoolId: formData.proxyPoolId,
             testStatus: isValid ? "active" : "unknown",
-            ...(entry.providerSpecificData ? { providerSpecificData: entry.providerSpecificData } : {}),
+            ...(Object.keys(entryPsd).length ? { providerSpecificData: entryPsd } : {}),
           }),
         });
         if (res.ok) {
@@ -248,8 +300,25 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     setBulkProgress(null);
     setBulkResult({ success, failed, failures: failures || [] });
     if (success > 0 && onBulkDone) onBulkDone();
-    // Auto-close once finished: the result line flashes briefly so the
-    // success/failed count is still seen, then the modal closes itself.
+    if (failed > 0) {
+      // Stay open on any failure so the reasons are readable and retryable.
+      // Prune the keys that DID save from the textarea, so a retry cannot
+      // duplicate them and their secrets do not linger in the form.
+      if (success > 0) {
+        const failedNames = new Set((failures || []).map((f) => f.name));
+        const remaining = plan
+          .filter((entry) => failedNames.has(entry.name))
+          .map((entry) => (entry.providerSpecificData?.accountId
+            ? `${entry.baseName}|${entry.apiKey}|${entry.providerSpecificData.accountId}`
+            : `${entry.baseName}|${entry.apiKey}`));
+        if (remaining.length) setBulkText(remaining.join("\n"));
+      }
+      return;
+    }
+    // Full success: clear the secret list immediately, flash the result,
+    // then auto-close.
+    setBulkText("");
+    setBulkFileInfo(null);
     if (onClose) {
       if (bulkCloseTimer.current) clearTimeout(bulkCloseTimer.current);
       bulkCloseTimer.current = setTimeout(() => { onClose(); }, 1500);
@@ -315,9 +384,10 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   return (
     <Modal isOpen={isOpen} title={`Add ${providerName || provider} ${credentialLabel}`} onClose={onClose}>
       <div className="flex flex-col gap-4">
-        {/* Mode switcher. Hidden for AWS credentials: bulk lines carry only a key, so a
-            Bedrock entry would be saved with no access key id or profile and never work. */}
-        {!usesAwsCredentialForm && (
+        {/* Mode switcher. Hidden for AWS credentials (bulk lines carry only a
+            key, so a Bedrock entry would be saved with no access key id or
+            profile) and for Ollama Local (no key at all — host URL only). */}
+        {!usesAwsCredentialForm && !isOllamaLocal && (
           <div className="flex gap-2">
             <Button size="sm" variant={mode === "single" ? "primary" : "ghost"} disabled={saving} onClick={() => { setMode("single"); setBulkResult(null); }}>Single</Button>
             <Button size="sm" variant={mode === "bulk" ? "primary" : "ghost"} disabled={saving} onClick={() => { setMode("bulk"); setBulkResult(null); setBulkFileInfo(null); setBulkFileError(""); }}>Bulk Add</Button>
@@ -428,8 +498,62 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                 )}
               </>
             )}
+            {/* Same requirements as single add, applied to every bulk line. */}
+            {isCompatible && (
+              <Input
+                label="Default Model"
+                value={formData.defaultModel}
+                onChange={(e) => setFormData({ ...formData, defaultModel: e.target.value })}
+                placeholder={isAnthropic ? "claude-3-5-sonnet-latest" : "gpt-4o-mini"}
+              />
+            )}
+            {isAzure && (
+              <div className="bg-sidebar/50 p-4 rounded-lg border border-accent/20">
+                <h3 className="font-semibold mb-3 text-sm">Azure OpenAI Configuration</h3>
+                <div className="flex flex-col gap-3">
+                  <Input label="Azure Endpoint" value={azureData.azureEndpoint} onChange={(e) => setAzureData({ ...azureData, azureEndpoint: e.target.value })} placeholder="https://your-resource.openai.azure.com" />
+                  <Input label="Deployment Name" value={azureData.deployment} onChange={(e) => setAzureData({ ...azureData, deployment: e.target.value })} placeholder="gpt-4" />
+                  <Input label="API Version" value={azureData.apiVersion} onChange={(e) => setAzureData({ ...azureData, apiVersion: e.target.value })} placeholder="2024-10-01-preview" />
+                  <Input label="Organization" value={azureData.organization} onChange={(e) => setAzureData({ ...azureData, organization: e.target.value })} placeholder="Organization ID" />
+                </div>
+              </div>
+            )}
+            {isCloudflareAi && (
+              <Input
+                label="Fallback Account ID (for lines without one)"
+                value={cloudflareData.accountId}
+                onChange={(e) => setCloudflareData({ ...cloudflareData, accountId: e.target.value })}
+                placeholder="abc123def456..."
+              />
+            )}
+            {providerRegions && (
+              <Select
+                label="Region"
+                value={region}
+                onChange={(e) => setRegion(e.target.value)}
+                options={providerRegions.map((r) => ({ value: r.id, label: r.label }))}
+              />
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="Priority"
+                type="number"
+                value={formData.priority}
+                onChange={(e) => setFormData({ ...formData, priority: Number.parseInt(e.target.value) || 1 })}
+              />
+              <Select
+                label="Proxy Pool"
+                value={formData.proxyPoolId}
+                onChange={(e) => setFormData({ ...formData, proxyPoolId: e.target.value })}
+                options={[
+                  { value: NONE_PROXY_POOL_VALUE, label: "None" },
+                  ...(proxyPools || []).map((pool) => ({ value: pool.id, label: pool.name })),
+                ]}
+                placeholder="None"
+              />
+            </div>
             <div className="flex gap-2">
-              <Button onClick={handleBulkSubmit} fullWidth disabled={saving || !bulkText.trim()}>
+              <Button onClick={handleBulkSubmit} fullWidth disabled={saving || !bulkText.trim() || (isCompatible && !formData.defaultModel.trim()) || (isAzure && (!azureData.azureEndpoint.trim() || !azureData.deployment.trim() || !azureData.organization.trim()))}>
                 {saving ? (bulkProgress ? `Adding ${bulkProgress.done}/${bulkProgress.total}...` : "Adding...") : "Add All Keys"}
               </Button>
               <Button onClick={onClose} variant="ghost" fullWidth disabled={saving}>Cancel</Button>

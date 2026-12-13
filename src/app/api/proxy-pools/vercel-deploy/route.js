@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/apiError";
 import { createProxyPool } from "@/models";
+import { toPublicProxyPool } from "@/lib/db/repos/proxyPoolsRepo";
+import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_MAX_MUTATE } from "@/lib/auth/dashboardThrottle";
 
 const VERCEL_API = "https://api.vercel.com";
 
@@ -44,8 +46,9 @@ export default async function handler(req) {
 async function pollDeployment(deploymentId, token, maxMs = 120000) {
   const start = Date.now();
   while (Date.now() - start < maxMs) {
-    const res = await fetch(`${VERCEL_API}/v13/deployments/${deploymentId}`, {
+    const res = await fetch(`${VERCEL_API}/v13/deployments/${encodeURIComponent(deploymentId)}`, {
       headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json();
     if (data.readyState === "READY") return data;
@@ -59,11 +62,16 @@ async function pollDeployment(deploymentId, token, maxMs = 120000) {
 
 // POST /api/proxy-pools/vercel-deploy
 export async function POST(request) {
+  const throttle = checkDashboardThrottle(request, "proxy-pools/vercel-deploy", DASHBOARD_THROTTLE_MAX_MUTATE);
+  if (!throttle.allowed) return dashboardThrottleResponse(throttle.retryAfterSec);
   try {
     const body = await request.json();
-    const vercelToken = body.vercelToken;
-    const projectName = body.projectName?.trim() || `relay-${Date.now().toString(36)}`;
+    const vercelToken = typeof body.vercelToken === "string" ? body.vercelToken.trim() : "";
+    const projectName = (typeof body.projectName === "string" ? body.projectName.trim() : "") || `relay-${Date.now().toString(36)}`;
 
+    if (projectName.length > 100 || /[^a-zA-Z0-9._-]/.test(projectName)) {
+      return NextResponse.json({ error: "Project name must be letters, numbers, dots, underscores and hyphens" }, { status: 400 });
+    }
     if (!vercelToken) {
       return NextResponse.json({ error: "Vercel API token is required" }, { status: 400 });
     }
@@ -98,6 +106,7 @@ export async function POST(request) {
         },
         target: "production",
       }),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!deployRes.ok) {
@@ -113,14 +122,20 @@ export async function POST(request) {
 
     // Disable deployment protection (Vercel Authentication)
     const projectId = deployment.projectId || projectName;
-    await fetch(`${VERCEL_API}/v9/projects/${projectId}`, {
+    const ssoRes = await fetch(`${VERCEL_API}/v9/projects/${encodeURIComponent(projectId)}`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${vercelToken}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ ssoProtection: null }),
+      signal: AbortSignal.timeout(30000),
     });
+    if (!ssoRes.ok) {
+      // Relay may stay behind Vercel Authentication and fail every probe;
+      // surface it in logs instead of silently shipping a dead pool.
+      console.error("Vercel relay: failed to disable deployment protection", ssoRes.status);
+    }
 
     // Poll until deployment is ready
     const ready = await pollDeployment(deploymentId, vercelToken);
@@ -136,7 +151,7 @@ export async function POST(request) {
       strictProxy: false,
     });
 
-    return NextResponse.json({ proxyPool, deployUrl }, { status: 201 });
+    return NextResponse.json({ proxyPool: toPublicProxyPool(proxyPool), deployUrl }, { status: 201 });
   } catch (error) {
     console.log("Error deploying Vercel relay:", error);
     return apiErrorResponse(error, { code: "vercel_deploy_failed", message: "Deploy failed" });

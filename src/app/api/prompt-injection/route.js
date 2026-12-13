@@ -36,9 +36,15 @@ import { getProviderNodes, resolveRoutableBacking } from "@/lib/db/repos/nodesRe
 //        /api/prompt-injection?keyId=<id>&model=<n>   → model+key coordinate
 //        /api/prompt-injection?templateId=<id>        → template
 
+const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
 export async function GET(request) {
   try {
-    await migrateModelPromptsToVariants().catch(() => {});
+    // Migration failure must be visible in the log, not swallowed: the
+    // maps below may still hold legacy model entries until it succeeds.
+    await migrateModelPromptsToVariants().catch((e) =>
+      console.error("Prompt injection migration failed:", e)
+    );
     const [global, userPrompts, prompts, keyModelPrompts, variants, templates] = await Promise.all([
       getInjectGlobal(),
       getInjectUserPrompts(),
@@ -68,7 +74,10 @@ export async function GET(request) {
       let comboPrompt = null;
       let comboName = null;
       if (model && !model.includes("/")) {
-        const combo = await getComboByName(model).catch(() => null);
+        const combo = await getComboByName(model).catch((e) => {
+          console.error("Prompt injection preview combo lookup failed:", e);
+          return null;
+        });
         if (combo?.prompt) {
           comboPrompt = combo.prompt;
           comboName = combo.name;
@@ -91,27 +100,48 @@ export async function GET(request) {
     // identical content hides its built-in twin, so the owner's own copy
     // never shows twice. Built-ins carry builtin:true; the client hides
     // Edit/Delete for them (Copy/apply still work).
-    const hashContent = (s) => createHash("sha256").update(typeof s === "string" ? s : "").digest("hex");
-    const storedHashes = new Set(templates.map((t) => hashContent(t.content || "")));
+    // Hash the whole entry shape, not just content: a chat-mode template
+    // has no content, so content-only hashing would let any stored chat
+    // template hide a chat built-in (both hash the empty string).
+    const hashEntry = (t) =>
+      createHash("sha256")
+        .update(JSON.stringify({
+          mode: t?.mode === "chat" ? "chat" : "single",
+          content: typeof t?.content === "string" ? t.content : "",
+          turns: Array.isArray(t?.turns)
+            ? t.turns.map((x) => ({ role: x?.role || "", content: typeof x?.content === "string" ? x.content : "" }))
+            : [],
+        }))
+        .digest("hex");
+    const storedHashes = new Set(templates.map(hashEntry));
     const mergedTemplates = [
-      ...BUILTIN_PROMPT_TEMPLATES.filter((b) => !storedHashes.has(hashContent(b.content))),
+      ...BUILTIN_PROMPT_TEMPLATES.filter((b) => !storedHashes.has(hashEntry(b))),
       ...templates,
     ];
     return NextResponse.json({ global, userPrompts, prompts, keyModelPrompts, variants, templates: mergedTemplates });
   } catch (error) {
-    console.log("Error fetching prompt injections:", error);
+    console.error("Error fetching prompt injections:", error);
     return NextResponse.json({ error: "Failed to fetch prompt injections" }, { status: 500 });
   }
 }
 
 export async function PUT(request) {
   try {
-    const body = (await request.json()) || {};
+    const body = await request.json().catch(() => null);
+    if (!isPlainObject(body)) {
+      return NextResponse.json({ error: "Body must be a JSON object" }, { status: 400 });
+    }
     if ("global" in body) {
+      if (body.global != null && !isPlainObject(body.global)) {
+        return NextResponse.json({ error: "global must be an entry object or null" }, { status: 400 });
+      }
       const saved = await setInjectGlobal(body.global || {});
       return NextResponse.json({ global: saved });
     }
-    if (body.template && typeof body.template === "object") {
+    if ("template" in body && body.template != null && !isPlainObject(body.template)) {
+      return NextResponse.json({ error: "template must be an object" }, { status: 400 });
+    }
+    if (isPlainObject(body.template)) {
       const saved = await upsertPromptTemplate(body.template);
       if (!saved) {
         return NextResponse.json(
@@ -121,11 +151,19 @@ export async function PUT(request) {
       }
       return NextResponse.json({ template: saved });
     }
-    const hasKey = typeof body.keyId === "string" && !!body.keyId;
-    const hasModel = typeof body.model === "string" && !!body.model;
+    // Coordinates are trimmed before use: the setters trim too, so a
+    // whitespace-padded keyId/model must not become a distinct target
+    // (and a whitespace-only one is no target at all).
+    const keyId = typeof body.keyId === "string" ? body.keyId.trim() : "";
+    const model = typeof body.model === "string" ? body.model.trim() : "";
+    const hasKey = !!keyId;
+    const hasModel = !!model;
     // Variant: a custom name backed by one provider/model. The name is
     // the identity — it must not collide with an existing combo.
-    if (body.variant && typeof body.variant === "object") {
+    if ("variant" in body && body.variant != null && !isPlainObject(body.variant)) {
+      return NextResponse.json({ error: "variant must be an object" }, { status: 400 });
+    }
+    if (isPlainObject(body.variant)) {
       const v = body.variant;
       const name = typeof v.name === "string" ? v.name.trim() : "";
       if (!name || name.length > 80 || name.includes("/")) {
@@ -148,24 +186,28 @@ export async function PUT(request) {
           { status: 400 }
         );
       }
-      if (!v.model.includes("/")) {
-        const combo = await getComboByName(v.model.trim()).catch(() => null);
+      const backing = v.model.trim();
+      // Collision/backing lookups are NOT fail-open: a lookup error must
+      // surface as a 500, never as "no combo" (misleading 400) or as a
+      // silently allowed name collision.
+      if (!backing.includes("/")) {
+        const combo = await getComboByName(backing);
         if (!combo) {
           return NextResponse.json(
-            { error: `No combo named "${v.model.trim()}" — pick a provider/model or an existing combo` },
+            { error: `No combo named "${backing}" — pick a provider/model or an existing combo` },
             { status: 400 }
           );
         }
       }
       const existing = (await getInjectVariants())[name];
-      if (!existing && (await getComboByName(name).catch(() => null))) {
+      if (!existing && (await getComboByName(name))) {
         return NextResponse.json(
           { error: `Name "${name}" is already used by a combo — pick another name` },
           { status: 400 }
         );
       }
       if (!existing) {
-        const aliases = await getModelAliases().catch(() => ({}));
+        const aliases = await getModelAliases();
         if (aliases && typeof aliases === "object" && name in aliases) {
           return NextResponse.json(
             { error: `Name "${name}" is already used by a model alias — pick another name` },
@@ -173,7 +215,7 @@ export async function PUT(request) {
           );
         }
       }
-      const saved = await setInjectVariant(name, v);
+      const saved = await setInjectVariant(name, { ...v, name, model: backing });
       if (!saved) {
         return NextResponse.json(
           { error: "Failed to save variant (name collision or invalid backing)" },
@@ -191,16 +233,16 @@ export async function PUT(request) {
       );
     }
     if (hasKey && hasModel) {
-      const saved = await setInjectKeyModelPrompt(body.keyId, body.model, body);
-      return NextResponse.json({ keyId: body.keyId, model: body.model, entry: saved });
+      const saved = await setInjectKeyModelPrompt(keyId, model, body);
+      return NextResponse.json({ keyId, model, entry: saved });
     }
     if (hasKey) {
-      const saved = await setInjectUserPrompt(body.keyId, body);
-      return NextResponse.json({ keyId: body.keyId, entry: saved });
+      const saved = await setInjectUserPrompt(keyId, body);
+      return NextResponse.json({ keyId, entry: saved });
     }
     return NextResponse.json({ error: "Provide global, template, keyId, or variant" }, { status: 400 });
   } catch (error) {
-    console.log("Error saving prompt injection:", error);
+    console.error("Error saving prompt injection:", error);
     return NextResponse.json({ error: "Failed to save prompt injection" }, { status: 500 });
   }
 }
@@ -208,18 +250,33 @@ export async function PUT(request) {
 export async function DELETE(request) {
   try {
     const params = new URL(request.url).searchParams;
-    const variant = params.get("variant");
-    const model = params.get("model");
-    const keyId = params.get("keyId");
-    const templateId = params.get("templateId");
-    if (templateId) return NextResponse.json({ deleted: await deletePromptTemplate(templateId) });
-    if (variant) return NextResponse.json({ deleted: await deleteInjectVariant(variant) });
-    if (model && keyId) return NextResponse.json({ deleted: await deleteInjectKeyModelPrompt(keyId, model) });
-    if (model) return NextResponse.json({ deleted: await deleteInjectModelPrompt(model) });
-    if (keyId) return NextResponse.json({ deleted: await deleteInjectUserPrompt(keyId) });
-    return NextResponse.json({ error: "Provide variant, model, keyId, or templateId" }, { status: 400 });
+    // Trim like the setters do, so a padded coordinate still matches the
+    // stored one instead of silently deleting nothing.
+    const variant = (params.get("variant") || "").trim();
+    const model = (params.get("model") || "").trim();
+    const keyId = (params.get("keyId") || "").trim();
+    const templateId = (params.get("templateId") || "").trim();
+    // Exactly one coordinate: template/variant stand alone, model+keyId
+    // is one coordinate. Ambiguous mixes are rejected, never guessed.
+    const groups = [!!templateId, !!variant, !!(model || keyId)].filter(Boolean).length;
+    if (groups > 1) {
+      return NextResponse.json({ error: "Provide exactly one of variant, model, keyId, or templateId" }, { status: 400 });
+    }
+    let deleted = null;
+    if (templateId) deleted = await deletePromptTemplate(templateId);
+    else if (variant) deleted = await deleteInjectVariant(variant);
+    else if (model && keyId) deleted = await deleteInjectKeyModelPrompt(keyId, model);
+    else if (model) deleted = await deleteInjectModelPrompt(model);
+    else if (keyId) deleted = await deleteInjectUserPrompt(keyId);
+    else return NextResponse.json({ error: "Provide variant, model, keyId, or templateId" }, { status: 400 });
+    // Nothing deleted is not a success: a stale/double delete must say
+    // so instead of letting the UI toast "deleted" over a live entry.
+    if (!deleted) {
+      return NextResponse.json({ deleted: false, error: "Nothing to delete — target not found" }, { status: 404 });
+    }
+    return NextResponse.json({ deleted: true });
   } catch (error) {
-    console.log("Error deleting prompt injection:", error);
+    console.error("Error deleting prompt injection:", error);
     return NextResponse.json({ error: "Failed to delete prompt injection" }, { status: 500 });
   }
 }

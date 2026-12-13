@@ -67,7 +67,7 @@ function UsageContent() {
           ]}
           value={activeTab}
           onChange={handleTabChange}
-          className="w-full sm:w-auto"
+          className="w-full min-w-0 sm:w-auto"
         />
         {activeTab === "overview" && (
           <SegmentedControl
@@ -75,7 +75,7 @@ function UsageContent() {
             value={period}
             onChange={setPeriod}
             size="sm"
-            className="w-full sm:w-auto"
+            className="w-full min-w-0 sm:w-auto"
           />
         )}
       </div>
@@ -85,21 +85,25 @@ function UsageContent() {
           <input
             type="date"
             value={customRange.start}
-            max={customRange.end}
+            max={customRange.end || undefined}
             onChange={(e) => setCustomRange((r) => ({ ...r, start: e.target.value }))}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm"
+            className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm sm:flex-none"
             aria-label="Start date"
           />
           <span className="text-sm text-text-muted">to</span>
           <input
             type="date"
             value={customRange.end}
-            min={customRange.start}
+            min={customRange.start || undefined}
             onChange={(e) => setCustomRange((r) => ({ ...r, end: e.target.value }))}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm"
+            className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm sm:flex-none"
             aria-label="End date"
           />
-          <span className="text-xs text-text-muted">Whole days, from daily rollups.</span>
+          {customRange.start && customRange.end && customRange.start <= customRange.end ? (
+            <span className="text-xs text-text-muted">Whole days, from daily rollups.</span>
+          ) : (
+            <span className="text-xs text-red-500" role="alert">Pick a start date on or before the end date.</span>
+          )}
         </div>
       )}
 

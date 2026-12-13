@@ -103,7 +103,7 @@ async function refreshCodexConnection(connection, proxyOptions) {
     return { connection: result.connection };
   } catch (refreshError) {
     console.error("[Codex Reset Credits API] Credential refresh failed:", refreshError);
-    return { response: Response.json({ error: `Credential refresh failed: ${refreshError.message}` }, { status: 401 }) };
+    return { response: Response.json({ error: "Credential refresh failed. Please re-authorize the connection." }, { status: 401 }) };
   }
 }
 

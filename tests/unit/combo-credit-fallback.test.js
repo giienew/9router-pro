@@ -27,8 +27,12 @@ describe("combo credit fallback", () => {
     });
 
     expect(response).toBe(shouldContinue ? success : failure);
+    // Non-streaming members with a fallback left now get an attempt-budget
+    // AbortSignal (COMBO_ATTEMPT_TIMEOUT_MS); the last member gets null.
     expect(handleSingleModel.mock.calls).toEqual(
-      (shouldContinue ? models : models.slice(0, 1)).map((model) => [body, model, null])
+      (shouldContinue ? models : models.slice(0, 1)).map((model, i, arr) => [
+        body, model, i < arr.length - 1 ? expect.any(AbortSignal) : null,
+      ])
     );
   });
 });

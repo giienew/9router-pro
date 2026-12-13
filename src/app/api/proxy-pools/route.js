@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createProxyPool, getProviderConnections, getProxyPools, validateProxyUrl } from "@/models";
+import { hasMaskedProxyPassword, toPublicProxyPool } from "@/lib/db/repos/proxyPoolsRepo";
 
 function toBoolean(value) {
   if (value === "true") return true;
@@ -20,11 +21,17 @@ function normalizeProxyPoolInput(body = {}) {
   if (!name) {
     return { error: "Name is required" };
   }
+  if (name.length > 200 || proxyUrl.length > 2048 || noProxy.length > 2048) {
+    return { error: "Proxy pool field too long" };
+  }
 
   if (!proxyUrl) {
     return { error: "Proxy URL is required" };
   }
 
+  if (hasMaskedProxyPassword(proxyUrl)) {
+    return { error: "Proxy password is masked; paste the full proxy URL" };
+  }
   const schemeError = validateProxyUrl(proxyUrl);
   if (schemeError) {
     return { error: schemeError };
@@ -60,8 +67,8 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const isActive = toBoolean(searchParams.get("isActive"));
     const includeUsage = searchParams.get("includeUsage") === "true";
-    const idsOnly = searchParams.get("idsOnly") === "true";
-    const search = (searchParams.get("search") || "").trim().toLowerCase();
+    const idsOnly = ["true", "1"].includes(searchParams.get("idsOnly"));
+    const search = (searchParams.get("search") || "").trim().toLowerCase().slice(0, 200);
     const statusRaw = searchParams.get("status") || "";
     const status = ["active", "inactive", "failed"].includes(statusRaw) ? statusRaw : null;
     const hasPage = searchParams.has("page") || searchParams.has("pageSize");
@@ -105,14 +112,14 @@ export async function GET(request) {
 
     if (!hasPage) {
       if (!includeUsage) {
-        return NextResponse.json({ proxyPools });
+        return NextResponse.json({ proxyPools: proxyPools.map(toPublicProxyPool) });
       }
 
       const connections = await getProviderConnections();
       const usageMap = buildUsageMap(connections);
 
       const enrichedProxyPools = proxyPools.map((pool) => ({
-        ...pool,
+        ...toPublicProxyPool(pool),
         boundConnectionCount: usageMap.get(pool.id) || 0,
       }));
 
@@ -127,9 +134,11 @@ export async function GET(request) {
       const connections = await getProviderConnections();
       const usageMap = buildUsageMap(connections);
       pagePools = pagePools.map((pool) => ({
-        ...pool,
+        ...toPublicProxyPool(pool),
         boundConnectionCount: usageMap.get(pool.id) || 0,
       }));
+    } else {
+      pagePools = pagePools.map(toPublicProxyPool);
     }
 
     return NextResponse.json({ proxyPools: pagePools, total, activeCount, failedCount, page, pageSize });
@@ -142,7 +151,8 @@ export async function GET(request) {
 // POST /api/proxy-pools - Create proxy pool
 export async function POST(request) {
   try {
-    const body = await request.json();
+    let body;
+    try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 }); }
     const normalized = normalizeProxyPoolInput(body);
 
     if (normalized.error) {
@@ -150,7 +160,7 @@ export async function POST(request) {
     }
 
     const proxyPool = await createProxyPool(normalized);
-    return NextResponse.json({ proxyPool }, { status: 201 });
+    return NextResponse.json({ proxyPool: toPublicProxyPool(proxyPool) }, { status: 201 });
   } catch (error) {
     console.log("Error creating proxy pool:", error);
     return NextResponse.json({ error: "Failed to create proxy pool" }, { status: 500 });

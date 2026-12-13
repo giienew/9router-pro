@@ -9,6 +9,11 @@ import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_M
 export async function POST(request) {
   const throttle = checkDashboardThrottle(request, "proxy-pools/delete-all", DASHBOARD_THROTTLE_MAX_MUTATE);
   if (!throttle.allowed) return dashboardThrottleResponse(throttle.retryAfterSec);
-  const { deletedPools, unpinnedConnections } = await deleteAllProxyPools();
-  return NextResponse.json({ deletedPools, unpinnedConnections });
+  try {
+    const { deletedPools, unpinnedConnections } = await deleteAllProxyPools();
+    return NextResponse.json({ deletedPools, unpinnedConnections });
+  } catch (error) {
+    console.log("Failed to delete all proxy pools:", error);
+    return NextResponse.json({ error: "Failed to delete all proxy pools" }, { status: 500 });
+  }
 }

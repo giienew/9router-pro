@@ -45,7 +45,7 @@ export async function POST(request) {
     const body = await request.json().catch(() => ({}));
     const ip = normalizeIp(body?.ip);
     if (!isBlockableIp(ip)) {
-      return NextResponse.json({ error: "Invalid IP address" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid or non-public IP address (private, loopback and Tailscale IPs cannot be blocked)" }, { status: 400 });
     }
     const entry = await blockIp(ip, { country: body?.country, reason: body?.reason || null });
     const db = await getAdapter();
@@ -63,7 +63,7 @@ export async function DELETE(request) {
     }
     const { searchParams } = new URL(request.url);
     const ip = normalizeIp(searchParams.get("ip"));
-    if (!isBlockableIp(ip)) {
+    if (ip === "unknown") {
       return NextResponse.json({ error: "Invalid IP address" }, { status: 400 });
     }
     if (!(await isIpBlocked(ip))) {

@@ -18,10 +18,19 @@ import { recordSecurityEvent } from "@/lib/trustEvents.js";
 const RESET_HINT = "Forgot password? Reset to default via 9Router CLI → Settings → Reset Password to Default.";
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
+function hostnameOf(url) {
+  // A malformed stored tunnel/tailscale URL must not 500 every login.
+  try {
+    return url ? new URL(url).hostname.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
 function isTunnelRequest(request, settings) {
   const host = (request.headers.get("host") || "").split(":")[0].toLowerCase();
-  const tunnelHost = settings.tunnelUrl ? new URL(settings.tunnelUrl).hostname.toLowerCase() : "";
-  const tailscaleHost = settings.tailscaleUrl ? new URL(settings.tailscaleUrl).hostname.toLowerCase() : "";
+  const tunnelHost = hostnameOf(settings.tunnelUrl);
+  const tailscaleHost = hostnameOf(settings.tailscaleUrl);
   return (tunnelHost && host === tunnelHost) || (tailscaleHost && host === tailscaleHost);
 }
 
@@ -38,11 +47,18 @@ export async function POST(request) {
     if (lock.locked) {
       return NextResponse.json(
         { error: `Too many failed attempts. Try again in ${lock.retryAfter}s. ${RESET_HINT}`, retryAfter: lock.retryAfter, resetHint: RESET_HINT },
-        { status: 429, headers: { "Retry-After": String(lock.retryAfter) } }
+        { status: 429, headers: { ...NO_STORE_HEADERS, "Retry-After": String(lock.retryAfter) } }
       );
     }
 
-    const { password, totpCode } = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Request body must be a JSON object" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    const { password, totpCode } = body;
     // First-boot/legacy migration: a set INITIAL_PASSWORD is hashed into
     // settings.password, and a legacy plaintext stored value is re-hashed
     // in place, before any verification happens. After this point the only
@@ -52,16 +68,16 @@ export async function POST(request) {
 
     // Block login via tunnel/tailscale if dashboard access is disabled
     if (isTunnelRequest(request, settings) && settings.tunnelDashboardAccess !== true) {
-      return NextResponse.json({ error: "Dashboard access via tunnel is disabled" }, { status: 403 });
+      return NextResponse.json({ error: "Dashboard access via tunnel is disabled" }, { status: 403, headers: NO_STORE_HEADERS });
     }
 
     if (settings.authMode === "sso" || settings.authMode === "saml" || settings.authMode === "oidc") {
       const ssoType = settings.ssoType || (settings.authMode === "saml" ? "saml" : "oidc");
       if (ssoType === "saml" && isSamlConfigured(settings)) {
-        return NextResponse.json({ error: "Password login is disabled. Use SAML SSO sign in." }, { status: 403 });
+        return NextResponse.json({ error: "Password login is disabled. Use SAML SSO sign in." }, { status: 403, headers: NO_STORE_HEADERS });
       }
       if (ssoType === "oidc" && isOidcConfigured(settings)) {
-        return NextResponse.json({ error: "Password login is disabled. Use OIDC sign in." }, { status: 403 });
+        return NextResponse.json({ error: "Password login is disabled. Use OIDC sign in." }, { status: 403, headers: NO_STORE_HEADERS });
       }
     }
 
@@ -87,7 +103,8 @@ export async function POST(request) {
       // TOTP second factor (password login only): no session cookie is
       // issued until the code passes. A backup code (XXXX-XXXX) works in
       // place of a TOTP code and is consumed on use.
-      if (await isTotpEnabled()) {
+      const totpEnabled = await isTotpEnabled();
+      if (totpEnabled) {
         const code = String(totpCode || "").trim();
         let totpOk = false;
         if (code.includes("-")) {
@@ -110,7 +127,7 @@ export async function POST(request) {
 
       const cookieStore = await cookies();
       await setDashboardAuthCookie(cookieStore, request);
-      audit("login", await isTotpEnabled() ? "Password + TOTP verified" : "Password verified");
+      audit("login", totpEnabled ? "Password + TOTP verified" : "Password verified");
 
       return NextResponse.json({ success: true, mustChangePassword: mustChange }, { headers: NO_STORE_HEADERS });
     }
@@ -120,13 +137,13 @@ export async function POST(request) {
     if (postLock.locked) {
       return NextResponse.json(
         { error: `Too many failed attempts. Try again in ${postLock.retryAfter}s. ${RESET_HINT}`, retryAfter: postLock.retryAfter, resetHint: RESET_HINT },
-        { status: 429, headers: { "Retry-After": String(postLock.retryAfter) } }
+        { status: 429, headers: { ...NO_STORE_HEADERS, "Retry-After": String(postLock.retryAfter) } }
       );
     }
     audit("login-failed", "Password rejected");
     return NextResponse.json(
       { error: `Invalid password. ${remainingBeforeLock} attempt(s) left before lockout.`, remainingBeforeLock },
-      { status: 401 }
+      { status: 401, headers: NO_STORE_HEADERS }
     );
   } catch (error) {
     return apiErrorResponse(error, { code: "login_failed", message: "Login failed. Please try again." });

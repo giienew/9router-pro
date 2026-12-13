@@ -23,7 +23,6 @@ import StatusAlert from "./components/StatusAlert";
 import SecurityWarning from "./components/SecurityWarning";
 import KeyAccessControls, { KeyAccessSummary } from "./components/KeyAccessControls";
 
-
 export default function APIPageClient({ machineId }) {
   const [keys, setKeys] = useState([]);
   const notify = useNotificationStore();
@@ -64,7 +63,9 @@ export default function APIPageClient({ machineId }) {
   const [selectedKeyIds, setSelectedKeyIds] = useState([]);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkDraft, setBulkDraft] = useState({ expiresAt: "", clearExpiry: false, quotaLimit: "", quotaWindow: 24, clearQuota: false, tpm: "", clearTpm: false, allowText: "", active: "" });
+  const [bulkDraft, setBulkDraft] = useState({ expiresAt: "", clearExpiry: false, quotaLimit: "", quotaWindow: 24, clearQuota: false, tpm: "", clearTpm: false, dailyCapUsd: "", clearDailyCap: false, allowText: "", active: "" });
+  const [keySearch, setKeySearch] = useState("");
+  const [keyFilter, setKeyFilter] = useState("all");
 
   const toggleKeySelect = (id) => setSelectedKeyIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
@@ -81,6 +82,12 @@ export default function APIPageClient({ machineId }) {
     else if (bulkDraft.tpm) {
       if (!/^\d+$/.test(bulkDraft.tpm.trim()) || parseInt(bulkDraft.tpm, 10) <= 0) { notify.error("TPM limit must be a positive whole number."); return; }
       updates.limits = { tpm: parseInt(bulkDraft.tpm, 10) };
+    }
+    if (bulkDraft.clearDailyCap) updates.dailyCapUsd = null;
+    else if (bulkDraft.dailyCapUsd) {
+      const cap = Number(bulkDraft.dailyCapUsd);
+      if (!Number.isFinite(cap) || cap <= 0) { notify.error("Daily spend cap must be a positive USD amount."); return; }
+      updates.dailyCapUsd = cap;
     }
     if (bulkDraft.allowText.trim()) updates.access = { restricted: true, allow: bulkDraft.allowText.split(",").map((s) => s.trim()).filter(Boolean) };
     if (bulkDraft.active === "pause") updates.isActive = false;
@@ -306,8 +313,10 @@ export default function APIPageClient({ machineId }) {
     try {
       const updated = await useSettingsStore.getState().patchSettings({ tunnelDashboardAccess: value });
       if (updated) setTunnelDashboardAccess(value);
+      else notify.error("Failed to update tunnel dashboard access.");
     } catch (error) {
       console.log("Error updating tunnelDashboardAccess:", error);
+      notify.error("Failed to update tunnel dashboard access.");
     }
   };
 
@@ -315,8 +324,10 @@ export default function APIPageClient({ machineId }) {
     try {
       const updated = await useSettingsStore.getState().patchSettings({ requireApiKey: value });
       if (updated) setRequireApiKey(value);
+      else notify.error("Failed to update Require API key setting.");
     } catch (error) {
       console.log("Error updating requireApiKey:", error);
+      notify.error("Failed to update Require API key setting.");
     }
   };
 
@@ -903,9 +914,12 @@ export default function APIPageClient({ machineId }) {
               next.delete(id);
               return next;
             });
+          } else {
+            notify.error("Failed to delete API key.");
           }
         } catch (error) {
           console.log("Error deleting key:", error);
+          notify.error("Failed to delete API key.");
         }
       }
     });
@@ -920,9 +934,12 @@ export default function APIPageClient({ machineId }) {
       });
       if (res.ok) {
         setKeys(prev => prev.map(k => k.id === id ? { ...k, isActive } : k));
+      } else {
+        notify.error(isActive ? "Failed to resume API key." : "Failed to pause API key.");
       }
     } catch (error) {
       console.log("Error toggling key:", error);
+      notify.error(isActive ? "Failed to resume API key." : "Failed to pause API key.");
     }
   };
 
@@ -1029,6 +1046,26 @@ export default function APIPageClient({ machineId }) {
       return next;
     });
   };
+
+  // Key list search/filter (resellers with many keys): name substring +
+  // active / paused / expired / expiring-soon (<7 days) buckets.
+  const EXPIRING_SOON_MS = 7 * 24 * 3600 * 1000;
+  const keyExpiryState = (key) => {
+    if (!key.expiresAt) return null;
+    const t = new Date(key.expiresAt).getTime();
+    if (!Number.isFinite(t)) return null;
+    if (t <= Date.now()) return "expired";
+    if (t - Date.now() <= EXPIRING_SOON_MS) return "expiring";
+    return "ok";
+  };
+  const filteredKeys = keys.filter((key) => {
+    if (keySearch.trim() && !(key.name || "").toLowerCase().includes(keySearch.trim().toLowerCase())) return false;
+    if (keyFilter === "active") return key.isActive !== false && keyExpiryState(key) !== "expired";
+    if (keyFilter === "paused") return key.isActive === false;
+    if (keyFilter === "expired") return keyExpiryState(key) === "expired";
+    if (keyFilter === "expiring") return keyExpiryState(key) === "expiring";
+    return true;
+  });
 
   const [baseUrl, setBaseUrl] = useState("/v1");
 
@@ -1407,14 +1444,39 @@ export default function APIPageClient({ machineId }) {
           </div>
         ) : (
           <div className="flex flex-col">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={keySearch}
+                onChange={(e) => setKeySearch(e.target.value)}
+                placeholder="Search keys by name…"
+                aria-label="Search keys by name"
+                className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-main sm:max-w-xs"
+              />
+              <select
+                value={keyFilter}
+                onChange={(e) => setKeyFilter(e.target.value)}
+                aria-label="Filter keys"
+                className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-main"
+              >
+                <option value="all">All keys</option>
+                <option value="active">Active</option>
+                <option value="paused">Paused</option>
+                <option value="expiring">Expiring soon (&lt;7 days)</option>
+                <option value="expired">Expired</option>
+              </select>
+              {(keySearch || keyFilter !== "all") && (
+                <span className="text-xs text-text-muted">{filteredKeys.length} of {keys.length} keys</span>
+              )}
+            </div>
             {/* R11 bulk selection bar */}
             {keys.length > 0 && (
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <label className="flex items-center gap-1.5 text-xs text-text-muted">
                   <input
                     type="checkbox"
-                    checked={selectedKeyIds.length > 0 && selectedKeyIds.length === keys.length}
-                    onChange={(e) => setSelectedKeyIds(e.target.checked ? keys.map((k) => k.id) : [])}
+                    checked={filteredKeys.length > 0 && filteredKeys.every((k) => selectedKeyIds.includes(k.id))}
+                    onChange={(e) => setSelectedKeyIds(e.target.checked ? filteredKeys.map((k) => k.id) : [])}
                   />
                   Select all
                 </label>
@@ -1427,7 +1489,10 @@ export default function APIPageClient({ machineId }) {
                 )}
               </div>
             )}
-            {keys.map((key) => (
+            {filteredKeys.length === 0 && (
+              <p className="py-8 text-center text-sm text-text-muted">No keys match this search/filter.</p>
+            )}
+            {filteredKeys.map((key) => (
               <div
                 key={key.id}
                 className={`group flex items-start justify-between gap-3 py-3 border-b border-black/[0.03] dark:border-white/[0.03] last:border-b-0 ${key.isActive === false ? "opacity-60" : ""}`}
@@ -1440,7 +1505,15 @@ export default function APIPageClient({ machineId }) {
                   className="mt-1 shrink-0 accent-indigo-500"
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium">{key.name}</p>
+                  <p className="text-sm font-medium">
+                    {key.name}
+                    {keyExpiryState(key) === "expiring" && (
+                      <span className="ml-2 rounded-full bg-yellow-500/15 px-2 py-0.5 text-[11px] font-medium text-yellow-600 dark:text-yellow-400">Expiring soon</span>
+                    )}
+                    {keyExpiryState(key) === "expired" && (
+                      <span className="ml-2 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-red-500">Expired</span>
+                    )}
+                  </p>
                   <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
                     <code className="text-xs text-text-muted font-mono break-all min-w-0">
                       {visibleKeys.has(key.id) ? key.key : maskKey(key.key)}
@@ -1469,7 +1542,7 @@ export default function APIPageClient({ machineId }) {
                     Created {new Date(key.createdAt).toLocaleDateString()}
                   </p>
                   {key.expiresAt && (
-                    <p className={`text-xs mt-1 ${new Date(key.expiresAt).getTime() <= Date.now() ? "text-red-500 font-medium" : "text-text-muted"}`}>
+                    <p className={`text-xs mt-1 ${keyExpiryState(key) === "expired" ? "text-red-500 font-medium" : keyExpiryState(key) === "expiring" ? "text-yellow-600 dark:text-yellow-400 font-medium" : "text-text-muted"}`}>
                       {new Date(key.expiresAt).getTime() <= Date.now()
                         ? `Expired ${new Date(key.expiresAt).toLocaleDateString()}`
                         : `Expires ${new Date(key.expiresAt).toLocaleDateString()}`}
@@ -1545,6 +1618,10 @@ export default function APIPageClient({ machineId }) {
           <div className="flex flex-wrap items-end gap-2">
             <Input label="TPM limit" type="number" min="1" value={bulkDraft.tpm} onChange={(e) => setBulkDraft((d) => ({ ...d, tpm: e.target.value }))} placeholder="e.g. 60000" />
             <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={bulkDraft.clearTpm} onChange={(e) => setBulkDraft((d) => ({ ...d, clearTpm: e.target.checked }))} /> Clear limits</label>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <Input label="Daily spend cap (USD)" type="number" min="0" step="0.01" value={bulkDraft.dailyCapUsd} onChange={(e) => setBulkDraft((d) => ({ ...d, dailyCapUsd: e.target.value }))} placeholder="e.g. 5" />
+            <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={bulkDraft.clearDailyCap} onChange={(e) => setBulkDraft((d) => ({ ...d, clearDailyCap: e.target.checked }))} /> Clear daily cap</label>
           </div>
           <Input label="Model policy — allowed combos/models (comma-separated)" value={bulkDraft.allowText} onChange={(e) => setBulkDraft((d) => ({ ...d, allowText: e.target.value }))} placeholder="combo-a, dahl/deepseek-ai/DeepSeek-V4-Flash-0731" />
           <label className="flex flex-col gap-1 text-xs text-text-muted">Active
@@ -1826,6 +1903,40 @@ export default function APIPageClient({ machineId }) {
                 placeholder="Leave empty to keep the current value"
               />
               <span className="mt-0.5 block text-[11px] text-text-muted">Tanpa spasi, hanya huruf, angka, - dan _. Minimal 12 karakter. Empty = no change; a filled value replaces the current one on Save and the old value stops working immediately.</span>
+            </div>
+            <div className="rounded-lg bg-sidebar/50 p-3 text-xs text-text-muted">
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <span>Created: {editTarget.createdAt ? new Date(editTarget.createdAt).toLocaleDateString() : "-"}</span>
+                <span>Status: {editTarget.isActive === false ? "Inactive" : "Active"}</span>
+                {editTarget.quota?.enabled ? (
+                  <span>Quota used: {Number(editTarget.quotaUsed || 0).toLocaleString()} / {Number(editTarget.quota.limit || 0).toLocaleString()}</span>
+                ) : null}
+                {editTarget.limitsUsage ? (
+                  <span>Today: {Number(editTarget.limitsUsage.requestsToday || editTarget.limitsUsage.rpd || 0).toLocaleString()} requests</span>
+                ) : null}
+                <span>Last used: {editTarget.lastUsedAt ? new Date(editTarget.lastUsedAt).toLocaleString() : "Never"}{editTarget.lastIp ? ` · ${editTarget.lastIp}` : ""}</span>
+                {editTarget.dailyCapUsd ? (
+                  <span>Daily cap: ${Number(editTarget.dailySpentUsd || 0).toFixed(2)} / ${Number(editTarget.dailyCapUsd).toFixed(2)}</span>
+                ) : null}
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <span className="shrink-0">Daily spend cap (USD)</span>
+                <input
+                  type="number" min="0" step="0.01" placeholder="No cap"
+                  defaultValue={editTarget.dailyCapUsd || ""}
+                  className="w-28 rounded bg-black/5 dark:bg-white/5 px-2 py-1 text-xs"
+                  onBlur={async (e) => {
+                    const v = e.target.value.trim();
+                    const res = await fetch("/api/keys/daily-caps", {
+                      method: "POST", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ keyId: editTarget.id, dailyCapUsd: v === "" ? null : Number(v) }),
+                    }).catch(() => null);
+                    if (res?.ok) notify.success(v === "" ? "Daily cap cleared" : "Daily cap saved");
+                    else notify.error("Failed to save daily cap");
+                  }}
+                />
+                <span>Empty = no cap. Saves on blur.</span>
+              </div>
             </div>
             <KeyAccessControls
               apiKey={{ ...editTarget, name: editDraft.name, access: editDraft.access, quota: editDraft.quota, limits: editDraft.limits, expiresAt: editDraft.expiresAt }}

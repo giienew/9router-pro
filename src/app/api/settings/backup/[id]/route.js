@@ -3,6 +3,10 @@ import { getSettings, importDb } from "@/lib/localDb";
 import { readSnapshot } from "@/lib/backup/autoBackup.js";
 import { verifyDashboardPassword } from "@/lib/auth/dashboardSession";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
+import { sanitizeSections } from "@/lib/backup/summary.js";
+
+// Snapshot payloads carry every credential in the DB — never cache them.
+const NO_STORE = { "Cache-Control": "no-store" };
 
 const PASSWORD_HEADER = "x-9r-password";
 
@@ -18,7 +22,7 @@ export async function GET(request, { params }) {
     if (!found) {
       return NextResponse.json({ error: "Snapshot not found" }, { status: 404 });
     }
-    return NextResponse.json(found.payload);
+    return NextResponse.json(found.payload, { headers: NO_STORE });
   } catch (error) {
     console.log("Error downloading backup snapshot:", error);
     return NextResponse.json({ error: "Failed to download snapshot" }, { status: 500 });
@@ -32,6 +36,11 @@ export async function POST(request, { params }) {
     const { password, applySections } = await request.json().catch(() => ({}));
     if (!(await verifyDashboardPassword(password))) {
       return NextResponse.json({ error: "Invalid password" }, { status: 401 });
+    }
+    // Same empty-selection guard as the database import: [] must not widen
+    // to a full restore.
+    if (applySections !== undefined && !sanitizeSections(applySections)) {
+      return NextResponse.json({ error: "applySections must list at least one valid backup section" }, { status: 400 });
     }
     const { id } = await params;
     const found = readSnapshot(id);

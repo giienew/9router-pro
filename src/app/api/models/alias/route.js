@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { getModelAliases, setModelAlias, deleteModelAlias } from "@/models";
+import { getComboByName, getInjectVariants } from "@/lib/localDb";
+import { cleanModelAliasInput, modelAliasConflict } from "@/lib/modelAliasValidation";
+import { invalidateModelsCatalogCache } from "@/lib/modelsCatalogCache";
 
 export const dynamic = "force-dynamic";
 
@@ -17,14 +20,25 @@ export async function GET() {
 // PUT /api/models/alias - Set model alias
 export async function PUT(request) {
   try {
-    const body = await request.json();
-    const { model, alias } = body;
+    const body = await request.json().catch(() => null);
+    const clean = cleanModelAliasInput(body);
+    if (clean.error) {
+      return NextResponse.json({ error: clean.error }, { status: 400 });
+    }
+    const { alias, model } = clean;
 
-    if (!model || !alias) {
-      return NextResponse.json({ error: "Model and alias required" }, { status: 400 });
+    const [aliases, combo, variants] = await Promise.all([
+      getModelAliases(),
+      getComboByName(alias).catch(() => null),
+      getInjectVariants().catch(() => ({})),
+    ]);
+    const conflict = modelAliasConflict({ alias, model, aliases, combo, variants });
+    if (conflict) {
+      return NextResponse.json({ error: conflict.error }, { status: conflict.status });
     }
 
     await setModelAlias(alias, model);
+    invalidateModelsCatalogCache();
 
     return NextResponse.json({ success: true, model, alias });
   } catch (error) {
@@ -37,13 +51,14 @@ export async function PUT(request) {
 export async function DELETE(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const alias = searchParams.get("alias");
+    const alias = (searchParams.get("alias") || "").trim();
 
     if (!alias) {
       return NextResponse.json({ error: "Alias required" }, { status: 400 });
     }
 
     await deleteModelAlias(alias);
+    invalidateModelsCatalogCache();
 
     return NextResponse.json({ success: true });
   } catch (error) {

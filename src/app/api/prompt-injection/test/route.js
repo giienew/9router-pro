@@ -44,6 +44,11 @@ export async function POST(request) {
     if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
       return NextResponse.json({ error: "Prompt required" }, { status: 400 });
     }
+    // Bound the proxy inputs: this is a one-question tester, not a chat
+    // relay — an unbounded prompt/model/keyId only wastes upstream quota.
+    if (prompt.length > 20000 || model.trim().length > 300 || keyId.length > 200) {
+      return NextResponse.json({ error: "Test input too long" }, { status: 400 });
+    }
     const record = await getApiKeyById(keyId);
     if (!record) {
       return NextResponse.json({ error: "Key not found" }, { status: 404 });

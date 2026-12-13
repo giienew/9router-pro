@@ -46,16 +46,42 @@ export function computeLatencyStats(rows) {
 }
 
 export async function getLatencyStats(db, sinceIso = null, limit = 5000) {
-  const rows = sinceIso
-    ? db.all(`SELECT data FROM requestDetails WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT ?`, [sinceIso, limit])
-    : db.all(`SELECT data FROM requestDetails ORDER BY timestamp DESC LIMIT ?`, [limit]);
-  const parsed = [];
-  for (const row of rows || []) {
-    try {
-      const d = JSON.parse(row.data);
-      const lat = d?.latency || {};
-      parsed.push({ provider: d?.provider || "unknown", total: lat.total, ttft: lat.ttft });
-    } catch { /* skip corrupt rows */ }
+  const lim = Math.min(20000, Math.max(1, Math.floor(Number(limit)) || 5000));
+  // Extract only provider/latency in SQL: the data blob carries full
+  // request/response payloads (up to ~5KB truncated each), so selecting
+  // and JSON-parsing 5,000 blobs per call was pure waste. Falls back to
+  // blob parsing on adapters without JSON1.
+  try {
+    const rows = sinceIso
+      ? db.all(
+          `SELECT COALESCE(provider, json_extract(data, '$.provider')) AS provider,
+                  json_extract(data, '$.latency.total') AS total,
+                  json_extract(data, '$.latency.ttft') AS ttft
+           FROM requestDetails WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT ?`,
+          [sinceIso, lim]
+        )
+      : db.all(
+          `SELECT COALESCE(provider, json_extract(data, '$.provider')) AS provider,
+                  json_extract(data, '$.latency.total') AS total,
+                  json_extract(data, '$.latency.ttft') AS ttft
+           FROM requestDetails ORDER BY timestamp DESC LIMIT ?`,
+          [lim]
+        );
+    return computeLatencyStats((rows || []).map((r) => ({
+      provider: r.provider || "unknown", total: r.total, ttft: r.ttft,
+    })));
+  } catch {
+    const rows = sinceIso
+      ? db.all(`SELECT data FROM requestDetails WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT ?`, [sinceIso, lim])
+      : db.all(`SELECT data FROM requestDetails ORDER BY timestamp DESC LIMIT ?`, [lim]);
+    const parsed = [];
+    for (const row of rows || []) {
+      try {
+        const d = JSON.parse(row.data);
+        const lat = d?.latency || {};
+        parsed.push({ provider: d?.provider || "unknown", total: lat.total, ttft: lat.ttft });
+      } catch { /* skip corrupt rows */ }
+    }
+    return computeLatencyStats(parsed);
   }
-  return computeLatencyStats(parsed);
 }

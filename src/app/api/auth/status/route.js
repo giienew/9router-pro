@@ -6,6 +6,8 @@ import { isSamlConfigured } from "@/lib/auth/saml.js";
 import { getDashboardAuthSession } from "@/lib/auth/dashboardSession";
 import { isTotpEnabled } from "@/lib/auth/totp.js";
 
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+
 export async function GET() {
   try {
     const settings = await getSettings();
@@ -33,9 +35,9 @@ export async function GET() {
       authMode,
       ssoType,
       oidcConfigured: isOidcConfigured(settings),
-      oidcLoginLabel: (settings.oidcLoginLabel || "Sign in with OIDC").trim() || "Sign in with OIDC",
+      oidcLoginLabel: String(settings.oidcLoginLabel || "Sign in with OIDC").trim() || "Sign in with OIDC",
       samlConfigured: isSamlConfigured(settings),
-      samlLoginLabel: (settings.samlLoginLabel || "Sign in with SAML SSO").trim() || "Sign in with SAML SSO",
+      samlLoginLabel: String(settings.samlLoginLabel || "Sign in with SAML SSO").trim() || "Sign in with SAML SSO",
       hasPassword: !!settings.password,
       totpEnabled: await isTotpEnabled(),
       displayName,
@@ -47,8 +49,11 @@ export async function GET() {
       samlName: samlName || null,
       samlEmail: samlEmail || null,
       samlLogin: !!session?.saml,
-    });
-  } catch {
+    }, { headers: NO_STORE_HEADERS });
+  } catch (error) {
+    // Fail closed, but say so: statusError lets the login page warn that
+    // SSO/TOTP/hasPassword below are placeholders, not real state.
+    console.error("[auth:status]", error);
     return NextResponse.json({
       requireLogin: true,
       authMode: "password",
@@ -68,6 +73,7 @@ export async function GET() {
       samlName: null,
       samlEmail: null,
       samlLogin: false,
-    });
+      statusError: true,
+    }, { headers: NO_STORE_HEADERS });
   }
 }

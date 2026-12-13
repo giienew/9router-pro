@@ -41,16 +41,29 @@ describe("resolvePm2Target", () => {
 
 // --- source assertions: the Admin surface exists and stays masked-only ----
 describe("Admin surface (source assertions)", () => {
-  it("Sidebar links Admin + Spam next to Usage", () => {
+  it("Sidebar links Admin next to Usage, with no duplicate Spam menu", () => {
     const src = readSrc("src/shared/components/Sidebar.js");
     const usage = src.indexOf('"/dashboard/usage"');
     const admin = src.indexOf('"/dashboard/admin"');
-    const spam = src.indexOf('"/dashboard/spam"');
     expect(usage).toBeGreaterThan(-1);
     expect(admin).toBeGreaterThan(usage);
-    expect(spam).toBeGreaterThan(usage);
+    expect(src).not.toContain('"/dashboard/spam"');
     expect(src).toContain('"Admin"');
-    expect(src).toContain('"Spam"');
+  });
+
+  it("Admin categories are deep-linkable tabs with lazy per-tab loading", () => {
+    const src = readSrc("src/app/(dashboard)/dashboard/admin/AdminClient.js");
+    for (const tab of ["overview", "keys", "traffic", "security", "clean"]) {
+      expect(src).toContain(`id: "${tab}"`);
+      expect(src).toContain(`admin-panel-${tab}`);
+    }
+    expect(src).toContain('searchParams.get("tab")');
+    expect(src).toContain('params.set("tab", tab)');
+    expect(src).toContain('role="tablist"');
+    expect(src).toContain("loadedTabsRef");
+    // Spam/abuse belongs to Traffic only, never duplicated in Security.
+    expect(src.match(/<SpamRankingClient/g)).toHaveLength(1);
+    expect(readSrc("src/app/(dashboard)/dashboard/spam/page.js")).toContain("/dashboard/admin?tab=traffic");
   });
 
   it("Admin page embeds the spam manager instead of rebuilding it", () => {

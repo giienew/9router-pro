@@ -124,7 +124,7 @@ export async function PUT(request, { params }) {
     if (globalPriority !== undefined) updateData.globalPriority = globalPriority;
     if (defaultModel !== undefined) updateData.defaultModel = defaultModel;
     if (isActive !== undefined) updateData.isActive = isActive;
-    if (apiKey && existing.authType === "apikey") updateData.apiKey = apiKey;
+    if (apiKey && (existing.authType === "apikey" || existing.authType === "cookie")) updateData.apiKey = apiKey;
     if (testStatus !== undefined) updateData.testStatus = testStatus;
     if (lastError !== undefined) updateData.lastError = lastError;
     if (lastErrorAt !== undefined) updateData.lastErrorAt = lastErrorAt;
@@ -154,7 +154,12 @@ export async function PUT(request, { params }) {
 
       if (proxyConfig.hasAnyProxyField) {
         updateData.providerSpecificData.connectionProxyEnabled = proxyConfig.connectionProxyEnabled;
-        updateData.providerSpecificData.connectionProxyUrl = proxyConfig.connectionProxyUrl;
+        // Responses mask the proxy password; a masked value coming back
+        // means "unchanged", never overwrite the stored credential.
+        updateData.providerSpecificData.connectionProxyUrl =
+          proxyConfig.connectionProxyUrl.includes(":***@")
+            ? (existing.providerSpecificData?.connectionProxyUrl || "")
+            : proxyConfig.connectionProxyUrl;
         updateData.providerSpecificData.connectionNoProxy = proxyConfig.connectionNoProxy;
       }
 

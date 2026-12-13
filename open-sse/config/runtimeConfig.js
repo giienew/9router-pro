@@ -82,7 +82,13 @@ export const EMPTY_PEEK_DEADLINE_MS = envMs("EMPTY_PEEK_DEADLINE_MS", 45 * 1000)
 // for — its fetch stays bounded by FETCH_CONNECT_TIMEOUT_MS /
 // TOTAL_REQUEST_TIMEOUT_MS). Env: COMBO_FIRST_RESPONSE_TIMEOUT_MS.
 // 0 disables the timer; an invalid value falls back to the default.
-export const COMBO_FIRST_RESPONSE_TIMEOUT_MS = envMsAllowZero("COMBO_FIRST_RESPONSE_TIMEOUT_MS", 60 * 1000);
+export const COMBO_FIRST_RESPONSE_TIMEOUT_MS = envMsAllowZero("COMBO_FIRST_RESPONSE_TIMEOUT_MS", 20 * 1000);
+
+// Non-streaming combo attempt budget: a non-final member that has not
+// answered within this window is abandoned for the next member instead of
+// stalling the whole combo on a hung upstream (the last member keeps the
+// full total-request budget). Env: COMBO_ATTEMPT_TIMEOUT_MS. 0 disables.
+export const COMBO_ATTEMPT_TIMEOUT_MS = envMsAllowZero("COMBO_ATTEMPT_TIMEOUT_MS", 45 * 1000);
 
 // First-response grace: after a combo member stalls past its fetch budget,
 // exclude it from this combo for this long, then let it rejoin on its own.

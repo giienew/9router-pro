@@ -68,7 +68,7 @@ function ErrorBadgeWithExplanation({ errText, explanation }) {
     <span className="inline-flex flex-col gap-1">
       <button
         type="button"
-        onClick={() => setExpanded((v) => !v)}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setExpanded((v) => !v); }}
         title={explanation}
         aria-expanded={expanded}
         className="cursor-pointer"
@@ -240,7 +240,7 @@ function NotConnectedProviders({ entries, forceOpen }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2.5 text-left"
+        className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-3.5 py-2.5 text-left"
         aria-expanded={expanded}
       >
         <span
@@ -263,7 +263,7 @@ function NotConnectedProviders({ entries, forceOpen }) {
             <Link
               key={key}
               href={`/dashboard/providers/${key}`}
-              className="flex items-center gap-3 px-3.5 py-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
+              className="flex min-h-11 items-center gap-3 px-3.5 py-2 transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
             >
               <div
                 className="flex size-7 shrink-0 items-center justify-center rounded-lg"
@@ -358,6 +358,7 @@ export default function ProvidersPage() {
     } catch { /* server state re-read on next visit */ }
   };
   const searchQuery = useHeaderSearchStore((s) => s.query);
+  const setSearchQuery = useHeaderSearchStore((s) => s.setQuery);
   const registerSearch = useHeaderSearchStore((s) => s.register);
   const unregisterSearch = useHeaderSearchStore((s) => s.unregister);
 
@@ -419,6 +420,7 @@ export default function ProvidersPage() {
     const authTypes = Array.isArray(authType) ? authType : [authType];
     let connected = 0;
     let error = 0;
+    let cooldown = 0;
     let total = 0;
     let anyEntry = false;
     let allDisabled = true;
@@ -430,6 +432,7 @@ export default function ProvidersPage() {
       anyEntry = true;
       connected += s.connected || 0;
       error += s.error || 0;
+      cooldown += s.cooldown || s.cooling || 0;
       total += s.total || 0;
       if (!s.allDisabled) allDisabled = false;
       if (
@@ -452,6 +455,7 @@ export default function ProvidersPage() {
     return {
       connected,
       error,
+      cooldown,
       total,
       errorCode,
       errorTime,
@@ -639,10 +643,15 @@ export default function ProvidersPage() {
   // Free Tier cards may be oauth-only (e.g. kimchi) or dual-auth, so count via
   // dualAuthTypes per provider instead of a fixed "apikey" — otherwise oauth
   // connections are invisible here (mismatch with the detail page).
+  // ml.ai lives as an OpenAI-compatible node once connected (see
+  // src/lib/mlai.js); the registry card below is only the fresh-install
+  // entry point. Hide it once the node exists so ml.ai never shows twice.
+  const hasMlaiNode = providerNodes.some((n) => n.name === "mlai");
   const freeTierEntries = Object.entries(FREE_TIER_PROVIDERS)
     .filter(
       ([key, info]) =>
         !info.hidden &&
+        !(key === "mlai" && hasMlaiNode) &&
         matchSearch(info.name) &&
         (info.serviceKinds ?? ["llm"]).includes("llm") &&
         matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),
@@ -701,6 +710,23 @@ export default function ProvidersPage() {
     getProviderStats(key, "apikey"),
   );
 
+  // Web Cookie: providers authenticated by a pasted browser/session cookie
+  // (connections are stored with authType "cookie" — see POST /api/providers).
+  const webCookieEntries = Object.entries(WEB_COOKIE_PROVIDERS)
+    .filter(
+      ([key, info]) =>
+        !info.hidden &&
+        (info.serviceKinds ?? ["llm"]).includes("llm") &&
+        matchSearch(info.name) &&
+        matchStatus(getProviderStats(key, "cookie"), info.noAuth),
+    )
+    .sort(([ka, a], [kb, b]) => {
+      const ca = getProviderStats(ka, "cookie").total > 0 ? 0 : 1;
+      const cb = getProviderStats(kb, "cookie").total > 0 ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      return (a.name || "").localeCompare(b.name || "");
+    });
+
   // All Connection Providers — every provider that is currently ON, gathered
   // from all categories into one shelf at the top of the page. ON means: has
   // connections (or is noAuth-ready) and is not fully disabled. Providers keep
@@ -729,6 +755,9 @@ export default function ProvidersPage() {
     for (const [key, info] of apikeyConnected) {
       push(key, info, getProviderStats(key, "apikey"), "apikey", "apikey", "apikey");
     }
+    for (const [key, info] of webCookieEntries) {
+      push(key, info, getProviderStats(key, "cookie"), "cookie", "apikey", "cookie");
+    }
     for (const info of [...compatibleProviders, ...anthropicCompatibleProviders]) {
       push(info.id, info, getProviderStats(info.id, "apikey"), "compatible", "apikey", "apikey");
     }
@@ -752,23 +781,6 @@ export default function ProvidersPage() {
     for (const v of byId.values()) if (v.total > 0 && v.allDisabled) n++;
     return n;
   })();
-
-  // Web Cookie: providers authenticated by a pasted browser/session cookie
-  // (connections are stored with authType "cookie" — see POST /api/providers).
-  const webCookieEntries = Object.entries(WEB_COOKIE_PROVIDERS)
-    .filter(
-      ([key, info]) =>
-        !info.hidden &&
-        (info.serviceKinds ?? ["llm"]).includes("llm") &&
-        matchSearch(info.name) &&
-        matchStatus(getProviderStats(key, "cookie"), info.noAuth),
-    )
-    .sort(([ka, a], [kb, b]) => {
-      const ca = getProviderStats(ka, "cookie").total > 0 ? 0 : 1;
-      const cb = getProviderStats(kb, "cookie").total > 0 ? 0 : 1;
-      if (ca !== cb) return ca - cb;
-      return (a.name || "").localeCompare(b.name || "");
-    });
 
   // P2-20: Load-more windowing for the card grids (24 per page). The window
   // resets whenever the search query or status filter changes, so a filtered
@@ -798,6 +810,19 @@ export default function ProvidersPage() {
     );
   }
 
+  const isFiltering = !!searchQuery.trim() || statusFilter !== "all";
+  const clearSearchAndFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
+  };
+  // While searching/filtering with no custom-provider hits, the Custom
+  // Providers chrome (add buttons + empty box) is noise that traps the
+  // empty state below the fold — hide it until the filter clears.
+  const showCustomChrome =
+    !isFiltering ||
+    compatibleProviders.length > 0 ||
+    anthropicCompatibleProviders.length > 0;
+
   const hasAnyResult =
     oauthEntries.length > 0 ||
     freeEntries.length > 0 ||
@@ -811,7 +836,7 @@ export default function ProvidersPage() {
     <div className="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
       <div className="flex items-center justify-between gap-3">
         <label
-          className="flex cursor-pointer items-center gap-2 text-xs text-text-muted"
+          className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-text-muted"
           title="Connections without their own proxy borrow one from the active proxy pools when tested (single Test and Test All). A failed borrowed proxy falls back to a direct test."
         >
           <Toggle checked={autoProxyForTests} onChange={toggleAutoProxyForTests} />
@@ -820,7 +845,7 @@ export default function ProvidersPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-8 rounded-[10px] border border-black/10 bg-black/[0.02] px-2 text-xs text-text-primary outline-none transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10"
+          className="min-h-11 rounded-[10px] border border-black/10 bg-black/[0.02] px-3 text-xs text-text-primary outline-none transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10 sm:min-h-9"
           aria-label="Filter providers by connection status"
         >
           {STATUS_FILTER_OPTIONS.map((option) => (
@@ -832,17 +857,28 @@ export default function ProvidersPage() {
       </div>
 
       {!hasAnyResult && (
-        <div className="text-center py-8 border border-dashed border-border rounded-xl">
-          <span className="material-symbols-outlined text-[32px] text-text-muted mb-2">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-4 py-10 text-center">
+          <span className="material-symbols-outlined text-[32px] text-text-muted">
             search_off
           </span>
-          <p className="text-text-muted text-sm">
-            No providers match your search or filters
+          <p className="text-sm text-text-muted">
+            {searchQuery.trim()
+              ? `No providers match "${searchQuery.trim()}"${statusFilter !== "all" ? " with this status filter" : ""}`
+              : "No providers match this status filter"}
           </p>
+          <button
+            type="button"
+            onClick={clearSearchAndFilters}
+            className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-4 py-2 text-xs font-medium text-text-main transition-colors hover:border-primary/40 hover:text-primary"
+          >
+            <span className="material-symbols-outlined text-[16px]">filter_alt_off</span>
+            Clear search &amp; filters
+          </button>
         </div>
       )}
 
       {/* Custom Providers (OpenAI/Anthropic Compatible) — dynamic */}
+      {showCustomChrome && (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
@@ -871,6 +907,7 @@ export default function ProvidersPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* All Connection Providers — everything currently ON */}
       {allOnProviders.length > 0 && (
@@ -942,6 +979,7 @@ export default function ProvidersPage() {
       )}
 
       {/* Provider Custom — the custom providers added by the operator */}
+      {showCustomChrome && (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
@@ -1007,6 +1045,7 @@ export default function ProvidersPage() {
           </>
         )}
       </div>
+      )}
 
       {/* OAuth Providers */}
       {oauthEntries.length > 0 && (
@@ -1150,8 +1189,9 @@ export default function ProvidersPage() {
       </div>
       )}
 
-      {/* API Key Providers — fixed list */}
-      {apikeyEntries.length > 0 && (
+      {/* API Key Providers — fixed list (web-cookie cards share this grid,
+          so the section must render when only cookie providers match) */}
+      {(apikeyEntries.length > 0 || webCookieEntries.length > 0) && (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
@@ -1178,11 +1218,17 @@ export default function ProvidersPage() {
             {testingMode === "apikey" ? "Stop" : "Test All"}
           </button>
         </div>
-        {apikeyConnected.length > 0 && (
+        {(apikeyConnected.length > 0 || webCookieEntries.length > 0) && (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+            {/* Connected first across both kinds: appending cookie cards
+                after every apikey card let the load-more window slice
+                connected web-cookie providers out of sight entirely. */}
             {[...apikeyConnected.map(([key, info]) => ({ authType: "apikey", key, info })),
               ...webCookieEntries.map(([key, info]) => ({ authType: "cookie", key, info }))]
+              .sort((a, b) =>
+                (getProviderStats(b.key, b.authType).total > 0 ? 1 : 0) -
+                (getProviderStats(a.key, a.authType).total > 0 ? 1 : 0))
               .slice(0, apikeyPage.visible).map(({ authType, key, info }) => (
                 <ApiKeyProviderCard
                   key={key}

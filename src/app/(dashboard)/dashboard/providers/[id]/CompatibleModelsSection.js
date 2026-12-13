@@ -139,6 +139,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
       setNewModel("");
     } catch (error) {
       console.log("Error adding model:", error);
+      notify.error("Failed: adding model");
     } finally {
       setAdding(false);
     }
@@ -188,6 +189,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
       await onAddCustomModel(modelId);
     } catch (error) {
       console.log("Error adding detected model:", error);
+      notify.error("Failed: adding detected model");
     } finally {
       setAddingDetectedId(null);
     }
@@ -202,6 +204,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
       }
     } catch (error) {
       console.log("Error adding detected models:", error);
+      notify.error("Failed: adding detected models");
     } finally {
       setAddingAllDetected(false);
     }

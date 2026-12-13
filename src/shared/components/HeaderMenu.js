@@ -17,7 +17,7 @@ function MenuItem({ icon, label, onClick, trailing, danger }) {
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-3 w-full px-4 py-2.5 text-sm transition-colors ${
+      className={`flex min-h-11 items-center gap-3 w-full px-4 py-2.5 text-sm transition-colors ${
         danger
           ? "text-red-500 hover:bg-red-500/10"
           : "text-text-main hover:bg-black/5 dark:hover:bg-white/5"
@@ -119,8 +119,13 @@ export default function HeaderMenu({ onLogout }) {
       }
     };
     if (isOpen) {
+      const onKey = (e) => { if (e.key === "Escape") setIsOpen(false); };
       document.addEventListener("mousedown", handleClickOutside);
-      return () => document.removeEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", onKey);
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+        document.removeEventListener("keydown", onKey);
+      };
     }
   }, [isOpen]);
 
@@ -131,7 +136,10 @@ export default function HeaderMenu({ onLogout }) {
       <div className="relative" ref={menuRef}>
         <button
           onClick={() => setIsOpen((v) => !v)}
-          className="flex items-center justify-center p-2 rounded-lg text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-all"
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+          aria-label="Header menu"
+          className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-all"
           title="Menu"
         >
           <span className="material-symbols-outlined">grid_view</span>
@@ -185,7 +193,7 @@ export default function HeaderMenu({ onLogout }) {
                 aria-label="Custom accent color hue"
               />
               <label
-                className="relative size-6 shrink-0 cursor-pointer rounded-full border border-white/25"
+                className="relative size-8 shrink-0 cursor-pointer rounded-full border border-white/25"
                 style={{ backgroundColor: customHex }}
                 title="Pick an exact color"
               >
@@ -206,7 +214,7 @@ export default function HeaderMenu({ onLogout }) {
                     onClick={() => onShade(l)}
                     title={`Lightness ${l}%`}
                     aria-label={`Custom accent lightness ${l} percent`}
-                    className={`size-6 shrink-0 rounded-full transition-transform hover:scale-110 ${active ? "ring-2 ring-white/70" : "border border-white/25"}`}
+                    className={`size-8 shrink-0 rounded-full transition-transform hover:scale-110 ${active ? "ring-2 ring-white/70" : "border border-white/25"}`}
                     style={{ backgroundColor: hex }}
                   />
                 );

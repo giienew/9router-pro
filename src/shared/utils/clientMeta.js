@@ -45,8 +45,24 @@ export function normalizeIp(ip) {
 export function isBlockableIp(ip) {
   const n = normalizeIp(ip);
   if (n === UNKNOWN_IP) return false;
-  if (/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(n)) return true;
-  if (n.includes(":") && /^[0-9a-f:]+(\.\d+\.\d+\.\d+\.\d+)?$/.test(n)) return true;
+  const v4 = n.match(/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/);
+  if (v4) {
+    const [a, b] = n.split(".").map(Number);
+    // Never block loopback/private/link-local/CGNAT (incl. Tailscale
+    // 100.64.0.0/10) or multicast/reserved: owner, dashboard and LAN
+    // traffic must stay reachable; only public API clients are blockable.
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    return true;
+  }
+  if (n.includes(":") && /^[0-9a-f:]+(\.\d+\.\d+\.\d+\.\d+)?$/.test(n)) {
+    if (n === "::1" || n === "::") return false;
+    if (/^fe[89ab]/.test(n) || /^f[cd]/.test(n) || /^ff/.test(n)) return false;
+    return true;
+  }
   return false;
 }
 
@@ -136,10 +152,12 @@ export function is429Status(status) {
 function rankBucket(map, key, row) {
   let b = map.get(key);
   if (!b) {
-    b = { requests: 0, errors: 0, rate429: 0, firstSeen: row.timestamp, lastSeen: row.timestamp };
+    b = { requests: 0, errors: 0, rate429: 0, tokens: 0, cost: 0, firstSeen: row.timestamp, lastSeen: row.timestamp, keys: new Set(), ips: new Set(), ipMap: new Map(), keyMap: new Map() };
     map.set(key, b);
   }
   b.requests += 1;
+  b.tokens += Number(row.tokens) || 0;
+  b.cost += Number(row.cost) || 0;
   if (isErrorStatus(row.status)) b.errors += 1;
   if (is429Status(row.status) || row.is429) b.rate429 += 1;
   if (row.timestamp && (!b.firstSeen || row.timestamp < b.firstSeen)) b.firstSeen = row.timestamp;
@@ -175,7 +193,16 @@ export function aggregateSpamRanking(rows, { limit = 50 } = {}) {
     // Keep the first real country seen for the IP; upgrade an "unknown"
     // placeholder when a later row carries a real one.
     if (ipBucket.country === undefined || ipBucket.country === UNKNOWN_COUNTRY) ipBucket.country = country;
-    rankBucket(byKeyMap, key, row);
+    ipBucket.keys.add(key);
+    // Cross breakdowns (bounded at render): which keys an IP used and,
+    // for Admin per-key monitoring, which IPs used a key — each with
+    // its own requests/errors/429/lastSeen, not just a bare name list.
+    const keyOnIp = rankBucket(ipBucket.keyMap, key, row);
+    if (keyOnIp.country === undefined || keyOnIp.country === UNKNOWN_COUNTRY) keyOnIp.country = country;
+    const keyBucket = rankBucket(byKeyMap, key, row);
+    keyBucket.ips.add(ip);
+    const ipOnKey = rankBucket(keyBucket.ipMap, ip, row);
+    if (ipOnKey.country === undefined || ipOnKey.country === UNKNOWN_COUNTRY) ipOnKey.country = country;
     seenIps.add(ip);
     seenKeys.add(key);
     if (isErrorStatus(row?.status)) errors += 1;
@@ -186,11 +213,31 @@ export function aggregateSpamRanking(rows, { limit = 50 } = {}) {
     country: b.country || UNKNOWN_COUNTRY,
     flag: countryFlag(b.country || UNKNOWN_COUNTRY),
     requests: b.requests, errors: b.errors, rate429: b.rate429,
+    tokens: b.tokens, cost: Math.round(b.cost * 10000) / 10000,
+    keys: [...b.keys].slice(0, 10),
+    keyBreakdown: sortBuckets([...b.keyMap.entries()].map(([apiKeyMasked, kb]) => ({
+      apiKeyMasked,
+      requests: kb.requests, errors: kb.errors, rate429: kb.rate429,
+      tokens: kb.tokens, cost: Math.round(kb.cost * 10000) / 10000,
+      firstSeen: kb.firstSeen || null, lastSeen: kb.lastSeen || null,
+    }))).slice(0, 10),
+    uniqueKeys: b.keys.size,
     firstSeen: b.firstSeen || null, lastSeen: b.lastSeen || null,
   }))).slice(0, limit).map((r, i) => ({ rank: i + 1, ...r }));
   const byKey = sortBuckets([...byKeyMap.entries()].map(([apiKeyMasked, b]) => ({
     apiKeyMasked,
     requests: b.requests, errors: b.errors, rate429: b.rate429,
+    tokens: b.tokens, cost: Math.round(b.cost * 10000) / 10000,
+    ips: [...b.ips].slice(0, 10),
+    ipBreakdown: sortBuckets([...b.ipMap.entries()].map(([ip, ib]) => ({
+      ip,
+      country: ib.country || UNKNOWN_COUNTRY,
+      flag: countryFlag(ib.country || UNKNOWN_COUNTRY),
+      requests: ib.requests, errors: ib.errors, rate429: ib.rate429,
+      tokens: ib.tokens, cost: Math.round(ib.cost * 10000) / 10000,
+      firstSeen: ib.firstSeen || null, lastSeen: ib.lastSeen || null,
+    }))).slice(0, 10),
+    uniqueIps: b.ips.size,
     firstSeen: b.firstSeen || null, lastSeen: b.lastSeen || null,
   }))).slice(0, limit).map((r, i) => ({ rank: i + 1, ...r }));
   return {

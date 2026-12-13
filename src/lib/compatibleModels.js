@@ -6,6 +6,39 @@
 // removes the loopback entirely — no credentials are threaded through HTTP,
 // the connection's own key talks straight to its upstream /models endpoint.
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/shared/constants/providers";
+import { getSettings } from "@/lib/localDb";
+import { resolveConnectionProxyConfig, resolveEffectiveProxyPoolId } from "@/lib/network/connectionProxy";
+import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
+
+// Route the /models fetch through the effective proxy pool (provider-level
+// rotation wins, per-connection pool is the fallback). Region-blocked
+// gateways such as tokenharbor 403 the server's direct IP, so a direct
+// fetch made dashboard auto-detect fail while chat (proxied) worked.
+async function proxiedFetch(connection, url, options) {
+  try {
+    const settings = await getSettings().catch(() => ({}));
+    const providerOverride = (settings.providerStrategies || {})[connection.provider] || {};
+    const effectivePoolId = await resolveEffectiveProxyPoolId(
+      providerOverride,
+      connection.provider,
+      connection.providerSpecificData?.proxyPoolId,
+    );
+    const proxy = await resolveConnectionProxyConfig({
+      ...(connection.providerSpecificData || {}),
+      proxyPoolId: effectivePoolId,
+    });
+    if (proxy.connectionProxyEnabled || proxy.vercelRelayUrl) {
+      return proxyAwareFetch(url, options, {
+        connectionProxyEnabled: proxy.connectionProxyEnabled === true,
+        connectionProxyUrl: proxy.connectionProxyUrl || "",
+        connectionNoProxy: proxy.connectionNoProxy || "",
+        vercelRelayUrl: proxy.vercelRelayUrl || "",
+        strictProxy: proxy.strictProxy === true,
+      });
+    }
+  } catch { /* fall through to direct */ }
+  return fetch(url, options);
+}
 
 // Returns { ok: true, models } or { ok: false, status, error } with the
 // exact messages the models route historically returned, so callers keep
@@ -18,7 +51,7 @@ export async function fetchCompatibleProviderModels(connection) {
       return { ok: false, status: 400, error: "No base URL configured for OpenAI compatible provider", errorText: "" };
     }
     const url = `${baseUrl.replace(/\/$/, "")}/models`;
-    const response = await fetch(url, {
+    const response = await proxiedFetch(connection, url, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -43,7 +76,7 @@ export async function fetchCompatibleProviderModels(connection) {
       baseUrl = baseUrl.slice(0, -9);
     }
     const url = `${baseUrl}/models`;
-    const response = await fetch(url, {
+    const response = await proxiedFetch(connection, url, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",

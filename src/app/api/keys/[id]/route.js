@@ -176,6 +176,8 @@ export async function DELETE(request, { params }) {
     }
     await deleteKeyQuota(id).catch(() => {});
     await deleteKeyLimits(id).catch(() => {});
+    const { deleteDailyCap } = await import("@/lib/dailySpendCap.js");
+    await deleteDailyCap(id).catch(() => {});
 
     return NextResponse.json({ message: "Key deleted successfully" });
   } catch (error) {

@@ -16,7 +16,7 @@ export async function GET() {
 export async function POST() {
   try {
     const result = await runMaintenanceNow();
-    return NextResponse.json({ result });
+    return NextResponse.json({ result }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ error: e?.message || "failed" }, { status: 500 });
   }

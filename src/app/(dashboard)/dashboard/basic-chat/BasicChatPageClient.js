@@ -1,14 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button } from "@/shared/components";
-import { getModelsByProviderId } from "@/shared/constants/models";
-import { FREE_PROVIDERS, isAnthropicCompatibleProvider, isOpenAICompatibleProvider } from "@/shared/constants/providers";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button, ConfirmModal, ModelSelectModal } from "@/shared/components";
+import {
+  BASIC_CHAT_LIMITS,
+  buildRequestMessages,
+  extractUpstreamError,
+  readStreamChunk,
+  sanitizeSessions,
+  stripSessionsForStorage,
+} from "@/lib/basicChat";
 
 const STORAGE_KEYS = {
   sessions: "basic-chat.sessions",
   activeSessionId: "basic-chat.activeSessionId",
-  activeProviderId: "basic-chat.activeProviderId",
+  model: "basic-chat.model",
+  legacyProviderId: "basic-chat.activeProviderId",
   apiKeyId: "basic-chat.apiKeyId",
   draft: "basic-chat.draft",
 };
@@ -26,33 +33,9 @@ function safeParse(value, fallback) {
   }
 }
 
-function textValue(value) {
-  if (typeof value === "string") return value;
-  if (value == null) return "";
-  if (Array.isArray(value)) return value.map(textValue).filter(Boolean).join(" ");
-  if (typeof value === "object") {
-    if (typeof value.message === "string") return value.message;
-    if (typeof value.error === "string") return value.error;
-    try {
-      return JSON.stringify(value);
-    } catch {
-      return String(value);
-    }
-  }
-  return String(value);
-}
-
-function humanize(value = "") {
-  return String(value)
-    .replace(/[-_]/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase())
-    .trim() || "Unknown";
-}
-
 function formatRelativeTime(value) {
-  if (!value) return "Now";
   const time = new Date(value).getTime();
-  if (Number.isNaN(time)) return "Now";
+  if (!value || Number.isNaN(time)) return "Now";
   const diffMinutes = Math.max(1, Math.round((Date.now() - time) / 60000));
   if (diffMinutes < 60) return `${diffMinutes}m`;
   const diffHours = Math.round(diffMinutes / 60);
@@ -61,37 +44,57 @@ function formatRelativeTime(value) {
 }
 
 function makeSessionTitle(text = "") {
-  const normalized = textValue(text).replace(/\s+/g, " ").trim();
+  const normalized = String(text).replace(/\s+/g, " ").trim();
   if (!normalized) return "New chat";
   return normalized.length > 52 ? `${normalized.slice(0, 52).trimEnd()}…` : normalized;
 }
 
-function buildUserContent(message) {
-  const text = textValue(message.content).trim();
-  const attachments = Array.isArray(message.attachments) ? message.attachments : [];
-
-  if (attachments.length === 0) return text;
-
-  const content = [];
-  if (text) content.push({ type: "text", text });
-
-  for (const attachment of attachments) {
-    if (attachment?.dataUrl) {
-      content.push({ type: "image_url", image_url: { url: attachment.dataUrl } });
-    }
-  }
-
-  return content.length > 0 ? content : text;
+function newSession(model) {
+  const now = new Date().toISOString();
+  return {
+    id: createId(),
+    title: "New chat",
+    providerId: model?.value?.includes("/") ? model.value.split("/")[0] : "",
+    providerName: "",
+    modelId: model?.value || "",
+    modelName: model?.name || "",
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
+  };
 }
 
-function readAssistantText(chunk) {
-  if (!chunk || typeof chunk !== "object") return "";
-  const choice = chunk.choices?.[0];
-  const delta = choice?.delta || {};
-  const pieces = [delta.content, choice?.message?.content, chunk.output_text, chunk.text]
-    .map(textValue)
-    .filter(Boolean);
-  return pieces[0] || "";
+function loadInitialState() {
+  const empty = { sessions: [], activeSessionId: "", selectedModel: null, activeApiKeyId: "", draft: "" };
+  if (typeof window === "undefined") return empty;
+  try {
+    const sessions = sanitizeSessions(safeParse(globalThis.localStorage.getItem(STORAGE_KEYS.sessions), []));
+    const savedSessionId = globalThis.localStorage.getItem(STORAGE_KEYS.activeSessionId) || "";
+    const activeSession = sessions.find((session) => session.id === savedSessionId) || sessions[0] || null;
+    const savedModel = safeParse(globalThis.localStorage.getItem(STORAGE_KEYS.model), null);
+    const selectedModel = savedModel?.value
+      ? { value: String(savedModel.value), name: String(savedModel.name || savedModel.value) }
+      : activeSession?.modelId
+        ? { value: activeSession.modelId, name: activeSession.modelName || activeSession.modelId }
+        : null;
+    return {
+      sessions,
+      activeSessionId: activeSession?.id || "",
+      selectedModel,
+      activeApiKeyId: globalThis.localStorage.getItem(STORAGE_KEYS.apiKeyId) || "",
+      draft: (globalThis.localStorage.getItem(STORAGE_KEYS.draft) || "")
+        .slice(0, BASIC_CHAT_LIMITS.maxMessageChars),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function isUsableKey(key) {
+  if (!key?.id || key.isActive === false) return false;
+  if (!key.expiresAt) return true;
+  const expiry = new Date(key.expiresAt).getTime();
+  return Number.isNaN(expiry) || expiry > Date.now();
 }
 
 async function fileToDataUrl(file) {
@@ -103,147 +106,47 @@ async function fileToDataUrl(file) {
   });
 }
 
-function cloneSession(session) {
-  return {
-    ...session,
-    messages: Array.isArray(session.messages) ? session.messages.map((message) => ({ ...message })) : [],
-  };
-}
-
-function getProviderLabel(connection) {
-  return connection?.name || humanize(connection?.provider || connection?.id || "provider");
-}
-
-function normalizeStaticModel(model, connection) {
-  if (!model?.id) return null;
-  return {
-    id: `${connection.provider}/${model.id}`,
-    requestModel: `${connection.provider}/${model.id}`,
-    name: model.name || model.id,
-    providerId: connection.provider,
-    providerName: getProviderLabel(connection),
-    source: "static",
-  };
-}
-
-function normalizeLiveModel(model, connection) {
-  const rawId = typeof model === "string" ? model : model?.id || model?.name || model?.model || "";
-  if (!rawId) return null;
-
-  const displayName = typeof model === "string"
-    ? model
-    : model?.name || model?.displayName || rawId;
-
-  let requestModel = rawId;
-  const isCompatible = isOpenAICompatibleProvider(connection.provider) || isAnthropicCompatibleProvider(connection.provider);
-  if (isCompatible && !rawId.includes("/")) {
-    requestModel = `${connection.provider}/${rawId}`;
-  }
-
-  return {
-    id: requestModel,
-    requestModel,
-    name: displayName,
-    providerId: connection.provider,
-    providerName: getProviderLabel(connection),
-    source: "live",
-  };
-}
-
-function parseProviderModelsPayload(data) {
-  if (Array.isArray(data?.models)) return data.models;
-  if (Array.isArray(data?.data)) return data.data;
-  if (Array.isArray(data?.results)) return data.results;
-  if (Array.isArray(data)) return data;
-  return [];
-}
-
-function dedupeModels(models) {
-  const map = new Map();
-  for (const model of models) {
-    if (!model?.id) continue;
-    if (!map.has(model.id)) map.set(model.id, model);
-  }
-  return Array.from(map.values());
-}
-
-// No-auth free providers serve through the router's virtual connection
-// (see auth.js), so they need no stored connection. Surface their static
-// models as virtual groups so Basic Chat works on a fresh install instead
-// of dead-ending with "No providers connected yet." Hidden lanes (e.g.
-// mimo-free, whose free channel ended) are never surfaced.
-function buildFreeProviderGroups() {
-  const groups = [];
-  for (const provider of Object.values(FREE_PROVIDERS || {})) {
-    if (!provider?.noAuth || provider.hidden) continue;
-    const kinds = Array.isArray(provider.serviceKinds) && provider.serviceKinds.length > 0
-      ? provider.serviceKinds
-      : ["llm"];
-    if (!kinds.includes("llm")) continue;
-    const connection = { id: "noauth", provider: provider.id, name: provider.name || humanize(provider.id) };
-    const models = getModelsByProviderId(provider.id)
-      .map((model) => normalizeStaticModel(model, connection))
-      .filter(Boolean);
-    if (!models.length) continue;
-    groups.push({
-      providerId: provider.id,
-      providerName: connection.name,
-      providerType: "free",
-      connections: [connection],
-      models: dedupeModels(models).sort((a, b) => a.name.localeCompare(b.name)),
-    });
-  }
-  return groups.sort((a, b) => a.providerName.localeCompare(b.providerName));
-}
-
 export default function BasicChatPageClient() {
-  const [providerGroups, setProviderGroups] = useState([]);
-  const [loadingData, setLoadingData] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [sessions, setSessions] = useState(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const saved = safeParse(globalThis.localStorage.getItem(STORAGE_KEYS.sessions), []);
-      return Array.isArray(saved) ? saved.map((session) => ({
-        ...session,
-        messages: Array.isArray(session.messages) ? session.messages : [],
-      })) : [];
-    } catch { return []; }
-  });
-  const [activeSessionId, setActiveSessionId] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return globalThis.localStorage.getItem(STORAGE_KEYS.activeSessionId) || "";
-  });
-  const [activeProviderId, setActiveProviderId] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return globalThis.localStorage.getItem(STORAGE_KEYS.activeProviderId) || "";
-  });
-  const [activeModelId, setActiveModelId] = useState("");
+  const [initial] = useState(loadInitialState);
+  const [sessions, setSessions] = useState(initial.sessions);
+  const [activeSessionId, setActiveSessionId] = useState(initial.activeSessionId);
+  // The picker is the shared ModelSelectModal (same component, search,
+  // grouping and model values as "Add Model to Combo"); the selection is
+  // just the value it hands back — a provider model, combo, custom model
+  // or injection name, all callable through /v1 the same way.
+  const [selectedModel, setSelectedModel] = useState(initial.selectedModel);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [modelAliases, setModelAliases] = useState({});
   const [apiKeys, setApiKeys] = useState([]);
-  const [activeApiKeyId, setActiveApiKeyId] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return globalThis.localStorage.getItem(STORAGE_KEYS.apiKeyId) || "";
-  });
-  const [draft, setDraft] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return globalThis.localStorage.getItem(STORAGE_KEYS.draft) || "";
-  });
+  const [keysState, setKeysState] = useState("loading"); // loading | ready | error
+  const [keysUnusable, setKeysUnusable] = useState(false);
+  const [activeApiKeyId, setActiveApiKeyId] = useState(initial.activeApiKeyId);
+  const [draft, setDraft] = useState(initial.draft);
   const [attachments, setAttachments] = useState([]);
   const [isSending, setIsSending] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState("");
   const [streamingText, setStreamingText] = useState("");
-  const [isHydrated, setIsHydrated] = useState(false);
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [chatError, setChatError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [copiedMessageId, setCopiedMessageId] = useState("");
   const fileInputRef = useRef(null);
   const abortRef = useRef(null);
-  const initializedRef = useRef(false);
-  const modelMenuRef = useRef(null);
-  const historyMenuRef = useRef(null);
+  const sendingRef = useRef(false);
+  const historyRef = useRef(null);
+  const scrollRef = useRef(null);
+  const stickToBottomRef = useRef(true);
+  const textareaRef = useRef(null);
+  const storageWarnedRef = useRef(false);
 
   useEffect(() => {
-    setIsHydrated(true);
+    // Superseded by basic-chat.model when the picker became the shared modal.
+    try { globalThis.localStorage.removeItem(STORAGE_KEYS.legacyProviderId); } catch { /* ignore */ }
   }, []);
+
+  // Abort any in-flight stream on unmount so navigation away does not keep
+  // the upstream generation (and its cost) running.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   // API keys for sending: Basic Chat talks to the router through the
   // server-side proxy POST /api/basic-chat/completions, which runs the
@@ -251,382 +154,268 @@ export default function BasicChatPageClient() {
   // prompt-injection tester). Router keys are hashed at rest and /api/keys
   // only returns keyMasked/last4, so the browser never holds a usable raw
   // key — the picker below works off key id + name, and the send carries
-  // only keyId. The old code posted to /v1 directly with the selected key's
-  // raw value, which left this list permanently empty.
+  // only keyId.
+  const [keysReload, setKeysReload] = useState(0);
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const res = await fetch("/api/keys", { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
-        if (cancelled || !Array.isArray(data.keys)) return;
-        const usable = data.keys.filter((k) => k?.id);
+        if (!res.ok || !Array.isArray(data.keys)) {
+          throw new Error(data?.error || `Failed to load API keys (${res.status})`);
+        }
+        if (cancelled) return;
+        const usable = data.keys.filter(isUsableKey);
         setApiKeys(usable);
-        const saved = globalThis.localStorage.getItem(STORAGE_KEYS.apiKeyId) || "";
-        if (!saved && usable.length > 0) setActiveApiKeyId(usable[0].id);
-      } catch { /* keys optional; send surfaces the error */ }
+        setKeysUnusable(data.keys.length > 0 && usable.length === 0);
+        setKeysState("ready");
+        setActiveApiKeyId((current) => (
+          usable.some((key) => key.id === current) ? current : usable[0]?.id || ""
+        ));
+      } catch (error) {
+        if (cancelled) return;
+        // Distinguish "no keys" from "could not load" — the old code showed
+        // "create a key first" for both, even when keys existed.
+        setKeysState("error");
+        setChatError(error?.message || "Failed to load API keys.");
+      }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [keysReload]);
 
+  // Same alias source the combo editor feeds ModelSelectModal, fetched when
+  // the picker opens so it cannot go stale while the page sits open.
   useEffect(() => {
+    if (!modelPickerOpen) return undefined;
     let cancelled = false;
-
-    async function loadData() {
-      setLoadingData(true);
-      setLoadError("");
-
+    (async () => {
       try {
-        const providersRes = await fetch("/api/providers?lite=1", { cache: "no-store" });
-        const providersData = await providersRes.json().catch(() => ({}));
-        const connections = Array.isArray(providersData.connections)
-          ? providersData.connections.filter((connection) => connection?.isActive !== false)
-          : [];
-
-        if (connections.length === 0) {
-          // No stored connections — but the no-auth free lane serves
-          // through a virtual connection, so offer its models instead of
-          // a dead end. The user still needs an API key to send (the key
-          // picker already points at Endpoint & Key when none exists).
-          const freeGroups = buildFreeProviderGroups();
-          if (!cancelled) {
-            setProviderGroups(freeGroups);
-            if (freeGroups.length === 0) setLoadError("No providers connected yet.");
-          }
-          return;
-        }
-
-        const providerMap = new Map();
-
-        for (const connection of connections) {
-          const providerId = connection.provider || connection.id;
-          const providerName = getProviderLabel(connection);
-          const providerType = isOpenAICompatibleProvider(providerId)
-            ? "openai-compatible"
-            : isAnthropicCompatibleProvider(providerId)
-              ? "anthropic-compatible"
-              : providerId;
-
-          if (!providerMap.has(providerId)) {
-            providerMap.set(providerId, {
-              providerId,
-              providerName,
-              providerType,
-              connections: [],
-              models: [],
-            });
-          }
-
-          const group = providerMap.get(providerId);
-          group.providerName = group.providerName || providerName;
-          group.providerType = group.providerType || providerType;
-          group.connections.push(connection);
-
-          const staticModels = getModelsByProviderId(providerId)
-            .map((model) => normalizeStaticModel(model, connection))
-            .filter(Boolean);
-          group.models.push(...staticModels);
-        }
-
-        // 9Router Pro: fetch live models once per provider, not once per
-        // connection — with thousands of keys per provider the old fan-out
-        // fired thousands of requests; group models are deduped anyway.
-        const seenProviders = new Set();
-        const representatives = connections.filter((connection) => {
-          const pid = connection.provider || connection.id;
-          if (seenProviders.has(pid)) return false;
-          seenProviders.add(pid);
-          return true;
-        });
-
-        const liveResults = await Promise.all(
-          representatives.map(async (connection) => {
-            try {
-              const response = await fetch(`/api/providers/${connection.id}/models`, { cache: "no-store" });
-              const data = await response.json().catch(() => ({}));
-              if (!response.ok) return { connection, models: [] };
-              const models = parseProviderModelsPayload(data)
-                .map((model) => normalizeLiveModel(model, connection))
-                .filter(Boolean);
-              return { connection, models };
-            } catch {
-              return { connection, models: [] };
-            }
-          })
-        );
-
-        for (const result of liveResults) {
-          const providerId = result.connection.provider || result.connection.id;
-          const group = providerMap.get(providerId);
-          if (!group) continue;
-          group.models.push(...result.models);
-        }
-
-        const normalized = Array.from(providerMap.values())
-          .map((group) => ({
-            ...group,
-            models: dedupeModels(group.models).sort((a, b) => a.name.localeCompare(b.name)),
-          }))
-          .filter((group) => group.models.length > 0)
-          .sort((a, b) => a.providerName.localeCompare(b.providerName));
-
-        if (!cancelled) {
-          setProviderGroups(normalized);
-          if (normalized.length === 0) {
-            setLoadError("Providers connected but no models available.");
-          }
+        const res = await fetch("/api/models/alias", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && data.aliases && typeof data.aliases === "object") {
+          setModelAliases(data.aliases);
         }
       } catch (error) {
-        if (!cancelled) {
-          setLoadError(textValue(error?.message) || "Failed to load providers/models.");
-          setProviderGroups([]);
-        }
-      } finally {
-        if (!cancelled) setLoadingData(false);
+        // Aliases only enrich the picker; the catalog still loads without.
+        console.warn("Unable to load model aliases for Basic Chat picker:", error);
       }
-    }
-
-    loadData();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    })();
+    return () => { cancelled = true; };
+  }, [modelPickerOpen]);
 
   useEffect(() => {
+    if (!historyOpen) return undefined;
     const handleClickOutside = (event) => {
-      if (modelMenuRef.current && !modelMenuRef.current.contains(event.target)) {
-        setModelMenuOpen(false);
-      }
-      if (historyMenuRef.current && !historyMenuRef.current.contains(event.target)) {
+      if (historyRef.current && !historyRef.current.contains(event.target)) {
         setHistoryOpen(false);
       }
     };
-
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setHistoryOpen(false);
+    };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [historyOpen]);
 
-  const modelIndex = useMemo(() => {
-    const map = new Map();
-    for (const group of providerGroups) {
-      for (const model of group.models) {
-        map.set(model.id, {
-          ...model,
-          providerId: group.providerId,
-          providerName: group.providerName,
-        });
+  const currentSession = useMemo(
+    () => sessions.find((session) => session.id === activeSessionId) || null,
+    [sessions, activeSessionId]
+  );
+  const currentMessages = currentSession?.messages || [];
+  const sessionItems = useMemo(
+    () => [...sessions].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
+    [sessions]
+  );
+  const canSend = !isSending && !!selectedModel && (draft.trim().length > 0 || attachments.length > 0);
+
+  // Persist each key independently: one failing write (quota) must not take
+  // the draft/model/key selection down with it. Sessions are stored bounded
+  // and without attachment data URLs (see stripSessionsForStorage).
+  const persist = useCallback((writes) => {
+    for (const [key, value] of writes) {
+      try {
+        globalThis.localStorage.setItem(key, value);
+      } catch {
+        if (!storageWarnedRef.current) {
+          storageWarnedRef.current = true;
+          setChatError("Riwayat chat tidak bisa disimpan di browser (storage penuh). Chat tetap bisa dipakai, tapi tidak tersimpan setelah reload.");
+        }
       }
     }
-    return map;
-  }, [providerGroups]);
-
-  const activeProviderGroup = useMemo(() => {
-    return providerGroups.find((group) => group.providerId === activeProviderId) || providerGroups[0] || null;
-  }, [providerGroups, activeProviderId]);
-
-  const activeModel = useMemo(() => {
-    if (activeModelId && modelIndex.has(activeModelId)) return modelIndex.get(activeModelId);
-    if (activeSessionId) {
-      const session = sessions.find((item) => item.id === activeSessionId);
-      if (session?.modelId && modelIndex.has(session.modelId)) return modelIndex.get(session.modelId);
-    }
-    return activeProviderGroup?.models?.[0] || null;
-  }, [activeModelId, modelIndex, activeProviderGroup, sessions, activeSessionId]);
-
-  const currentSession = useMemo(() => sessions.find((session) => session.id === activeSessionId) || null, [sessions, activeSessionId]);
-  const currentMessages = currentSession?.messages || [];
-  const sessionItems = useMemo(() => [...sessions].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()), [sessions]);
-  const canSend = !isSending && !!activeModel && (draft.trim().length > 0 || attachments.length > 0);
+  }, []);
 
   useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      globalThis.localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify(sessions));
-      globalThis.localStorage.setItem(STORAGE_KEYS.activeSessionId, activeSessionId);
-      globalThis.localStorage.setItem(STORAGE_KEYS.activeProviderId, activeProviderId);
-      globalThis.localStorage.setItem(STORAGE_KEYS.apiKeyId, activeApiKeyId);
-      globalThis.localStorage.setItem(STORAGE_KEYS.draft, draft);
-    } catch {
-      // Ignore storage errors.
-    }
-  }, [isHydrated, sessions, activeSessionId, activeProviderId, activeApiKeyId, draft]);
+    persist([
+      [STORAGE_KEYS.sessions, JSON.stringify(stripSessionsForStorage(sessions))],
+      [STORAGE_KEYS.activeSessionId, activeSessionId],
+      [STORAGE_KEYS.model, JSON.stringify(selectedModel)],
+      [STORAGE_KEYS.apiKeyId, activeApiKeyId],
+    ]);
+  }, [persist, sessions, activeSessionId, selectedModel, activeApiKeyId]);
 
+  // Draft on its own effect: typing must not re-serialize the whole history.
   useEffect(() => {
-    if (!isHydrated || loadingData || initializedRef.current) return;
-    if (providerGroups.length === 0) return;
+    persist([[STORAGE_KEYS.draft, draft.slice(0, BASIC_CHAT_LIMITS.maxMessageChars)]]);
+  }, [persist, draft]);
 
-    const savedProvider = providerGroups.find((group) => group.providerId === activeProviderId) || providerGroups[0];
-    const savedModel = activeModelId && modelIndex.has(activeModelId)
-      ? modelIndex.get(activeModelId)
-      : savedProvider.models[0];
+  // Keep the latest message in view while streaming, unless the user has
+  // scrolled up to read — then leave their position alone.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !stickToBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [currentMessages.length, streamingText, activeSessionId]);
 
-    if (sessions.length > 0) {
-      const session = sessions.find((item) => item.id === activeSessionId) || sessions[0];
-      const sessionModel = session?.modelId && modelIndex.has(session.modelId)
-        ? modelIndex.get(session.modelId)
-        : savedModel;
-      initializedRef.current = true;
-      setActiveSessionId(session.id);
-      setActiveProviderId(sessionModel?.providerId || savedProvider.providerId);
-      setActiveModelId(sessionModel?.id || savedModel.id);
-      return;
-    }
+  // Composer grows with the draft (capped), instead of staying one row.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [draft]);
 
-    const session = {
-      id: createId(),
-      title: "New chat",
-      providerId: savedProvider.providerId,
-      providerName: savedProvider.providerName,
-      modelId: savedModel.id,
-      modelName: savedModel.name,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      messages: [],
-    };
-
-    initializedRef.current = true;
-    setSessions([session]);
-    setActiveSessionId(session.id);
-    setActiveProviderId(savedProvider.providerId);
-    setActiveModelId(savedModel.id);
-  }, [isHydrated, loadingData, providerGroups, modelIndex, sessions, activeSessionId, activeProviderId, activeModelId]);
-
-  const updateSession = (sessionId, updater) => {
-    setSessions((prev) => prev.map((session) => (session.id === sessionId ? updater(cloneSession(session)) : session)));
-  };
-
-  const ensureSessionForModel = (model) => {
-    if (!model) return null;
-    return {
-      id: createId(),
-      title: "New chat",
-      providerId: model.providerId,
-      providerName: model.providerName,
-      modelId: model.id,
-      modelName: model.name,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      messages: [],
-    };
-  };
+  const updateSession = useCallback((sessionId, updater) => {
+    // Move the touched session to the front so the bounded storage slice
+    // can never drop the conversation currently in use.
+    setSessions((prev) => {
+      const target = prev.find((session) => session.id === sessionId);
+      if (!target) return prev;
+      return [updater(target), ...prev.filter((session) => session.id !== sessionId)];
+    });
+  }, []);
 
   const handleNewChat = () => {
-    if (!activeModel) return;
-    const session = ensureSessionForModel(activeModel);
-    if (!session) return;
-    setSessions((prev) => [session, ...prev]);
+    if (isSending) return;
+    // Reuse an already-empty current chat instead of stacking empty sessions.
+    if (currentSession && currentSession.messages.length === 0) {
+      setHistoryOpen(false);
+      textareaRef.current?.focus();
+      return;
+    }
+    const session = newSession(selectedModel);
+    setSessions((prev) => [session, ...prev].slice(0, BASIC_CHAT_LIMITS.maxSessions));
     setActiveSessionId(session.id);
-    setActiveProviderId(session.providerId);
-    setActiveModelId(session.modelId);
     setDraft("");
     setAttachments([]);
-    setStreamingMessageId("");
-    setStreamingText("");
+    setChatError("");
+    setHistoryOpen(false);
+    stickToBottomRef.current = true;
   };
 
   const handleSelectSession = (sessionId) => {
+    if (isSending) return;
     const session = sessions.find((item) => item.id === sessionId);
     if (!session) return;
     setActiveSessionId(sessionId);
-    setActiveProviderId(session.providerId || activeProviderId);
-    setActiveModelId(session.modelId || activeModelId);
+    if (session.modelId) {
+      setSelectedModel({ value: session.modelId, name: session.modelName || session.modelId });
+    }
     setHistoryOpen(false);
+    stickToBottomRef.current = true;
   };
 
   const handleDeleteCurrentChat = () => {
-    if (!activeSessionId) return;
+    if (isSending || !activeSessionId) return;
     const nextSessions = sessions.filter((session) => session.id !== activeSessionId);
-    const fallback = nextSessions[0] || null;
-    setSessions(nextSessions);
+    const fallback = [...nextSessions]
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0] || null;
     if (fallback) {
+      setSessions(nextSessions);
       setActiveSessionId(fallback.id);
-      setActiveProviderId(fallback.providerId);
-      setActiveModelId(fallback.modelId);
+      if (fallback.modelId) {
+        setSelectedModel({ value: fallback.modelId, name: fallback.modelName || fallback.modelId });
+      }
     } else {
-      setActiveSessionId("");
-      setActiveProviderId("");
-      setActiveModelId("");
-    }
-  };
-
-  const handleSelectProvider = (providerId) => {
-    const group = providerGroups.find((item) => item.providerId === providerId);
-    if (!group || group.models.length === 0) return;
-    const nextModel = group.models[0];
-
-    const current = sessions.find((session) => session.id === activeSessionId);
-    if (current && current.messages.length > 0) {
-      const session = ensureSessionForModel(nextModel);
-      if (!session) return;
-      setSessions((prev) => [session, ...prev]);
-      setActiveSessionId(session.id);
-    } else if (current) {
-      setSessions((prev) => prev.map((item) => (item.id === current.id ? {
-        ...item,
-        providerId: group.providerId,
-        providerName: group.providerName,
-        modelId: nextModel.id,
-        modelName: nextModel.name,
-      } : item)));
-      setActiveSessionId(current.id);
-    }
-
-    setActiveProviderId(group.providerId);
-    setActiveModelId(nextModel.id);
-    setModelMenuOpen(false);
-  };
-
-  const handleSelectModel = (modelId) => {
-    const model = modelIndex.get(modelId);
-    if (!model) return;
-
-    const current = sessions.find((session) => session.id === activeSessionId);
-    if (current && current.messages.length > 0) {
-      const session = ensureSessionForModel(model);
-      if (!session) return;
-      setSessions((prev) => [session, ...prev]);
-      setActiveSessionId(session.id);
-    } else if (current) {
-      setSessions((prev) => prev.map((item) => (item.id === current.id ? {
-        ...item,
-        providerId: model.providerId,
-        providerName: model.providerName,
-        modelId: model.id,
-        modelName: model.name,
-      } : item)));
-      setActiveSessionId(current.id);
-    } else {
-      const session = ensureSessionForModel(model);
-      if (!session) return;
-      setSessions((prev) => [session, ...prev]);
+      // Never dead-end with no session: start a fresh one on the same model.
+      const session = newSession(selectedModel);
+      setSessions([session]);
       setActiveSessionId(session.id);
     }
-
-    setActiveProviderId(model.providerId);
-    setActiveModelId(model.id);
-    setModelMenuOpen(false);
+    setAttachments([]);
+    setConfirmDeleteOpen(false);
+    stickToBottomRef.current = true;
   };
 
-  const handleAttachFiles = async (event) => {
-    const files = Array.from(event.target.files || []);
-    if (files.length === 0) return;
-
-    const images = files.filter((file) => file.type.startsWith("image/"));
-    if (images.length === 0) {
-      event.target.value = "";
+  const handleSelectModel = (picked) => {
+    const value = typeof picked === "string" ? picked : picked?.value || "";
+    if (!value) return;
+    if (picked?.isPlaceholder) {
+      // Compatible provider with no registered model yet: the placeholder
+      // value ("prefix/model-id") is not callable. Say so instead of
+      // letting the send fail upstream with a confusing model error.
+      setChatError("Provider itu belum punya model terdaftar. Tambahkan model dulu di halaman Providers, lalu pilih lagi di sini.");
       return;
     }
+    const model = { value, name: picked?.name || value };
+    setSelectedModel(model);
+    setChatError("");
+    // Switch in place: the conversation (and its context) carries over,
+    // each assistant turn keeps the name of the model that produced it.
+    if (currentSession) {
+      updateSession(currentSession.id, (session) => ({
+        ...session,
+        providerId: value.includes("/") ? value.split("/")[0] : "",
+        modelId: value,
+        modelName: model.name,
+      }));
+    }
+  };
 
-    const converted = await Promise.all(images.map(async (file) => ({
+  const attachFiles = async (files) => {
+    const incoming = Array.from(files || []);
+    if (incoming.length === 0) return;
+    const problems = [];
+    const accepted = [];
+    const attachedBytes = attachments.reduce((sum, a) => sum + (a.size || 0), 0);
+    let acceptedBytes = 0;
+    for (const file of incoming) {
+      if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+        problems.push(`${file.name}: hanya gambar PNG/JPG/WebP/GIF yang bisa dilampirkan`);
+      } else if (file.size > BASIC_CHAT_LIMITS.maxAttachmentBytes) {
+        problems.push(`${file.name}: lebih dari ${Math.round(BASIC_CHAT_LIMITS.maxAttachmentBytes / 1024 / 1024)}MB`);
+      } else if (attachments.length + accepted.length >= BASIC_CHAT_LIMITS.maxAttachmentsPerMessage) {
+        problems.push(`maksimal ${BASIC_CHAT_LIMITS.maxAttachmentsPerMessage} gambar per pesan`);
+        break;
+      } else if (attachedBytes + acceptedBytes + file.size > BASIC_CHAT_LIMITS.maxAttachmentTotalBytes) {
+        problems.push(`${file.name}: total lampiran maksimal ${Math.round(BASIC_CHAT_LIMITS.maxAttachmentTotalBytes / 1024 / 1024)}MB per pesan`);
+      } else {
+        accepted.push(file);
+        acceptedBytes += file.size;
+      }
+    }
+    const converted = await Promise.allSettled(accepted.map(async (file) => ({
       id: createId(),
       name: file.name,
       type: file.type,
       size: file.size,
       dataUrl: await fileToDataUrl(file),
     })));
+    const ready = converted.filter((result) => result.status === "fulfilled").map((result) => result.value);
+    if (ready.length < accepted.length) problems.push("sebagian gambar gagal dibaca");
+    if (ready.length > 0) setAttachments((prev) => [...prev, ...ready].slice(0, BASIC_CHAT_LIMITS.maxAttachmentsPerMessage));
+    if (problems.length > 0) setChatError(problems.join(". ") + ".");
+  };
 
-    setAttachments((prev) => [...prev, ...converted]);
-    event.target.value = "";
+  const handleAttachFiles = async (event) => {
+    try {
+      await attachFiles(event.target.files);
+    } finally {
+      event.target.value = "";
+    }
+  };
+
+  const handlePaste = (event) => {
+    const images = Array.from(event.clipboardData?.files || [])
+      .filter((file) => file.type.startsWith("image/")); // attachFiles validates the exact types
+    if (images.length === 0) return;
+    event.preventDefault();
+    attachFiles(images);
   };
 
   const removeAttachment = (attachmentId) => {
@@ -637,42 +426,45 @@ export default function BasicChatPageClient() {
     abortRef.current?.abort();
   };
 
-  const finalizeSessionTitle = (sessionId, titleSeed) => {
-    const title = makeSessionTitle(titleSeed);
-    updateSession(sessionId, (session) => ({
-      ...session,
-      title: session.title === "New chat" ? title : session.title,
-      updatedAt: new Date().toISOString(),
-    }));
+  const handleCopyMessage = async (message) => {
+    try {
+      await navigator.clipboard.writeText(message.content || "");
+      setCopiedMessageId(message.id);
+      setTimeout(() => setCopiedMessageId((current) => (current === message.id ? "" : current)), 1500);
+    } catch {
+      setChatError("Gagal menyalin pesan (clipboard tidak tersedia).");
+    }
   };
 
   const sendMessage = async () => {
-    const model = activeModel || activeProviderGroup?.models?.[0] || null;
-    if (!model) return;
-
-    // The chat proxy authenticates server-side by keyId (requireApiKey
-    // defaults true). With keys available but none picked, fail here with
-    // a clear message instead of a bare 401 mid-stream. With no keys at
-    // all, the proxy itself returns the 401 — the picker already points
-    // at Endpoint & Key when none exists.
-    const selectedKey = apiKeys.find((k) => k.id === activeApiKeyId) || null;
-    if (apiKeys.length > 0 && !selectedKey) {
-      setLoadError("Pilih API key dulu untuk mengirim (buat di Endpoint & Key bila belum ada).");
+    // Synchronous guard: state alone cannot stop an Enter+click double-fire,
+    // and a second send would abort the first and then have its Stop
+    // button/state cleared by the first send's finally block.
+    if (sendingRef.current) return;
+    if (!selectedModel) {
+      setChatError("Pilih model dulu untuk mengirim.");
+      setModelPickerOpen(true);
       return;
     }
-
+    const selectedKey = apiKeys.find((key) => key.id === activeApiKeyId) || null;
+    if (!selectedKey) {
+      setChatError(keysState === "error"
+        ? "API key gagal dimuat. Coba muat ulang daftar key."
+        : keysUnusable
+          ? "Semua API key nonaktif atau kedaluwarsa. Aktifkan atau buat key baru di Endpoint & Key."
+          : "Pilih API key dulu untuk mengirim (buat di Endpoint & Key bila belum ada).");
+      return;
+    }
     const userText = draft.trim();
     if (!userText && attachments.length === 0) return;
 
-    let sessionId = activeSessionId;
-    let session = sessions.find((item) => item.id === sessionId);
+    let session = currentSession;
     if (!session) {
-      session = ensureSessionForModel(model);
-      if (!session) return;
-      sessionId = session.id;
-      setSessions((prev) => [session, ...prev]);
-      setActiveSessionId(sessionId);
+      session = newSession(selectedModel);
+      setSessions((prev) => [session, ...prev].slice(0, BASIC_CHAT_LIMITS.maxSessions));
+      setActiveSessionId(session.id);
     }
+    const sessionId = session.id;
 
     const userMessage = {
       id: createId(),
@@ -684,44 +476,53 @@ export default function BasicChatPageClient() {
         type: attachment.type,
         dataUrl: attachment.dataUrl,
       })),
+      status: "done",
       createdAt: new Date().toISOString(),
     };
-
     const assistantMessageId = createId();
     const assistantMessage = {
       id: assistantMessageId,
       role: "assistant",
       content: "",
-      createdAt: new Date().toISOString(),
+      modelName: selectedModel.name,
       status: "streaming",
+      createdAt: new Date().toISOString(),
     };
+    const nextMessages = [...session.messages, userMessage, assistantMessage]
+      .slice(-BASIC_CHAT_LIMITS.maxMessagesPerSession);
 
-    const nextMessages = [...(session.messages || []), userMessage, assistantMessage];
-    setSessions((prev) => prev.map((item) => (item.id === sessionId ? {
-      ...item,
-      providerId: model.providerId,
-      providerName: model.providerName,
-      modelId: model.id,
-      modelName: model.name,
+    updateSession(sessionId, (current) => ({
+      ...current,
+      providerId: selectedModel.value.includes("/") ? selectedModel.value.split("/")[0] : "",
+      modelId: selectedModel.value,
+      modelName: selectedModel.name,
       messages: nextMessages,
       updatedAt: new Date().toISOString(),
-      title: item.title === "New chat" ? makeSessionTitle(userText) : item.title,
-    } : item)));
+      title: current.title === "New chat" ? makeSessionTitle(userText || "Image") : current.title,
+    }));
     setDraft("");
     setAttachments([]);
+    setChatError("");
+    sendingRef.current = true;
     setIsSending(true);
     setStreamingMessageId(assistantMessageId);
     setStreamingText("");
-    abortRef.current?.abort();
-    abortRef.current = new AbortController();
+    stickToBottomRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
 
-    const requestMessages = nextMessages
-      .filter((message) => !(message.role === "assistant" && message.id === assistantMessageId))
-      .map((message) => ({
-        role: message.role,
-        content: message.role === "user" ? buildUserContent(message) : message.content,
+    const commitAssistant = (content, status) => {
+      updateSession(sessionId, (current) => ({
+        ...current,
+        messages: current.messages.map((message) => (
+          message.id === assistantMessageId ? { ...message, content, status } : message
+        )),
+        updatedAt: new Date().toISOString(),
       }));
+    };
 
+    let assistantText = "";
+    let reasoningText = "";
     try {
       const response = await fetch("/api/basic-chat/completions", {
         method: "POST",
@@ -730,350 +531,503 @@ export default function BasicChatPageClient() {
           Accept: "text/event-stream",
         },
         body: JSON.stringify({
-          keyId: selectedKey?.id || null,
-          model: model.requestModel || model.id,
-          messages: requestMessages,
+          keyId: selectedKey.id,
+          model: selectedModel.value,
+          messages: buildRequestMessages(nextMessages),
         }),
-        signal: abortRef.current.signal,
+        signal: controller.signal,
       });
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(textValue(errorData.error || errorData.message || `Request failed (${response.status})`));
+        const detail = await response.text().catch(() => "");
+        throw new Error(extractUpstreamError(detail, response.status));
       }
 
-      const reader = response.body?.getReader();
-      if (!reader) {
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("text/event-stream")) {
+        // Non-streaming JSON completion (or a JSON error with HTTP 200).
         const data = await response.json().catch(() => ({}));
-        const fallbackText = textValue(data?.choices?.[0]?.message?.content || data?.output_text || data?.error || data?.message || "");
-        updateSession(sessionId, (currentSession) => ({
-          ...currentSession,
-          messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? { ...message, content: fallbackText, status: "done" } : message)),
-          updatedAt: new Date().toISOString(),
-        }));
-        return;
-      }
-
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let assistantText = "";
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split(/\r?\n/);
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
+        const chunk = readStreamChunk(data);
+        if (chunk.error) throw new Error(chunk.error);
+        assistantText = chunk.text;
+        reasoningText = chunk.reasoning;
+      } else {
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error("Streaming tidak tersedia dari server.");
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let streamError = "";
+        const consumeLine = (line) => {
           const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) continue;
-
+          if (!trimmed.startsWith("data:")) return;
           const payload = trimmed.slice(5).trim();
-          if (!payload || payload === "[DONE]") continue;
-
+          if (!payload || payload === "[DONE]") return;
+          let chunk;
           try {
-            const chunk = JSON.parse(payload);
-            const text = readAssistantText(chunk);
-            if (!text) continue;
-
-            assistantText += text;
-            setStreamingText(assistantText);
-            updateSession(sessionId, (currentSession) => ({
-              ...currentSession,
-              messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? { ...message, content: assistantText, status: "streaming" } : message)),
-              updatedAt: new Date().toISOString(),
-            }));
+            chunk = JSON.parse(payload);
           } catch {
-            // Ignore malformed chunks.
+            return; // Partial/keepalive noise; a real error frame is JSON.
+          }
+          const parsed = readStreamChunk(chunk);
+          if (parsed.error) {
+            streamError = parsed.error;
+            return;
+          }
+          // Bound accumulation: a runaway stream must not grow state (and
+          // then localStorage) without limit.
+          if (parsed.text) {
+            assistantText = (assistantText + parsed.text).slice(0, BASIC_CHAT_LIMITS.maxMessageChars);
+          }
+          if (parsed.reasoning) {
+            reasoningText = (reasoningText + parsed.reasoning).slice(0, BASIC_CHAT_LIMITS.maxMessageChars);
+          }
+          if (parsed.text || parsed.reasoning) {
+            // Only the streaming bubble re-renders per chunk; the session
+            // (and localStorage) is written once, when the turn commits.
+            setStreamingText(assistantText || reasoningText);
+          }
+        };
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || "";
+          for (const line of lines) consumeLine(line);
+          if (streamError) {
+            // Stop the upstream generation instead of draining it into void.
+            await reader.cancel().catch(() => {});
+            break;
           }
         }
+        // Final line may arrive without a trailing newline.
+        buffer += decoder.decode();
+        if (buffer.trim()) consumeLine(buffer);
+        if (streamError) throw new Error(streamError);
       }
 
-      updateSession(sessionId, (currentSession) => ({
-        ...currentSession,
-        messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? { ...message, content: assistantText || message.content, status: "done" } : message)),
-        updatedAt: new Date().toISOString(),
-      }));
-      finalizeSessionTitle(sessionId, userText);
+      const finalText = assistantText || reasoningText;
+      if (!finalText.trim()) {
+        commitAssistant("Error: model mengembalikan respons kosong.", "error");
+        setChatError("Model mengembalikan respons kosong. Coba lagi atau pilih model lain.");
+      } else {
+        commitAssistant(finalText, "done");
+      }
     } catch (error) {
-      if (error.name !== "AbortError") {
-        const errorText = textValue(error?.message || error);
-        updateSession(sessionId, (currentSession) => ({
-          ...currentSession,
-          messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? { ...message, content: message.content || `Error: ${errorText}`, status: "error" } : message)),
-          updatedAt: new Date().toISOString(),
-        }));
-        setLoadError(errorText || "Failed to send message.");
+      if (error?.name === "AbortError") {
+        // Keep whatever arrived; mark it stopped instead of leaving the
+        // bubble stuck in "streaming" forever (including after reload).
+        commitAssistant(assistantText || reasoningText, "stopped");
+      } else {
+        const errorText = error?.message || "Failed to send message.";
+        const partial = assistantText || reasoningText;
+        commitAssistant(partial || `Error: ${errorText}`, "error");
+        setChatError(errorText);
       }
     } finally {
+      sendingRef.current = false;
       setIsSending(false);
       setStreamingMessageId("");
       setStreamingText("");
-      abortRef.current = null;
+      if (abortRef.current === controller) abortRef.current = null;
     }
   };
 
   const handleKeyDown = (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      if (canSend) sendMessage();
-    }
+    if (event.key !== "Enter" || event.shiftKey) return;
+    // IME composition Enter confirms the candidate; it must not send.
+    if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+    // On touch keyboards Enter is a newline key (no Shift to fall back on);
+    // sending stays on the send button there.
+    if (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches) return;
+    event.preventDefault();
+    if (canSend) sendMessage();
   };
 
-  const modelLabel = activeModel ? `${activeModel.name}` : "Select model";
-  const modelSubLabel = activeModel ? activeModel.requestModel : "Choose from connected providers";
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  };
+
+  const keyPlaceholder = keysState === "loading"
+    ? "Memuat API key…"
+    : keysState === "error"
+      ? "API key gagal dimuat"
+      : keysUnusable
+        ? "Key nonaktif / kedaluwarsa"
+        : "Buat API key dulu di Endpoint & Key";
+
+  const controlClass = "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface-2 px-3 text-sm text-text-muted transition hover:border-brand-500/40 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
-    <div className="relative flex-1 flex flex-col h-full min-h-0 min-w-0 bg-[#212121] text-white overflow-hidden">
-      <div className="relative mx-auto flex flex-1 h-full min-h-0 w-full max-w-4xl flex-col">
-        <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-3 lg:px-6">
-          <div ref={modelMenuRef} className="relative">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg text-text-main">
+      <div className="relative mx-auto flex h-full min-h-0 w-full max-w-4xl flex-1 flex-col">
+        {/* Header slab: model picker trigger + key + history actions */}
+        <div className="shrink-0 px-3 pt-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-2 shadow-[var(--shadow-soft)]">
             <button
               type="button"
-              onClick={() => setModelMenuOpen((value) => !value)}
-              className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:bg-white/8"
+              onClick={() => setModelPickerOpen(true)}
+              disabled={isSending}
+              aria-haspopup="dialog"
+              className="flex h-11 min-w-[170px] flex-1 items-center gap-2 rounded-xl border border-border-subtle bg-surface-2 px-3 text-left transition hover:border-brand-500/40 disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-[340px]"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-white">{modelLabel}</span>
-                  <span className="material-symbols-outlined text-[18px] text-white/70">expand_more</span>
-                </div>
-                <p className="truncate text-xs text-white/55">{modelSubLabel}</p>
-              </div>
+              <span className="material-symbols-outlined shrink-0 text-[20px] text-primary">smart_toy</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold leading-5 text-text-main">
+                  {selectedModel ? selectedModel.name : "Pilih model"}
+                </span>
+                <span className="block truncate font-mono text-[11px] leading-4 text-text-muted">
+                  {selectedModel ? selectedModel.value : "Provider, combo, atau custom model"}
+                </span>
+              </span>
+              <span className="material-symbols-outlined shrink-0 text-[18px] text-text-muted">expand_more</span>
             </button>
 
-            {modelMenuOpen ? (
-              <div className="absolute left-0 top-[calc(100%+10px)] z-30 w-[min(520px,calc(100vw-2rem))] overflow-hidden rounded-[20px] border border-white/10 bg-[#262626] shadow-2xl shadow-black/50">
-                <div className="border-b border-white/10 px-4 py-3">
-                  <p className="text-xs uppercase tracking-[0.22em] text-white/45">Models</p>
-                  <p className="text-sm text-white/75">Only from connected providers</p>
-                </div>
-                <div className="max-h-[60vh] overflow-y-auto p-2 custom-scrollbar">
-                  {providerGroups.map((group) => (
-                    <div key={group.providerId} className="mb-2 rounded-[16px] border border-white/10 bg-black/20 p-2">
-                      <div className="flex items-center justify-between px-2 py-2">
-                        <p className="text-sm font-semibold text-white">{group.providerName}</p>
-                        <Badge size="sm" variant="default">{group.models.length}</Badge>
-                      </div>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {group.models.map((model) => {
-                          const isActive = model.id === activeModelId;
-                          return (
-                            <button
-                              key={model.id}
-                              type="button"
-                              onClick={() => handleSelectModel(model.id)}
-                              className={`rounded-[14px] border px-3 py-3 text-left transition ${isActive ? "border-blue-400/40 bg-blue-500/15" : "border-white/10 bg-white/5 hover:bg-white/8"}`}
-                            >
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm font-medium text-white">{model.name}</p>
-                                  <p className="truncate text-[11px] text-white/45">{model.requestModel}</p>
-                                </div>
-                                {isActive ? <span className="material-symbols-outlined text-[18px] text-blue-300">check_circle</span> : null}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
+            <div className="ml-auto flex items-center gap-2">
+              <select
+                value={activeApiKeyId}
+                onChange={(event) => setActiveApiKeyId(event.target.value)}
+                disabled={isSending || apiKeys.length === 0}
+                aria-label="API key"
+                className="h-11 max-w-[128px] truncate rounded-xl border border-border-subtle bg-surface-2 px-2.5 text-xs text-text-main transition hover:border-brand-500/40 disabled:cursor-not-allowed disabled:opacity-60 sm:max-w-[190px] sm:text-sm"
+              >
+                {apiKeys.length === 0 ? (
+                  <option value="">{keyPlaceholder}</option>
+                ) : (
+                  apiKeys.map((key) => (
+                    <option key={key.id} value={key.id}>
+                      {key.name || key.id}{key.last4 ? ` (…${key.last4})` : ""}
+                    </option>
+                  ))
+                )}
+              </select>
+              {keysState === "error" ? (
+                <button type="button" onClick={() => { setKeysState("loading"); setKeysReload((n) => n + 1); }} className={controlClass} aria-label="Muat ulang API key">
+                  <span className="material-symbols-outlined text-[18px]">refresh</span>
+                  <span className="hidden md:inline">Retry</span>
+                </button>
+              ) : null}
+              <button type="button" onClick={handleNewChat} disabled={isSending} className={controlClass} aria-label="Chat baru">
+                <span className="material-symbols-outlined text-[18px]">add</span>
+                <span className="hidden md:inline">New</span>
+              </button>
+              <div ref={historyRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((value) => !value)}
+                  aria-expanded={historyOpen}
+                  aria-haspopup="true"
+                  className={controlClass}
+                >
+                  <span className="material-symbols-outlined text-[18px]">history</span>
+                  <span className="hidden md:inline">History</span>
+                </button>
+                {historyOpen ? (
+                  <div className="absolute right-0 top-[calc(100%+8px)] z-30 w-[min(360px,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-2 shadow-[var(--shadow-elev)]">
+                    <p className="px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-text-subtle">
+                      Recent chats
+                    </p>
+                    <div className="custom-scrollbar max-h-[48vh] space-y-1 overflow-y-auto">
+                      {sessionItems.length === 0 ? (
+                        <p className="rounded-xl border border-dashed border-border px-3 py-4 text-sm text-text-muted">
+                          No conversations yet.
+                        </p>
+                      ) : sessionItems.map((session) => {
+                        const isActive = session.id === activeSessionId;
+                        const latestUser = [...session.messages].reverse()
+                          .find((message) => message.role === "user");
+                        return (
+                          <button
+                            key={session.id}
+                            type="button"
+                            onClick={() => handleSelectSession(session.id)}
+                            disabled={isSending}
+                            className={`w-full rounded-xl border px-3 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${isActive ? "border-brand-500/40 bg-primary/10" : "border-transparent hover:bg-surface-2"}`}
+                          >
+                            <span className="flex items-start justify-between gap-3">
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-medium text-text-main">{session.title}</span>
+                                <span className="mt-0.5 block truncate text-xs text-text-muted">
+                                  {latestUser?.content || session.modelName || "Empty chat"}
+                                </span>
+                              </span>
+                              <span className="shrink-0 text-[10px] text-text-subtle">
+                                {formatRelativeTime(session.updatedAt)}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <select
-              value={activeApiKeyId}
-              onChange={(event) => setActiveApiKeyId(event.target.value)}
-              aria-label="API key"
-              className="max-w-[180px] truncate rounded-2xl border border-white/10 bg-white/5 px-3 py-3 text-sm text-white/80 transition hover:bg-white/8"
-            >
-              {apiKeys.length === 0 ? (
-                <option value="">Buat API key dulu di Endpoint &amp; Key</option>
-              ) : (
-                apiKeys.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.name || k.id}{k.last4 ? ` (…${k.last4})` : ""}
-                  </option>
-                ))
-              )}
-            </select>
-            <button
-              type="button"
-              onClick={() => setHistoryOpen((value) => !value)}
-              className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/80 transition hover:bg-white/8"
-            >
-              History
-            </button>
-            <Button variant="ghost" size="sm" icon="delete" onClick={handleDeleteCurrentChat} disabled={!activeSessionId || sessions.length === 0}>
-              Clear
-            </Button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOpen(true)}
+                disabled={isSending || !activeSessionId || sessions.length === 0}
+                className={controlClass}
+                aria-label="Hapus chat ini"
+              >
+                <span className="material-symbols-outlined text-[18px]">delete</span>
+                <span className="hidden md:inline">Clear</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {historyOpen ? (
-          <div ref={historyMenuRef} className="absolute right-4 top-[72px] z-20 w-[min(360px,calc(100vw-2rem))] rounded-[20px] border border-white/10 bg-[#262626] p-2 shadow-2xl shadow-black/50 lg:right-6">
-            <div className="px-3 py-2">
-              <p className="text-xs uppercase tracking-[0.22em] text-white/45">Recent chats</p>
-            </div>
-            <div className="max-h-[48vh] space-y-2 overflow-y-auto p-1 custom-scrollbar">
-              {sessionItems.length === 0 ? (
-                <div className="rounded-[16px] border border-dashed border-white/10 bg-white/5 p-4 text-sm text-white/55">
-                  No conversations yet.
-                </div>
-              ) : sessionItems.map((session) => {
-                const isActive = session.id === activeSessionId;
-                const latestMessage = [...(session.messages || [])].reverse().find((message) => message.role === "user") || session.messages?.[0];
-                return (
-                  <button
-                    key={session.id}
-                    type="button"
-                    onClick={() => handleSelectSession(session.id)}
-                    className={`w-full rounded-[16px] border px-3 py-3 text-left transition ${isActive ? "border-blue-400/40 bg-blue-500/15" : "border-white/10 bg-white/5 hover:bg-white/8"}`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-white">{session.title}</p>
-                        <p className="mt-1 truncate text-xs text-white/50">{textValue(latestMessage?.content) || "Empty chat"}</p>
-                      </div>
-                      <span className="text-[10px] text-white/40 shrink-0">{formatRelativeTime(session.updatedAt)}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+        {chatError ? (
+          <div role="alert" className="mx-3 mt-3 flex shrink-0 items-start gap-2.5 rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-danger sm:mx-6">
+            <span className="material-symbols-outlined mt-0.5 shrink-0 text-[18px]">error</span>
+            <p className="min-w-0 flex-1 text-sm leading-6">{chatError}</p>
+            <button
+              type="button"
+              onClick={() => setChatError("")}
+              aria-label="Tutup pesan error"
+              className="shrink-0 rounded-full p-0.5 transition hover:bg-danger/10"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
           </div>
         ) : null}
 
-        {loadError ? (
-          <div className="mt-4 rounded-[18px] border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-rose-100">
-            <div className="flex items-start gap-3">
-              <span className="material-symbols-outlined text-[20px]">error</span>
-              <p className="text-sm leading-6">{loadError}</p>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="flex flex-1 flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto py-4 custom-scrollbar">
-            {currentMessages.length === 0 ? (
-              <div className="flex min-h-[50vh] items-center justify-center px-4 text-center">
-                <div className="max-w-xl space-y-4">
-                  <div className="mx-auto flex size-16 items-center justify-center rounded-[20px] border border-white/10 bg-white/5 text-white/80">
-                    <span className="material-symbols-outlined text-[30px]">chat</span>
-                  </div>
-                  <div className="space-y-2">
-                    <h2 className="text-2xl font-semibold text-white">Start a conversation</h2>
-                    <p className="text-sm leading-6 text-white/60">
-                      Simple chat interface to interact with any AI model from connected providers. Select a model and start chatting!
-                    </p>
-                    {apiKeys.length === 0 ? (
-                      <p className="text-sm leading-6 text-white/60">
-                        Belum ada API key —{" "}
-                        <a href="/dashboard/endpoint" className="font-semibold text-violet-300 underline">
-                          buat dulu di Endpoint &amp; Key
-                        </a>
-                        , lalu kirim pesan pertama kamu (model gratis sudah tersedia, tanpa provider).
-                      </p>
-                    ) : null}
-                  </div>
+        {/* Messages */}
+        <div ref={scrollRef} onScroll={handleScroll} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+          {currentMessages.length === 0 ? (
+            <div className="px-3 py-10 sm:px-6">
+              <div className="mx-auto max-w-xl rounded-[20px] border border-border bg-surface p-6 text-center shadow-[var(--shadow-soft)] sm:p-8">
+                <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-border-subtle bg-surface-2 text-primary">
+                  <span className="material-symbols-outlined text-[28px]">forum</span>
                 </div>
+                <h2 className="mt-4 text-xl font-semibold text-text-main">Start a conversation</h2>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-text-muted">
+                  Chat langsung dengan model dari provider yang terhubung, combo, atau custom model —
+                  picker yang sama dengan Add Model to Combo.
+                </p>
+                {selectedModel ? (
+                  <p className="mt-3 truncate font-mono text-xs text-text-subtle">{selectedModel.value}</p>
+                ) : (
+                  <div className="mt-5">
+                    <Button icon="smart_toy" onClick={() => setModelPickerOpen(true)}>
+                      Pilih model
+                    </Button>
+                  </div>
+                )}
+                {keysState === "ready" && apiKeys.length === 0 ? (
+                  <p className="mt-4 text-sm leading-6 text-text-muted">
+                    {keysUnusable
+                      ? "Semua API key nonaktif atau kedaluwarsa — "
+                      : "Belum ada API key — "}
+                    <a href="/dashboard/endpoint" className="font-semibold text-primary underline">
+                      atur di Endpoint &amp; Key
+                    </a>
+                    , lalu kirim pesan pertama kamu.
+                  </p>
+                ) : null}
               </div>
-            ) : null}
-
-            <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4">
+            </div>
+          ) : (
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-3 py-5 sm:px-4">
               {currentMessages.map((message) => {
                 const isUser = message.role === "user";
-                const isAssistant = message.role === "assistant";
-                const isStreaming = isAssistant && message.id === streamingMessageId && message.status === "streaming";
-                const content = textValue(message.content) || (isAssistant ? streamingText : "");
-
+                const isStreaming = !isUser && message.id === streamingMessageId;
+                const content = isStreaming ? streamingText : message.content;
                 return (
-                  <div key={message.id} className={`flex w-full ${isUser ? "justify-end" : "justify-start"} mb-6`}>
-                    <div className={`max-w-[min(88%,42rem)] ${isUser ? "rounded-3xl bg-[#2f2f2f] px-5 py-3.5 text-white" : "text-white/90"}`}>
-                      <div className="mb-1 flex items-center justify-between gap-3">
-                        <span className="text-xs font-semibold">{isUser ? "You" : activeModel?.name || "Assistant"}</span>
+                  <div key={message.id} className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
+                    <div className={isUser
+                      ? "max-w-[88%] rounded-[20px] rounded-br-md border border-primary/15 bg-primary/10 px-4 py-3 sm:max-w-[75%]"
+                      : "w-full max-w-full"}
+                    >
+                      <div className="mb-1.5 flex items-center gap-2">
+                        {!isUser ? (
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-surface-2 text-primary">
+                            <span className="material-symbols-outlined text-[16px]">smart_toy</span>
+                          </span>
+                        ) : null}
+                        <span className="truncate text-xs font-semibold text-text-main">
+                          {isUser ? "You" : message.modelName || currentSession?.modelName || "Assistant"}
+                        </span>
+                        {message.status === "stopped" ? (
+                          <span className="text-[11px] italic text-text-subtle">dihentikan</span>
+                        ) : null}
+                        {content ? (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyMessage({ ...message, content })}
+                            aria-label="Salin pesan"
+                            className="ml-auto shrink-0 rounded-full p-1 text-text-subtle transition hover:bg-surface-2 hover:text-text-main"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">
+                              {copiedMessageId === message.id ? "check" : "content_copy"}
+                            </span>
+                          </button>
+                        ) : null}
                       </div>
 
                       {message.attachments?.length ? (
-                        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 mt-2">
+                        <div className="mb-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
                           {message.attachments.map((attachment) => (
-                            <a key={attachment.id} href={attachment.dataUrl} target="_blank" rel="noreferrer" className="overflow-hidden rounded-[18px] border border-white/10 bg-black/20">
-                              <img src={attachment.dataUrl} alt={attachment.name} className="h-28 w-full object-cover" loading="lazy" decoding="async" />
-                            </a>
+                            attachment.dataUrl ? (
+                              <a
+                                key={attachment.id}
+                                href={attachment.dataUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="overflow-hidden rounded-xl border border-border-subtle bg-surface-2"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element -- user attachment data URL */}
+                                <img
+                                  src={attachment.dataUrl}
+                                  alt={attachment.name}
+                                  className="h-28 w-full object-cover"
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              </a>
+                            ) : (
+                              <span
+                                key={attachment.id}
+                                className="flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-2 px-2.5 py-2 text-xs text-text-muted"
+                              >
+                                <span className="material-symbols-outlined shrink-0 text-[16px]">image</span>
+                                <span className="truncate">{attachment.name}</span>
+                              </span>
+                            )
                           ))}
                         </div>
                       ) : null}
 
-                      <div className="whitespace-pre-wrap break-words text-[15px] leading-7">
+                      <div className={`whitespace-pre-wrap break-words text-[15px] leading-7 ${message.status === "error" ? "text-danger" : "text-text-main"}`}>
                         {content}
-                        {isAssistant && isStreaming && !streamingText ? <span className="inline-block animate-pulse">▋</span> : null}
+                        {isStreaming && !content ? (
+                          <span className="inline-block animate-pulse text-primary">▋</span>
+                        ) : null}
                       </div>
                     </div>
                   </div>
                 );
               })}
             </div>
-          </div>
+          )}
+        </div>
 
-          <div className="shrink-0 pt-2">
-            {attachments.length > 0 ? (
-              <div className="mx-auto mb-3 flex w-full max-w-3xl flex-wrap gap-2 px-4">
-                {attachments.map((attachment) => (
-                  <div key={attachment.id} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2">
-                    <span className="text-xs text-white/80 max-w-[12rem] truncate">{attachment.name}</span>
-                    <button type="button" onClick={() => removeAttachment(attachment.id)} className="text-white/55 hover:text-white" aria-label="Remove attachment">
-                      <span className="material-symbols-outlined text-[18px]">close</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
+        {/* Composer */}
+        <div className="shrink-0 px-3 pb-2 pt-1 sm:px-4">
+          {attachments.length > 0 ? (
+            <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap gap-2">
+              {attachments.map((attachment) => (
+                <span
+                  key={attachment.id}
+                  className="flex items-center gap-2 rounded-full border border-border bg-surface py-1 pl-1.5 pr-2 shadow-[var(--shadow-soft)]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- user attachment data URL */}
+                  <img src={attachment.dataUrl} alt="" className="size-7 rounded-full object-cover" />
+                  <span className="max-w-[10rem] truncate text-xs text-text-main">{attachment.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeAttachment(attachment.id)}
+                    aria-label={`Hapus lampiran ${attachment.name}`}
+                    className="rounded-full p-0.5 text-text-muted transition hover:bg-surface-2 hover:text-text-main"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">close</span>
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
 
-            <div className="mx-auto w-full max-w-3xl px-4 pb-2">
-              <div className="rounded-[26px] bg-[#2f2f2f] px-3 pt-3 pb-2 shadow-[0_0_15px_rgba(0,0,0,0.10)] ring-1 ring-white/5">
-                <textarea
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Message AI"
-                  rows={1}
-                  className="w-full resize-none bg-transparent px-2 text-[15px] leading-6 text-white outline-none placeholder:text-white/40 custom-scrollbar max-h-[25vh] overflow-y-auto"
-                />
-
-                <div className="mt-2 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!activeModel || loadingData} className="p-2 text-white/50 hover:text-white transition rounded-full hover:bg-white/5">
-                      <span className="material-symbols-outlined text-[20px]">attach_file</span>
-                    </button>
-                    <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleAttachFiles} />
-                    <span className="text-xs font-medium text-white/30 truncate max-w-[120px]">{activeModel ? activeModel.name : "No model"}</span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {isSending ? (
-                      <button type="button" onClick={handleStop} className="p-2 text-white bg-white/10 hover:bg-white/20 transition rounded-full h-8 w-8 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[16px]">stop</span>
-                      </button>
-                    ) : null}
-                    <button onClick={sendMessage} disabled={!canSend} className={`h-8 w-8 rounded-full flex items-center justify-center transition ${canSend ? 'bg-white text-black hover:opacity-90' : 'bg-white/10 text-white/30 cursor-not-allowed'}`}>
-                      <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+          <div className="mx-auto w-full max-w-3xl rounded-[24px] border border-border bg-surface px-2.5 pb-2 pt-2.5 shadow-[var(--shadow-soft)] transition focus-within:border-brand-500/40">
+            <textarea
+              ref={textareaRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value.slice(0, BASIC_CHAT_LIMITS.maxMessageChars))}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              placeholder={selectedModel ? "Message AI" : "Pilih model dulu, lalu tulis pesan…"}
+              rows={1}
+              aria-label="Pesan"
+              className="custom-scrollbar max-h-40 w-full resize-none overflow-y-auto bg-transparent px-2 text-[15px] leading-6 text-text-main outline-none placeholder:text-text-subtle"
+            />
+            <div className="mt-1.5 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={!selectedModel || isSending}
+                aria-label="Lampirkan gambar"
+                className="flex size-9 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-2 hover:text-text-main disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[20px]">attach_file</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                multiple
+                className="hidden"
+                onChange={handleAttachFiles}
+              />
+              <span className="min-w-0 truncate text-xs text-text-subtle">
+                {selectedModel ? selectedModel.name : "No model"}
+              </span>
+              <span className="flex-1" />
+              <span className="hidden shrink-0 text-[11px] text-text-subtle lg:block">
+                Enter kirim · Shift+Enter baris baru
+              </span>
+              {isSending ? (
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  aria-label="Hentikan respons"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-3 text-text-main transition hover:bg-surface-2"
+                >
+                  <span className="material-symbols-outlined text-[16px]">stop</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={sendMessage}
+                disabled={!canSend}
+                aria-label="Kirim pesan"
+                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-text-subtle"
+              >
+                <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
+              </button>
             </div>
           </div>
-
-          <p className="mx-auto mt-2 max-w-3xl px-4 pb-4 text-center text-[11px] text-white/30">
-            Model list is filtered from connected providers.
+          <p className="mx-auto max-w-3xl px-2 pb-1 pt-2 text-center text-[11px] leading-4 text-text-subtle">
+            Riwayat tersimpan lokal di browser (maks {BASIC_CHAT_LIMITS.maxSessions} chat) ·
+            gambar tidak disimpan setelah reload
           </p>
         </div>
       </div>
+
+      {/* Same picker as "Add Model to Combo" — one catalog, one search,
+          one set of model values. Single-select, like the judge picker. */}
+      {modelPickerOpen ? (
+        <ModelSelectModal
+          isOpen={modelPickerOpen}
+          onClose={() => setModelPickerOpen(false)}
+          onSelect={handleSelectModel}
+          modelAliases={modelAliases}
+          title="Select Model"
+          selectedModel={selectedModel?.value || null}
+          addedModelValues={selectedModel ? [selectedModel.value] : []}
+          closeOnSelect={true}
+        />
+      ) : null}
+
+      <ConfirmModal
+        isOpen={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleDeleteCurrentChat}
+        title="Hapus chat ini?"
+        message="Seluruh isi chat ini akan dihapus dari riwayat lokal. Tindakan ini tidak bisa dibatalkan."
+        confirmText="Hapus"
+        cancelText="Batal"
+        variant="danger"
+      />
     </div>
   );
 }

@@ -28,7 +28,7 @@ const LINKS = {
 
 function BrandGlyph({ path, className = "size-6" }) {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" className={className}>
       <path d={path} />
     </svg>
   );
@@ -49,8 +49,8 @@ function Rise({ delay = 0, className = "", children }) {
 function SectionHeading({ icon, title, subtitle }) {
   return (
     <div className="flex items-start gap-3.5">
-      <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-violet-600 via-fuchsia-600 to-pink-500 text-white shadow-md">
-        <span className="material-symbols-outlined text-[22px]">{icon}</span>
+      <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-violet-600 via-fuchsia-600 to-pink-500 text-white shadow-md ring-1 ring-black/10 ring-inset dark:ring-white/15">
+        <span aria-hidden="true" className="material-symbols-outlined text-[22px]">{icon}</span>
       </span>
       <div className="min-w-0">
         <h2 className="text-lg font-extrabold tracking-tight text-text-main">{title}</h2>
@@ -142,7 +142,7 @@ const CONTACT_CARDS = [
 
 export default function AboutPage() {
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-10">
+    <div className="about-page mx-auto w-full max-w-5xl space-y-10">
       <style>{`
         @keyframes about-rise {
           from { opacity: 0; transform: translateY(14px); }
@@ -153,6 +153,9 @@ export default function AboutPage() {
         }
         @media (prefers-reduced-motion: reduce) {
           .about-rise { animation: none; }
+          .about-page *, .about-page *::before, .about-page *::after {
+            transition: none !important;
+          }
         }
       `}</style>
 
@@ -164,6 +167,9 @@ export default function AboutPage() {
             alt="9Router Pro by Gienetic × Kryzen Team"
             width={1680}
             height={640}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
             className="block h-auto w-full"
           />
         </section>
@@ -172,13 +178,13 @@ export default function AboutPage() {
       {/* Thank-you */}
       <Rise delay={80}>
         <section className="bg-surface p-6 text-center sm:p-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-primary">
-            <span className="material-symbols-outlined text-[14px]">rocket_launch</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-text-main">
+            <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-primary">rocket_launch</span>
             v{APP_CONFIG.version} &middot; Mod Edition
           </span>
           <h1 className="mx-auto mt-4 max-w-2xl text-2xl font-extrabold tracking-tight text-text-main sm:text-3xl">
             Satu pintu untuk{" "}
-            <span className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-500 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-500 bg-clip-text text-transparent dark:from-violet-400 dark:via-fuchsia-400 dark:to-pink-400">
               semua model AI
             </span>
             , semua provider, dan semua API key kamu.
@@ -190,7 +196,7 @@ export default function AboutPage() {
             9Router Pro menjadi lebih baik dari hari ke hari &mdash; proyek ini
             tumbuh bersama penggunanya.
           </p>
-          <p className="mt-5 text-[11px] font-semibold tracking-[0.18em] text-text-subtle uppercase">
+          <p className="mt-5 text-[11px] font-semibold tracking-[0.18em] text-text-muted uppercase">
             by Gienetic &times; Kryzen Team
           </p>
         </section>
@@ -208,13 +214,13 @@ export default function AboutPage() {
             {REPORT_CARDS.map((card) => (
               <div key={card.title} className="bg-surface group flex flex-col p-6">
                 <span
-                  className="flex size-12 items-center justify-center rounded-2xl text-white shadow-md transition-transform duration-200 group-hover:scale-110"
+                  className="flex size-12 items-center justify-center rounded-2xl text-white shadow-md ring-1 ring-black/10 ring-inset transition-transform duration-200 group-hover:scale-110 dark:ring-white/15"
                   style={card.tileStyle}
                 >
                   {card.glyph ? (
                     <BrandGlyph path={card.glyph} />
                   ) : (
-                    <span className="material-symbols-outlined text-[26px]">{card.icon}</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[26px]">{card.icon}</span>
                   )}
                 </span>
                 <h3 className="mt-4 font-bold text-text-main">{card.title}</h3>
@@ -227,15 +233,15 @@ export default function AboutPage() {
                       key={action.label}
                       href={action.href}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className={
                         action.primary
-                          ? "bg-brand-500 inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition hover:opacity-90"
-                          : "bg-surface-2 inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-text-main transition hover:opacity-80"
+                          ? "bg-brand-500 inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          : "bg-surface-2 inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-text-main transition hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       }
                     >
                       {action.label}
-                      <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">open_in_new</span>
                     </a>
                   ))}
                 </div>
@@ -259,17 +265,17 @@ export default function AboutPage() {
                 key={card.label}
                 href={card.href}
                 target="_blank"
-                rel="noreferrer"
-                className="bg-surface group flex items-center gap-3.5 p-4"
+                rel="noopener noreferrer"
+                className="bg-surface group flex items-center gap-3.5 p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <span
-                  className="flex size-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-md transition-transform duration-200 group-hover:scale-110"
+                  className="flex size-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-md ring-1 ring-black/10 ring-inset transition-transform duration-200 group-hover:scale-110 dark:ring-white/15"
                   style={card.tileStyle}
                 >
                   {card.glyph ? (
                     <BrandGlyph path={card.glyph} />
                   ) : (
-                    <span className="material-symbols-outlined text-[26px]">{card.icon}</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[26px]">{card.icon}</span>
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -280,7 +286,10 @@ export default function AboutPage() {
                     {card.subtitle}
                   </span>
                 </span>
-                <span className="material-symbols-outlined shrink-0 text-[18px] text-text-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+                <span
+                  aria-hidden="true"
+                  className="material-symbols-outlined shrink-0 text-[18px] text-text-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                >
                   open_in_new
                 </span>
               </a>
@@ -294,14 +303,14 @@ export default function AboutPage() {
         <section className="grid gap-4 md:grid-cols-2">
           <div className="bg-surface group flex flex-col p-6 sm:p-7">
             <span
-              className="flex size-12 items-center justify-center rounded-2xl text-white shadow-md transition-transform duration-200 group-hover:scale-110"
+              className="flex size-12 items-center justify-center rounded-2xl text-white shadow-md ring-1 ring-black/10 ring-inset transition-transform duration-200 group-hover:scale-110 dark:ring-white/15"
               style={{ backgroundImage: "linear-gradient(135deg, #FFB300, #FF8A00)" }}
             >
-              <span className="material-symbols-outlined text-[26px]">coffee</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[26px]">coffee</span>
             </span>
-            <h3 className="mt-4 text-lg font-extrabold tracking-tight text-text-main">
+            <h2 className="mt-4 text-lg font-extrabold tracking-tight text-text-main">
               Dukung Pengembangan
-            </h3>
+            </h2>
             <p className="mt-1.5 flex-1 text-sm leading-relaxed text-text-muted">
               9Router Pro gratis dan open source. Kalau router ini membantu pekerjaan
               kamu, dukungan lewat Saweria sangat berarti untuk menjaga update terus
@@ -310,10 +319,10 @@ export default function AboutPage() {
             <a
               href={LINKS.saweria}
               target="_blank"
-              rel="noreferrer"
-              className="bg-brand-500 mt-5 inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
+              rel="noopener noreferrer"
+              className="bg-brand-500 mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <span className="material-symbols-outlined text-[18px]">volunteer_activism</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">volunteer_activism</span>
               Donate via Saweria
             </a>
           </div>
@@ -325,12 +334,12 @@ export default function AboutPage() {
             >
               star
             </span>
-            <span className="relative flex size-12 items-center justify-center rounded-2xl bg-white/15 text-white shadow-md transition-transform duration-200 group-hover:scale-110">
+            <span className="relative flex size-12 items-center justify-center rounded-2xl bg-white/15 text-white shadow-md ring-1 ring-white/25 ring-inset transition-transform duration-200 group-hover:scale-110">
               <BrandGlyph path={GITHUB_PATH} />
             </span>
-            <h3 className="relative mt-4 text-lg font-extrabold tracking-tight text-white">
+            <h2 className="relative mt-4 text-lg font-extrabold tracking-tight text-white">
               Star &amp; Fork di GitHub
-            </h3>
+            </h2>
             <p className="relative mt-1.5 flex-1 text-sm leading-relaxed text-white/85">
               Beri star dan fork repo 9Router Pro di GitHub supaya makin banyak orang
               terbantu &mdash; dan 9Router Pro kamu makin terbaik.
@@ -339,19 +348,19 @@ export default function AboutPage() {
               <a
                 href={LINKS.repo}
                 target="_blank"
-                rel="noreferrer"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-700 shadow-md transition hover:opacity-90"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-violet-700 shadow-md transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
-                <span className="material-symbols-outlined fill-1 text-[18px]">star</span>
+                <span aria-hidden="true" className="material-symbols-outlined fill-1 text-[18px]">star</span>
                 Star
               </a>
               <a
                 href={LINKS.repo}
                 target="_blank"
-                rel="noreferrer"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-white/20 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/30"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white/20 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
-                <span className="material-symbols-outlined text-[18px]">fork_right</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">fork_right</span>
                 Fork
               </a>
             </div>
@@ -362,8 +371,8 @@ export default function AboutPage() {
       {/* Thanks */}
       <Rise delay={400}>
         <section className="bg-surface p-6 text-center sm:p-10">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-pink-500 text-white shadow-md">
-            <span className="material-symbols-outlined fill-1 text-[26px]">favorite</span>
+          <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-pink-500 text-white shadow-md ring-1 ring-black/10 ring-inset dark:ring-white/15">
+            <span aria-hidden="true" className="material-symbols-outlined fill-1 text-[26px]">favorite</span>
           </span>
           <h2 className="mt-4 text-xl font-extrabold tracking-tight text-text-main">
             Terima Kasih
@@ -382,9 +391,9 @@ export default function AboutPage() {
       </Rise>
 
       <Rise delay={480}>
-        <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-xs text-text-subtle">
+        <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-xs text-text-muted">
           9Router Pro &middot; Mod Edition &middot; dibuat dengan
-          <span className="material-symbols-outlined fill-1 text-[14px] text-rose-500">
+          <span aria-hidden="true" className="material-symbols-outlined fill-1 text-[14px] text-rose-500">
             favorite
           </span>
           oleh Gienetic

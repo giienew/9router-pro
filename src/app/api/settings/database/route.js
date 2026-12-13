@@ -8,6 +8,9 @@ import { getConsistentMachineId } from "@/shared/utils/machineId";
 const CLI_TOKEN_HEADER = "x-9r-cli-token";
 const CLI_TOKEN_SALT = "9r-cli-auth";
 const PASSWORD_HEADER = "x-9r-password";
+// Export payloads carry every credential in the DB — never let a browser or
+// intermediary cache one.
+const NO_STORE = { "Cache-Control": "no-store" };
 
 // opt46 (P1): a CLI request must prove its token VALUE, not just send the
 // header. The old presence-only check let any dashboard session skip the
@@ -31,12 +34,21 @@ export async function GET(request) {
     const params = request.nextUrl.searchParams;
     const sections = sanitizeSections((params.get("sections") || "").split(",").filter(Boolean));
     const providers = sanitizeProviders((params.get("providers") || "").split(",").filter(Boolean));
+    // An explicitly-present but empty/invalid selection must NOT silently
+    // widen to a full export (sanitize* returns null = "all"): unchecking
+    // every provider in the UI used to download every credential anyway.
+    if (params.has("sections") && !sections) {
+      return NextResponse.json({ error: "sections must list at least one valid backup section" }, { status: 400 });
+    }
+    if (params.has("providers") && !providers) {
+      return NextResponse.json({ error: "providers must list at least one provider" }, { status: 400 });
+    }
     const payload = await exportDb({ sections, providers });
     // Only a full download counts as the last backup for the Settings card.
     if (!sections && !providers) {
       try { await updateSettings({ lastBackupAt: new Date().toISOString() }); } catch {}
     }
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: NO_STORE });
   } catch (error) {
     console.log("Error exporting database:", error);
     return NextResponse.json({ error: "Failed to export database" }, { status: 500 });
@@ -52,6 +64,9 @@ export async function POST(request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Backup payload must be a JSON object" }, { status: 400 });
+  }
   try {
     // Preview mode: summarize the file without importing anything, so the
     // UI can show exactly what an import would replace before it happens.
@@ -65,6 +80,11 @@ export async function POST(request) {
     const { password, applySections, ...payload } = body;
     if (!(await hasValidCliToken(request)) && !(await verifyDashboardPassword(password))) {
       return NextResponse.json({ error: "Invalid password" }, { status: 401 });
+    }
+    // applySections present but empty/invalid = "apply nothing" in the UI,
+    // but sanitizeSections maps it to null = "apply everything" in importDb.
+    if (applySections !== undefined && !sanitizeSections(applySections)) {
+      return NextResponse.json({ error: "applySections must list at least one valid backup section" }, { status: 400 });
     }
     await importDb(payload, { sections: applySections });
 

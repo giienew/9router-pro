@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import Card from "@/shared/components/Card";
@@ -21,8 +21,11 @@ function fmtInt(n) {
 
 function fmtBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
-  const gb = bytes / 1024 ** 3;
-  return `${gb.toFixed(1)} GB`;
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let u = 0;
+  while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
+  return `${v.toFixed(u >= 3 ? 1 : 0)} ${units[u]}`;
 }
 
 function fmtUptime(sec) {
@@ -63,19 +66,30 @@ export default function MonitoringPageClient() {
   const [series, setSeries] = useState(null);
   const [mon, setMon] = useState(null);
   const [monError, setMonError] = useState("");
+  const [statsError, setStatsError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setMonError("");
+    setStatsError("");
     const [sRes, cRes, mRes] = await Promise.allSettled([
       fetch(`/api/usage/stats?period=${PERIOD}`),
       fetch(`/api/usage/chart?period=${PERIOD}`),
       fetch("/api/monitoring"),
     ]);
+    // Stale-response guard: a slow earlier load must not overwrite a
+    // newer refresh (or set state after unmount via the seq bump below).
+    if (seq !== loadSeqRef.current) return;
     if (sRes.status === "fulfilled" && sRes.value.ok) {
-      try { setStats(await sRes.value.json()); } catch {}
+      try { setStats(await sRes.value.json()); } catch { setStatsError("Gagal membaca statistik usage."); }
+    } else {
+      setStatsError("Gagal memuat statistik usage.");
     }
+    if (seq !== loadSeqRef.current) return;
     if (cRes.status === "fulfilled" && cRes.value.ok) {
       try {
         const buckets = await cRes.value.json();
@@ -88,17 +102,29 @@ export default function MonitoringPageClient() {
             completion: buckets.map((b) => b.completion || 0),
           });
         }
-      } catch {}
+      } catch { /* chart series keeps last good data; stats banner covers it */ }
     }
+    if (seq !== loadSeqRef.current) return;
     if (mRes.status === "fulfilled" && mRes.value.ok) {
       try { setMon(await mRes.value.json()); } catch { setMonError("Gagal membaca data monitoring."); }
     } else {
       setMonError("Gagal memuat data monitoring.");
     }
+    setUpdatedAt(new Date());
     setLoading(false);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    // Live home without hammering: refresh each minute, pause hidden.
+    const interval = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) load();
+    }, 60000);
+    return () => {
+      clearInterval(interval);
+      loadSeqRef.current += 1;
+    };
+  }, [load]);
 
   const sys = mon?.system || null;
   const ramPct = sys && sys.memTotalBytes ? ((sys.memTotalBytes - sys.memFreeBytes) / sys.memTotalBytes) * 100 : null;
@@ -121,13 +147,21 @@ export default function MonitoringPageClient() {
           <h1 className="text-2xl font-extrabold tracking-tight text-text-main dark:text-white">Dashboard</h1>
           <p className="text-sm text-text-muted">Monitoring lengkap — 7 hari terakhir.</p>
         </div>
-        <button
-          onClick={load}
-          className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-text-main dark:text-white"
-        >
-          <span className="material-symbols-outlined text-[18px]">refresh</span>
-          Refresh
-        </button>
+        <div className="flex items-center gap-3">
+          {updatedAt ? (
+            <span className="text-xs text-text-muted">
+              Terakhir diperbarui {updatedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+            </span>
+          ) : null}
+          <button
+            onClick={load}
+            disabled={loading}
+            className="flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-text-main disabled:opacity-60 dark:text-white"
+          >
+            <span className={`material-symbols-outlined text-[18px] ${loading ? "animate-spin" : ""}`}>refresh</span>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {isFreshInstall ? (
@@ -161,11 +195,16 @@ export default function MonitoringPageClient() {
         </Card>
       ) : null}
 
+      {statsError && stats ? (
+        <Card className="p-3 text-sm text-amber-700 dark:text-amber-400">
+          {statsError} Menampilkan data terakhir yang berhasil dimuat.
+        </Card>
+      ) : null}
       {stats ? (
         <OverviewCards stats={stats} series={series} />
       ) : (
         <Card className="p-4 text-sm text-text-muted">
-          {loading ? "Memuat statistik usage…" : "Gagal memuat statistik usage."}
+          {loading ? "Memuat statistik usage…" : statsError || "Gagal memuat statistik usage."}
         </Card>
       )}
 

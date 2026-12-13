@@ -8,6 +8,13 @@ export const dynamic = "force-dynamic";
 
 const VALID_PERIODS = new Set(["today", "24h", "7d", "30d", "60d", "all", "custom"]);
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isRealDateKey(key) {
+  if (!DATE_KEY_RE.test(key)) return false;
+  const [y, m, d] = key.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
 const PERIOD_MS = { "24h": 86400000, "7d": 604800000, "30d": 2592000000, "60d": 5184000000 };
 
 // GET /api/usage/by-key — per-key usage breakdown for the dashboard (G14).
@@ -41,16 +48,16 @@ export async function GET(request) {
     if (period === "custom") {
       const start = searchParams.get("start") || "";
       const end = searchParams.get("end") || "";
-      if (!DATE_KEY_RE.test(start) || !DATE_KEY_RE.test(end) || start > end) {
+      if (!isRealDateKey(start) || !isRealDateKey(end) || start > end) {
         return NextResponse.json({ error: "Custom period needs start and end dates (YYYY-MM-DD, start <= end)" }, { status: 400 });
       }
-      // m3: one TZ rule everywhere — server-local, like stats/chart. The
-      // UTC forms here used to shift "today"/custom by up to 8h vs Overview.
-      startDate = new Date(`${start}T00:00:00`);
-      endDate = new Date(`${end}T23:59:59.999`);
+      // One TZ rule everywhere — UTC day, like stats/chart/rollups.
+      // Server-local midnight emptied "today" hours early on UTC+8 boxes.
+      startDate = new Date(`${start}T00:00:00Z`);
+      endDate = new Date(`${end}T23:59:59.999Z`);
     } else if (period === "today") {
-      startDate = new Date();
-      startDate.setHours(0, 0, 0, 0);
+      const nowDate = new Date();
+      startDate = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate()));
     } else if (period !== "all") {
       startDate = new Date(Date.now() - PERIOD_MS[period]);
     }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getProviderConnections } from "@/models";
+import { getActiveConnectionRefs } from "@/models";
 import {
   FREE_PROVIDERS,
   OAUTH_PROVIDERS,
@@ -60,26 +60,29 @@ export async function POST(request) {
       return NextResponse.json({ error: "mode is required" }, { status: 400 });
     }
 
-    const allConnections = await getProviderConnections({ isActive: true });
-
-    let connectionsToTest = [];
-    if (mode === "provider" && providerId) {
-      connectionsToTest = allConnections.filter((c) => c.provider === providerId);
-    } else if (mode === "oauth") {
-      connectionsToTest = allConnections.filter((c) => getAuthGroup(c.provider, c) === "oauth");
-    } else if (mode === "free") {
-      connectionsToTest = allConnections.filter((c) => getAuthGroup(c.provider, c) === "free");
-    } else if (mode === "apikey") {
-      connectionsToTest = allConnections.filter((c) => getAuthGroup(c.provider, c) === "apikey");
-    } else if (mode === "compatible") {
-      connectionsToTest = allConnections.filter((c) => isCompatibleProvider(c.provider));
-    } else if (mode === "all") {
-      connectionsToTest = allConnections;
-    } else {
+    // Validate before touching the DB: an invalid mode used to load and
+    // decrypt every active connection first, then 400.
+    const MODES = ["provider", "oauth", "free", "apikey", "compatible", "all"];
+    if (!MODES.includes(mode) || (mode === "provider" && (typeof providerId !== "string" || !providerId))) {
       return NextResponse.json(
         { error: "Invalid mode. Use: provider, oauth, free, apikey, compatible, all" },
         { status: 400 }
       );
+    }
+
+    // Identity refs only (id/provider/authType/name/email, no `data`
+    // blob): testSingleConnection re-loads each row by id anyway.
+    // Provider mode is scoped in SQL; group modes filter on the two
+    // columns getAuthGroup/isCompatibleProvider actually read.
+    const refs = await getActiveConnectionRefs(mode === "provider" ? providerId : undefined);
+
+    let connectionsToTest = [];
+    if (mode === "provider" || mode === "all") {
+      connectionsToTest = refs;
+    } else if (mode === "compatible") {
+      connectionsToTest = refs.filter((c) => isCompatibleProvider(c.provider));
+    } else {
+      connectionsToTest = refs.filter((c) => getAuthGroup(c.provider, c) === mode);
     }
 
     if (connectionsToTest.length === 0) {

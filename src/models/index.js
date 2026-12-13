@@ -3,6 +3,7 @@ export {
   getProviderConnections,
   getProviderConnectionById,
   getProviderConnectionStats,
+  getActiveConnectionRefs,
   bulkSetConnectionsActive,
   getProviderConnectionsPage,
   createProviderConnection,

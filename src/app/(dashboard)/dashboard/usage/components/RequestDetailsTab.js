@@ -7,6 +7,7 @@ import Drawer from "@/shared/components/Drawer";
 import Pagination from "@/shared/components/Pagination";
 import { cn } from "@/shared/utils/cn";
 import { AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
+import { fmt, fmtDateTime, fmtMs } from "./format";
 
 let providerNameCache = null;
 let providerNodesCache = null;
@@ -17,6 +18,7 @@ async function fetchProviderNames(force = false) {
   }
 
   const nodesRes = await fetch("/api/provider-nodes");
+  if (!nodesRes.ok) throw new Error(`Provider nodes request failed (${nodesRes.status})`);
   const nodesData = await nodesRes.json();
   const nodes = nodesData.nodes || [];
   providerNodesCache = {};
@@ -99,15 +101,6 @@ function getInputTokens(tokens) {
   return prompt < cache ? cache : prompt;
 }
 
-// Same rule as the router's done-line formatter: raw ms is hard to read
-// ("12345ms"), so render seconds/minutes once the value grows.
-function fmtMs(n) {
-  const v = Number(n) || 0;
-  if (v < 1000) return `${Math.round(v)}ms`;
-  if (v < 60000) return `${(v / 1000).toFixed(1)}s`;
-  return `${Math.floor(v / 60000)}m ${String(Math.round((v % 60000) / 1000)).padStart(2, "0")}s`;
-}
-
 export default function RequestDetailsTab() {
   const [details, setDetails] = useState([]);
   const [pagination, setPagination] = useState({
@@ -123,6 +116,7 @@ export default function RequestDetailsTab() {
   const [observabilityEnabled, setObservabilityEnabled] = useState(null);
   const [providerNameCache, setProviderNameCache] = useState(null);
   const [fetchError, setFetchError] = useState("");
+  const [providersError, setProvidersError] = useState("");
   // Model input text updates instantly for typing, but the fetch uses this
   // debounced value — otherwise every keystroke fires a request and a slow
   // stale response can overwrite a newer one.
@@ -146,6 +140,7 @@ export default function RequestDetailsTab() {
   const fetchProviders = useCallback(async () => {
     try {
       const res = await fetch("/api/usage/providers");
+      if (!res.ok) throw new Error(`Providers request failed (${res.status})`);
       const data = await res.json();
       const cache = await fetchProviderNames(true);
       setProviderNameCache(cache.providerNameCache);
@@ -167,8 +162,12 @@ export default function RequestDetailsTab() {
       setProviders([...byId.entries()]
         .map(([id, name]) => ({ id, name }))
         .sort((a, b) => a.name.localeCompare(b.name)));
+      setProvidersError("");
     } catch (error) {
       console.error("Failed to fetch providers:", error);
+      // The dropdown would otherwise silently shrink to "All Providers"
+      // and look like there is nothing to filter by.
+      setProvidersError("Couldn't load the provider list — filtering by provider is unavailable.");
     }
   }, []);
 
@@ -252,6 +251,7 @@ export default function RequestDetailsTab() {
 
   const handleClearFilters = () => {
     setFilters({ provider: "", model: "", status: "", startDate: "", endDate: "" });
+    setDebouncedModel("");
     // Cleared filters must restart from page 1 — otherwise a stale page
     // beyond the new totalPages renders an empty table with a misleading
     // "no results match the filters" message even though filters are empty.
@@ -430,7 +430,7 @@ export default function RequestDetailsTab() {
                     className="border-b border-black/5 dark:border-white/5 last:border-b-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
                   >
                     <td className="whitespace-nowrap p-4 text-sm text-text-main">
-                      {new Date(detail.timestamp).toLocaleString()}
+                      {fmtDateTime(detail.timestamp)}
                     </td>
                     <td className="max-w-[260px] truncate p-4 font-mono text-sm text-text-main" title={detail.model}>
                       {detail.model}
@@ -449,16 +449,16 @@ export default function RequestDetailsTab() {
                       </span>
                     </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
-                      {getInputTokens(detail.tokens).toLocaleString()}
+                      {fmt(getInputTokens(detail.tokens))}
                     </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
-                      {getCachedTokens(detail.tokens) > 0 ? getCachedTokens(detail.tokens).toLocaleString() : "—"}
+                      {getCachedTokens(detail.tokens) > 0 ? fmt(getCachedTokens(detail.tokens)) : "—"}
                     </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
-                      {getCacheCreationTokens(detail.tokens) > 0 ? getCacheCreationTokens(detail.tokens).toLocaleString() : "—"}
+                      {getCacheCreationTokens(detail.tokens) > 0 ? fmt(getCacheCreationTokens(detail.tokens)) : "—"}
                     </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
-                      {detail.tokens?.completion_tokens?.toLocaleString() || 0}
+                      {fmt(detail.tokens?.completion_tokens)}
                     </td>
                     <td className="p-4 text-sm text-text-muted">
                       <div className="flex flex-col gap-0.5">
@@ -510,7 +510,7 @@ export default function RequestDetailsTab() {
               </div>
               <div>
                 <span className="text-text-muted">Timestamp:</span>{" "}
-                <span className="text-text-main">{new Date(selectedDetail.timestamp).toLocaleString()}</span>
+                <span className="text-text-main">{fmtDateTime(selectedDetail.timestamp)}</span>
               </div>
               <div>
                  <span className="text-text-muted">Provider:</span>{" "}
@@ -518,7 +518,7 @@ export default function RequestDetailsTab() {
                </div>
               <div>
                 <span className="text-text-muted">Model:</span>{" "}
-                <span className="text-text-main font-mono">{selectedDetail.model}</span>
+                <span className="break-all text-text-main font-mono">{selectedDetail.model}</span>
               </div>
               <div>
                 <span className="text-text-muted">Status:</span>{" "}
@@ -538,14 +538,14 @@ export default function RequestDetailsTab() {
               <div>
                 <span className="text-text-muted">Input Tokens:</span>{" "}
                 <span className="text-text-main font-mono">
-                  {getInputTokens(selectedDetail.tokens).toLocaleString()}
+                  {fmt(getInputTokens(selectedDetail.tokens))}
                 </span>
               </div>
               {getCachedTokens(selectedDetail.tokens) > 0 && (
                 <div>
                   <span className="text-text-muted">Cached Tokens:</span>{" "}
                   <span className="text-text-main font-mono">
-                    {getCachedTokens(selectedDetail.tokens).toLocaleString()}
+                    {fmt(getCachedTokens(selectedDetail.tokens))}
                   </span>
                 </div>
               )}
@@ -553,14 +553,14 @@ export default function RequestDetailsTab() {
                 <div>
                   <span className="text-text-muted">Cache Creation:</span>{" "}
                   <span className="text-text-main font-mono">
-                    {getCacheCreationTokens(selectedDetail.tokens).toLocaleString()}
+                    {fmt(getCacheCreationTokens(selectedDetail.tokens))}
                   </span>
                 </div>
               )}
               <div>
                 <span className="text-text-muted">Output Tokens:</span>{" "}
                 <span className="text-text-main font-mono">
-                  {selectedDetail.tokens?.completion_tokens?.toLocaleString() || 0}
+                  {fmt(selectedDetail.tokens?.completion_tokens)}
                 </span>
               </div>
             </div>
@@ -583,11 +583,11 @@ export default function RequestDetailsTab() {
                   <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
                     <div>
                       <span className="text-text-muted block text-xs">Original (est.)</span>
-                      <span className="font-mono">{(selectedDetail.pxpipe.tokensBeforeEst || 0).toLocaleString()} tokens</span>
+                      <span className="font-mono">{fmt(selectedDetail.pxpipe.tokensBeforeEst)} tokens</span>
                     </div>
                     <div>
                       <span className="text-text-muted block text-xs">Compressed (est.)</span>
-                      <span className="font-mono">{(selectedDetail.pxpipe.tokensAfterEst || 0).toLocaleString()} tokens</span>
+                      <span className="font-mono">{fmt(selectedDetail.pxpipe.tokensAfterEst)} tokens</span>
                     </div>
                     <div>
                       <span className="text-text-muted block text-xs">Saved</span>

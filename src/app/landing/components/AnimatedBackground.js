@@ -3,55 +3,59 @@
 export default function AnimatedBackground() {
   return (
     <>
-      {/* Animated Background */}
-      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+      {/* Decorative background: grid, soft gradient orbs, vignette */}
+      <div aria-hidden="true" className="fixed inset-0 z-0 overflow-hidden pointer-events-none bg-[#181411]">
         {/* Grid pattern */}
-        <div 
-          className="absolute inset-0 opacity-[0.08]" 
+        <div
+          className="absolute inset-0 opacity-[0.05]"
           style={{
             backgroundImage: `linear-gradient(to right, #f97815 1px, transparent 1px), linear-gradient(to bottom, #f97815 1px, transparent 1px)`,
-            backgroundSize: '50px 50px'
+            backgroundSize: "50px 50px",
           }}
         />
-        
-        {/* Animated gradient orbs */}
-        <div className="absolute -top-20 left-1/4 w-[600px] h-[600px] bg-[#f97815]/20 rounded-full blur-[120px] animate-blob" />
-        <div className="absolute top-1/3 -right-20 w-[500px] h-[500px] bg-purple-500/15 rounded-full blur-[120px] animate-blob-delayed-1" />
-        <div className="absolute -bottom-20 left-1/2 w-[550px] h-[550px] bg-blue-500/12 rounded-full blur-[120px] animate-blob-delayed-2" />
-        
+
+        {/* Soft gradient orbs (smaller + lighter on phones for paint cost) */}
+        <div className="absolute top-0 left-1/4 w-[420px] h-[420px] md:w-[700px] md:h-[700px] bg-[#f97815]/8 rounded-full blur-[100px] animate-blob" />
+        <div
+          className="absolute top-1/3 right-1/4 w-[380px] h-[380px] md:w-[600px] md:h-[600px] bg-purple-500/6 rounded-full blur-[100px] animate-blob"
+          style={{ animationDelay: "2s", animationDuration: "22s" }}
+        />
+        <div
+          className="absolute bottom-0 left-1/2 w-[400px] h-[400px] md:w-[650px] md:h-[650px] bg-blue-500/5 rounded-full blur-[100px] animate-blob"
+          style={{ animationDelay: "4s", animationDuration: "25s" }}
+        />
+
         {/* Vignette effect */}
-        <div 
-          className="absolute inset-0" 
+        <div
+          className="absolute inset-0"
           style={{
-            background: 'radial-gradient(circle at center, transparent 0%, rgba(24, 20, 17, 0.4) 100%)'
+            background:
+              "radial-gradient(circle at center, transparent 0%, rgba(24, 20, 17, 0.4) 100%)",
           }}
         />
       </div>
 
-      {/* CSS Animations */}
       <style jsx global>{`
         @keyframes blob {
-          0%, 100% { 
+          0%, 100% {
             transform: translate(0, 0) scale(1);
           }
-          33% { 
+          33% {
             transform: translate(30px, -50px) scale(1.1);
           }
-          66% { 
+          66% {
             transform: translate(-20px, 20px) scale(0.9);
           }
         }
         .animate-blob {
           animation: blob 20s ease-in-out infinite;
         }
-        .animate-blob-delayed-1 {
-          animation: blob 22s ease-in-out 2s infinite;
-        }
-        .animate-blob-delayed-2 {
-          animation: blob 25s ease-in-out 4s infinite;
+        @media (prefers-reduced-motion: reduce) {
+          .animate-blob {
+            animation: none;
+          }
         }
       `}</style>
     </>
   );
 }
-

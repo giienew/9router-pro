@@ -74,6 +74,27 @@ function useLiveProviderModels(isOpen, connectionIds, label) {
   return models;
 }
 
+// Collapse rows that pick the same value (several aliases can point at one
+// model). The alias === model-id row wins so the chip keeps the canonical
+// name instead of whichever alias happened to be stored first.
+function dedupeByValue(models) {
+  const byValue = new Map();
+  for (const m of models) {
+    const prev = byValue.get(m.value);
+    if (!prev || (prev.name !== prev.id && m.name === m.id)) byValue.set(m.value, m);
+  }
+  return [...byValue.values()];
+}
+
+// One chip style for every picker section (combos, injections, provider
+// models): flat surface, hairline border, primary fill when picked, visible
+// keyboard focus, taller tap target on phones. No glow/shadow per chip —
+// hundreds mount at once.
+const CHIP_BASE = "px-2.5 py-1.5 sm:py-1 rounded-xl text-xs font-medium border max-w-full break-all text-left cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.98]";
+const chipClass = (picked) => `${CHIP_BASE} ${picked
+  ? "bg-primary border-primary text-white hover:bg-primary-hover"
+  : "bg-surface border-border text-text-main hover:border-primary/50 hover:bg-primary/5"}`;
+
 export default function ModelSelectModal({
   isOpen,
   onClose,
@@ -100,6 +121,7 @@ export default function ModelSelectModal({
 }) {
   // Live-fetched connections on modal open, fallback to activeProviders prop
   const [fetchedConnections, setFetchedConnections] = useState(null);
+  const [loadError, setLoadError] = useState("");
 
   const fetchConnections = async () => {
     try {
@@ -107,9 +129,11 @@ export default function ModelSelectModal({
       if (!res.ok) throw new Error(`Failed to fetch providers: ${res.status}`);
       const data = await res.json();
       setFetchedConnections(data.connections || []);
+      setLoadError("");
     } catch (error) {
       console.error("Error fetching providers in ModelSelectModal:", error);
       setFetchedConnections([]);
+      setLoadError("Failed to load providers. Check the connection and retry.");
     }
   };
 
@@ -263,6 +287,20 @@ export default function ModelSelectModal({
 
   const allProviders = useMemo(() => ({ ...OAUTH_PROVIDERS, ...FREE_PROVIDERS, ...FREE_TIER_PROVIDERS, ...APIKEY_PROVIDERS }), []);
 
+  // Alias entries normalized to [aliasName, "provider/model"]: legacy rows
+  // may store the object form { provider, model }, which crashed the
+  // groupedModels branches on fullModel.startsWith.
+  const aliasEntries = useMemo(() => Object.entries(modelAliases || {})
+    .map(([aliasName, target]) => {
+      const full = typeof target === "string"
+        ? target
+        : target && typeof target === "object" && target.provider && target.model
+          ? `${target.provider}/${target.model}`
+          : null;
+      return full && full.includes("/") ? [aliasName, full] : null;
+    })
+    .filter(Boolean), [modelAliases]);
+
   // Group models by provider with priority order
   const groupedModels = useMemo(() => {
     const groups = {};
@@ -340,13 +378,13 @@ export default function ModelSelectModal({
       }
 
       if (providerInfo.passthroughModels) {
-        const aliasModels = Object.entries(modelAliases)
+        const aliasModels = dedupeByValue(aliasEntries
           .filter(([, fullModel]) => fullModel.startsWith(`${alias}/`))
           .map(([aliasName, fullModel]) => ({
             id: fullModel.replace(`${alias}/`, ""),
             name: aliasName,
             value: fullModel,
-          }));
+          })));
         const customRegisteredModels = customModels
           .filter((m) => m.providerAlias === alias)
           .map((m) => ({
@@ -407,13 +445,13 @@ export default function ModelSelectModal({
 
         // Aliases are stored using the raw providerId as key (e.g. "openai-compatible-chat-<uuid>/glm-4.7"),
         // so we must filter by providerId, not by the display prefix.
-        const nodeModels = Object.entries(modelAliases)
+        const nodeModels = dedupeByValue(aliasEntries
           .filter(([, fullModel]) => fullModel.startsWith(`${providerId}/`))
           .map(([aliasName, fullModel]) => ({
             id: fullModel.replace(`${providerId}/`, ""),
             name: aliasName,
             value: `${nodePrefix}/${fullModel.replace(`${providerId}/`, "")}`,
-          }));
+          })));
 
         // Merge custom models registered via /api/models/custom for this provider
         // providerAlias in DB uses the raw providerId, not the display prefix
@@ -455,7 +493,7 @@ export default function ModelSelectModal({
         // Custom models: if no hardcoded models (e.g. openrouter), show all aliases for this provider
         // Otherwise only show aliases where aliasName === modelId ("Add Model" button pattern)
         const hasHardcoded = hardcodedModels.length > 0;
-        const customAliasModels = Object.entries(modelAliases)
+        const customAliasModels = aliasEntries
           .filter(([aliasName, fullModel]) =>
             fullModel.startsWith(`${alias}/`) &&
             (hasHardcoded ? aliasName === fullModel.replace(`${alias}/`, "") : true) &&
@@ -472,8 +510,19 @@ export default function ModelSelectModal({
           .filter((m) => m.providerAlias === alias && !hardcodedIds.has(m.id) && !customAliasIds.has(m.id))
           .map((m) => ({ id: m.id, name: m.name || m.id, value: `${alias}/${m.id}`, isCustom: true }));
 
+        const aliasNamesByValue = new Map();
+        for (const [aliasName, fullModel] of aliasEntries) {
+          if (!fullModel.startsWith(`${alias}/`)) continue;
+          const names = aliasNamesByValue.get(fullModel) || [];
+          names.push(aliasName);
+          aliasNamesByValue.set(fullModel, names);
+        }
         const merged = [
-          ...hardcodedModels.map((m) => ({ id: m.id, name: m.name, value: `${alias}/${m.id}`, kind: getModelKind(m) })),
+          ...hardcodedModels.map((m) => {
+            const value = `${alias}/${m.id}`;
+            const aliasNames = aliasNamesByValue.get(value);
+            return { id: m.id, name: m.name, value, kind: getModelKind(m), ...(aliasNames ? { alias: aliasNames.join(" ") } : {}) };
+          }),
           ...customAliasModels,
           ...customRegisteredModels,
         ];
@@ -540,7 +589,7 @@ export default function ModelSelectModal({
     });
 
     return groups;
-  }, [filteredActiveProviders, modelAliases, allProviders, providerNodes, customModels, disabledModels, kindFilter, effectiveConnections, deactivatedProviderIds, cursorModels, clineModels, clinepassModels, zedModels]);
+  }, [filteredActiveProviders, aliasEntries, allProviders, providerNodes, customModels, disabledModels, kindFilter, effectiveConnections, deactivatedProviderIds, cursorModels, clineModels, clinepassModels, zedModels]);
 
   // Parse search query into structured query (regex, positive tokens, negative tokens)
   const parsedQuery = useMemo(() => parseSearchQuery(searchQuery), [searchQuery]);
@@ -582,12 +631,7 @@ export default function ModelSelectModal({
     );
   }, [injectedEntries, groupedModels, parsedQuery, kindFilter, capFilter, hideInjections, getCaps]);
 
-  // Sort models alphabetically, with added models floated to top
-  const sortModels = (models) => {
-    const added = models.filter(m => addedModelValues.includes(m.value)).sort((a, b) => a.name.localeCompare(b.name));
-    const rest = models.filter(m => !addedModelValues.includes(m.value)).sort((a, b) => a.name.localeCompare(b.name));
-    return [...added, ...rest];
-  };
+  const addedSet = useMemo(() => new Set(addedModelValues), [addedModelValues]);
 
   // Filter models by search query (supports substring, regex, and negation !token / -token)
   const filteredGroups = useMemo(() => {
@@ -621,23 +665,27 @@ export default function ModelSelectModal({
 
         if (models.length === 0) return;
       }
+      // Alphabetical, with added models floated to top
+      const byName = (a, b) => a.name.localeCompare(b.name);
       filtered[providerId] = {
         ...group,
-        models: sortModels(models),
+        models: [
+          ...models.filter((m) => addedSet.has(m.value)).sort(byName),
+          ...models.filter((m) => !addedSet.has(m.value)).sort(byName),
+        ],
       };
     });
 
     return filtered;
-  }, [groupedModels, parsedQuery, addedModelValues, allowProviderWildcard]);
+  }, [groupedModels, parsedQuery, addedSet, allowProviderWildcard, capFilter, getCaps]);
 
   // P2-20: window the provider groups (12 per page) so a long catalog does
-  // not mount every chip at once. A search query or kind filter narrows the
-  // list already, so filtered results always show in full; the window resets
-  // whenever the query or filter changes.
+  // not mount every chip at once. The window applies while searching too —
+  // a broad query matches every group, which mounted the full catalog.
+  // The window resets whenever the query or filter changes.
   const groupEntries = Object.entries(filteredGroups);
   const groupPage = useVisibleCount(groupEntries.length, `${searchQuery}|${kindFilter}`, 12);
-  const isGroupFiltered = Boolean(searchQuery.trim() || kindFilter);
-  const shownGroups = isGroupFiltered ? groupEntries : groupEntries.slice(0, groupPage.visible);
+  const shownGroups = groupEntries.slice(0, groupPage.visible);
 
   // Visible models available for batch actions (excluding placeholders)
   const visibleModels = useMemo(() => {
@@ -653,12 +701,12 @@ export default function ModelSelectModal({
   }, [filteredGroups]);
 
   const visibleUnadded = useMemo(() => {
-    return visibleModels.filter((m) => !addedModelValues.includes(m.value));
-  }, [visibleModels, addedModelValues]);
+    return visibleModels.filter((m) => !addedSet.has(m.value));
+  }, [visibleModels, addedSet]);
 
   const visibleAdded = useMemo(() => {
-    return visibleModels.filter((m) => addedModelValues.includes(m.value));
-  }, [visibleModels, addedModelValues]);
+    return visibleModels.filter((m) => addedSet.has(m.value));
+  }, [visibleModels, addedSet]);
 
   const handleSelectAllVisible = () => {
     if (visibleUnadded.length === 0) return;
@@ -680,7 +728,7 @@ export default function ModelSelectModal({
 
   const handleSelect = (model) => {
     const value = model?.value || model?.name || model;
-    const isAdded = addedModelValues.includes(value);
+    const isAdded = addedSet.has(value);
 
     if (isAdded && onDeselect) {
       onDeselect(model);
@@ -727,7 +775,7 @@ export default function ModelSelectModal({
       {/* Search & batch actions */}
       <div className="mb-3 space-y-2">
         <div className="relative">
-          <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted text-[16px]">
+          <span aria-hidden="true" className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted text-[16px]">
             search
           </span>
           <input
@@ -739,7 +787,7 @@ export default function ModelSelectModal({
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-20 py-1.5 bg-surface border border-border rounded text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
+            className="w-full pl-8 pr-20 py-2 sm:py-1.5 bg-sidebar border border-border-subtle rounded-xl shadow-[var(--shadow-neu-inset)] text-base sm:text-xs text-text-main placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
           />
           <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
             {parsedQuery.isRegex && (
@@ -756,8 +804,9 @@ export default function ModelSelectModal({
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="text-text-muted hover:text-text-main cursor-pointer p-0.5 rounded"
+                className="text-text-muted hover:text-text-main cursor-pointer p-1.5 sm:p-0.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                 title="Clear search"
+                aria-label="Clear search"
               >
                 <span className="material-symbols-outlined text-[14px] leading-none">close</span>
               </button>
@@ -800,11 +849,11 @@ export default function ModelSelectModal({
       </div>
 
       {/* Models grouped by provider - compact */}
-      <div className="max-h-[400px] overflow-y-auto space-y-3">
+      <div className="max-h-[55dvh] sm:max-h-[400px] overflow-y-auto overscroll-contain space-y-3 pr-0.5 pb-1">
         {/* Combos section - always first */}
         {filteredCombos.length > 0 && (
           <div>
-            <div className="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5">
+            <div className="flex items-center gap-1.5 mb-1.5 sticky top-0 z-10 bg-surface/95 backdrop-blur-sm py-1">
               <span className="material-symbols-outlined text-primary text-[14px]">layers</span>
               <span className="text-xs font-medium text-primary">Combos</span>
               <span className="text-[10px] text-text-muted">({filteredCombos.length})</span>
@@ -814,19 +863,13 @@ export default function ModelSelectModal({
                 const isSelected = selectedModel === combo.name;
                 return (
                   <button
+                    type="button"
                     key={combo.id}
+                    aria-pressed={isSelected || addedSet.has(combo.name)}
                     onClick={() => handleSelect({ id: combo.name, name: combo.name, value: combo.name })}
-                    className={`
-                      px-2 py-1 rounded-xl text-xs font-medium transition-all border hover:cursor-pointer flex items-center gap-1
-                      ${isSelected
-                        ? "bg-primary text-white border-primary"
-                        : addedModelValues.includes(combo.name)
-                          ? "bg-primary border-primary text-white hover:bg-primary-hover"
-                          : "bg-surface border-border text-text-main hover:border-primary/50 hover:bg-primary/5"
-                      }
-                    `}
+                    className={`${chipClass(isSelected || addedSet.has(combo.name))} flex items-center gap-1`}
                   >
-                    {addedModelValues.includes(combo.name) && (
+                    {addedSet.has(combo.name) && (
                       <span className="material-symbols-outlined leading-none" style={{ fontSize: "10px" }}>check</span>
                     )}
                     {combo.name}
@@ -840,7 +883,7 @@ export default function ModelSelectModal({
         {/* Custom Injections section - names with a Prompt Injection, callable like combos */}
         {filteredInjections.length > 0 && (
           <div>
-            <div className="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5">
+            <div className="flex items-center gap-1.5 mb-1.5 sticky top-0 z-10 bg-surface/95 backdrop-blur-sm py-1">
               <span className="material-symbols-outlined text-primary text-[14px]">skull</span>
               <span className="text-xs font-medium text-primary">Custom Injections</span>
               <span className="text-[10px] text-text-muted">({filteredInjections.length})</span>
@@ -850,19 +893,13 @@ export default function ModelSelectModal({
                 const isSelected = selectedModel === item.value;
                 return (
                   <button
+                    type="button"
                     key={item.value}
+                    aria-pressed={isSelected || addedSet.has(item.value)}
                     onClick={() => handleSelect({ id: item.value, name: item.display, value: item.value })}
-                    className={`
-                      px-2 py-1 rounded-xl text-xs font-medium transition-all border hover:cursor-pointer flex items-center gap-1
-                      ${isSelected
-                        ? "bg-primary text-white border-primary"
-                        : addedModelValues.includes(item.value)
-                          ? "bg-primary border-primary text-white hover:bg-primary-hover"
-                          : "bg-surface border-border text-text-main hover:border-primary/50 hover:bg-primary/5"
-                      }
-                    `}
+                    className={`${chipClass(isSelected || addedSet.has(item.value))} flex items-center gap-1`}
                   >
-                    {addedModelValues.includes(item.value) && (
+                    {addedSet.has(item.value) && (
                       <span className="material-symbols-outlined leading-none" style={{ fontSize: "10px" }}>check</span>
                     )}
                     {item.sub ? (
@@ -883,12 +920,12 @@ export default function ModelSelectModal({
         {/* Provider models */}
         {shownGroups.map(([providerId, group]) => {
           const wildcardValue = `${group.alias || providerId}/*`;
-          const isWildcardAdded = allowProviderWildcard && addedModelValues.includes(wildcardValue);
+          const isWildcardAdded = allowProviderWildcard && addedSet.has(wildcardValue);
 
           return (
             <div key={providerId}>
               {/* Provider header */}
-              <div className="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5 z-10">
+              <div className="flex items-center gap-1.5 mb-1.5 sticky top-0 z-10 bg-surface/95 backdrop-blur-sm py-1">
                 <ProviderIcon
                   src={`/providers/${providerId}.png`}
                   alt={group.name}
@@ -931,23 +968,17 @@ export default function ModelSelectModal({
                 const isPlaceholder = model.isPlaceholder;
                 return (
                   <button
+                    type="button"
                     key={model.value}
+                    aria-pressed={!isPlaceholder && (isSelected || addedSet.has(model.value))}
                     onClick={() => handleSelect(model)}
-                    title={isPlaceholder ? "Select to pre-fill, then edit model ID in the input" : undefined}
-                    className={`
-                      px-2 py-1 rounded-xl text-xs font-medium transition-all border hover:cursor-pointer
-                      ${isPlaceholder
-                        ? "border-dashed border-border text-text-muted hover:border-primary/50 hover:text-primary bg-surface italic"
-                        : isSelected
-                          ? "bg-primary text-white border-primary"
-                          : addedModelValues.includes(model.value)
-                            ? "bg-primary border-primary text-white hover:bg-primary-hover"
-                            : "bg-surface border-border text-text-main hover:border-primary/50 hover:bg-primary/5"
-                      }
-                    `}
+                    title={isPlaceholder ? "Select to pre-fill, then edit model ID in the input" : model.value}
+                    className={isPlaceholder
+                      ? `${CHIP_BASE} border-dashed border-border text-text-muted hover:border-primary/50 hover:text-primary bg-surface italic`
+                      : chipClass(isSelected || addedSet.has(model.value))}
                   >
                     <span className="flex items-center gap-1">
-                      {addedModelValues.includes(model.value) && !isPlaceholder && (
+                      {addedSet.has(model.value) && !isPlaceholder && (
                         <span className="material-symbols-outlined leading-none" style={{ fontSize: "10px" }}>check</span>
                       )}
                       {isPlaceholder ? (
@@ -976,22 +1007,31 @@ export default function ModelSelectModal({
         );
       })}
 
-      {!isGroupFiltered && groupPage.hasMore && (
+      {groupPage.hasMore && (
         <button
           type="button"
           onClick={groupPage.showMore}
-          className="mt-2 w-full rounded-lg border border-dashed border-border px-3 py-2 text-sm text-text-muted transition-colors hover:border-brand-500 hover:text-brand-500"
+          className="mt-2 w-full rounded-xl border border-dashed border-border px-3 py-2.5 sm:py-2 text-sm text-text-muted cursor-pointer transition-colors hover:border-primary/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         >
           {`Load more providers (${groupPage.remaining} remaining)`}
         </button>
       )}
 
-      {Object.keys(filteredGroups).length === 0 && filteredCombos.length === 0 && filteredInjections.length === 0 && (
+      {loadError && (
+        <div className="flex items-center justify-between gap-2 px-2.5 py-2 mb-2 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-500">
+          <span>{loadError}</span>
+          <button type="button" onClick={fetchConnections} className="shrink-0 font-medium underline cursor-pointer rounded px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/60">Retry</button>
+        </div>
+      )}
+      {Object.keys(filteredGroups).length === 0 && filteredCombos.length === 0 && filteredInjections.length === 0 && !loadError && (
         <div className="text-center py-4 text-text-muted">
-          <span className="material-symbols-outlined text-2xl mb-1 block">
-            search_off
+          <span
+            className="material-symbols-outlined text-2xl mb-1 block"
+            style={fetchedConnections === null ? { animation: "spin 1s linear infinite" } : undefined}
+          >
+            {fetchedConnections === null ? "progress_activity" : "search_off"}
           </span>
-          <p className="text-xs">No models found</p>
+          <p className="text-xs">{fetchedConnections === null ? "Loading models..." : "No models found"}</p>
         </div>
       )}
       </div>

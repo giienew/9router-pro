@@ -130,12 +130,13 @@ function TrendChart({ series }) {
   );
 }
 
-export default function SpamRankingClient() {
+export default function SpamRankingClient({ refreshNonce = 0 } = {}) {
   const [period, setPeriod] = useState("7d");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyIp, setBusyIp] = useState(null);
+  const [manualIp, setManualIp] = useState("");
 
   const load = useCallback(async (p) => {
     setLoading(true);
@@ -152,7 +153,9 @@ export default function SpamRankingClient() {
     }
   }, []);
 
-  useEffect(() => { load(period); }, [period, load]);
+  // Period/refresh are external data keys; loading state is part of fetch.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { load(period); }, [period, load, refreshNonce]);
 
   const blockedSet = new Set((data?.blocked || []).map((b) => b.ip));
 
@@ -260,7 +263,7 @@ export default function SpamRankingClient() {
                   <th className="px-2 py-2 text-right">Requests</th>
                   <th className="px-2 py-2 text-right">Errors</th>
                   <th className="hidden px-2 py-2 text-right sm:table-cell">429s</th>
-                  <th className="hidden px-2 py-2 md:table-cell">First seen</th>
+                  <th className="hidden px-2 py-2 lg:table-cell">Keys used</th>
                   <th className="hidden px-2 py-2 md:table-cell">Last seen</th>
                   <th className="px-2 py-2" />
                 </tr>
@@ -273,11 +276,14 @@ export default function SpamRankingClient() {
                     <td className="px-2 py-2 text-right font-medium">{fmt(row.requests)}</td>
                     <td className="px-2 py-2 text-right">{fmt(row.errors)}</td>
                     <td className="hidden px-2 py-2 text-right sm:table-cell">{fmt(row.rate429)}</td>
-                    <td className="hidden px-2 py-2 text-text-muted md:table-cell">{fmtAgo(row.firstSeen)}</td>
+                    <td className="hidden max-w-[180px] px-2 py-2 font-mono text-[11px] text-text-muted lg:table-cell">{(row.keys || []).join(", ") || "-"}</td>
                     <td className="hidden px-2 py-2 text-text-muted md:table-cell">{fmtAgo(row.lastSeen)}</td>
                     <td className="px-2 py-2 text-right">
                       {blockedSet.has(row.ip) || row.ip === "unknown" ? (
-                        blockedSet.has(row.ip) ? <Badge variant="error" size="sm">Blocked</Badge> : <span className="text-xs text-text-muted">-</span>
+                        blockedSet.has(row.ip) ? (
+                          <span className="inline-flex items-center gap-1"><Badge variant="error" size="sm">Blocked</Badge>
+                          <ConfirmButton label={busyIp === row.ip ? "Unblocking…" : "Unblock"} icon="lock_open" tone="safe" onConfirm={() => unblockIp(row.ip)} /></span>
+                        ) : <span className="text-xs text-text-muted">-</span>
                       ) : (
                         <ConfirmButton
                           label={busyIp === row.ip ? "Blocking…" : "Blacklist"}
@@ -332,7 +338,11 @@ export default function SpamRankingClient() {
         )}
       </Card>
 
-      <Card title="Blacklisted IPs" subtitle="Blocked IPs get a 403 on every public LLM endpoint.">
+      <Card title="Blacklisted IPs" subtitle="Blocked IPs get a 403 on every public LLM endpoint. Private, loopback and Tailscale IPs cannot be blocked.">
+        <form className="mb-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (manualIp.trim()) { blockIp(manualIp.trim()); setManualIp(""); } }}>
+          <input value={manualIp} onChange={(e) => setManualIp(e.target.value)} placeholder="Block IP manually, e.g. 203.0.113.7" className="min-h-11 min-w-0 flex-1 rounded-lg bg-bg px-3 text-sm text-text-main" />
+          <button type="submit" className="min-h-11 rounded-lg bg-red-500 px-4 text-sm font-semibold text-white">Block IP</button>
+        </form>
         {blocked.length === 0 ? (
           <p className="text-sm text-text-muted">No blocked IPs.</p>
         ) : (

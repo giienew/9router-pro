@@ -68,7 +68,16 @@ async function normalizeProxyPoolId(proxyPoolId) {
 
 // 9Router Pro: lite projection for picker/list consumers that only need
 // identity + status — drops error strings, model locks, and token material.
-function liteConnection(c) {
+// Provider-scoped lite (?provider=<id>&lite=1, optionally &page=) also
+// carries the ConnectionsCard row fields — displayName, lastError, the
+// earliest unexpired model lock as `modelLockUntil`, and the legacy
+// per-connection proxy scalars (already password-masked by
+// toProviderConnectionResponse) — so the card no longer needs the full
+// unpaginated dump to render. Global lite stays picker-slim: lastError
+// strings across tens of thousands of rows are exactly what it avoids.
+// Edit-modal-only psd (azure/cloudflare/aws/region) is NOT in lite;
+// fetch GET /api/providers/<id> for the one row being edited.
+function liteConnection(c, { card = false } = {}) {
   const psd = c.providerSpecificData || {};
   const trimmedPsd = {};
   // Identity/picker fields only — but keep the small scalars a few
@@ -77,7 +86,7 @@ function liteConnection(c) {
   for (const k of ["nodeName", "prefix", "proxyPoolId", "enabledModels", "customModels", "defaultModel", "uid", "mimoUserId"]) {
     if (psd[k] !== undefined) trimmedPsd[k] = psd[k];
   }
-  return {
+  const lite = {
     id: c.id,
     provider: c.provider,
     authType: c.authType,
@@ -91,12 +100,33 @@ function liteConnection(c) {
     ...(c.defaultModel !== undefined ? { defaultModel: c.defaultModel } : {}),
     providerSpecificData: trimmedPsd,
   };
+  if (!card) return lite;
+  for (const k of ["connectionProxyEnabled", "connectionProxyUrl", "connectionNoProxy"]) {
+    if (psd[k] !== undefined) trimmedPsd[k] = psd[k];
+  }
+  const nowMs = Date.now();
+  let modelLockUntil = null;
+  for (const [k, v] of Object.entries(c)) {
+    if (!k.startsWith("modelLock_") || !v) continue;
+    const t = new Date(v).getTime();
+    if (t > nowMs && (!modelLockUntil || t < new Date(modelLockUntil).getTime())) {
+      modelLockUntil = typeof v === "string" ? v : new Date(t).toISOString();
+    }
+  }
+  return {
+    ...lite,
+    displayName: c.displayName ?? null,
+    lastError: c.lastError ?? null,
+    modelLockUntil,
+  };
 }
 
 // GET /api/providers - List connections.
 // Pro additions: ?summary=1 → per-provider aggregates (tiny payload);
 // ?provider=<id> → server-side filter; ?page=&pageSize=&search= →
-// server-side pagination; ?lite=1 → slim projection for pickers.
+// server-side pagination; ?lite=1 → slim projection for pickers
+// (provider-scoped lite adds ConnectionsCard row fields, see above;
+// combine ?provider=&page=&lite=1 for a paged card list).
 export async function GET(request) {
   try {
     const params = new URL(request.url).searchParams;
@@ -151,7 +181,7 @@ export async function GET(request) {
         ? (c.name || nodeNameMap[c.provider] || c.providerSpecificData?.nodeName || c.provider)
         : c.name;
       const shaped = { ...toProviderConnectionResponse(c), name };
-      return lite ? liteConnection(shaped) : shaped;
+      return lite ? liteConnection(shaped, { card: !!providerFilter }) : shaped;
     });
 
     if (params.has("page")) {
@@ -186,6 +216,10 @@ export async function PATCH(request) {
     const { provider, authTypes, isActive } = await request.json();
     if (!provider || !Array.isArray(authTypes) || !authTypes.length) {
       return NextResponse.json({ error: "provider and authTypes are required" }, { status: 400 });
+    }
+    // A missing isActive must never silently disable a whole provider.
+    if (typeof isActive !== "boolean") {
+      return NextResponse.json({ error: "isActive (boolean) is required" }, { status: 400 });
     }
     const updated = await bulkSetConnectionsActive(provider, authTypes, !!isActive);
     invalidateStatsCache();

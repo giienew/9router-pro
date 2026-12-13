@@ -12,16 +12,13 @@ import {
   Cell,
 } from "recharts";
 import Card from "@/shared/components/Card";
+import { fmtCompact } from "./format";
 
 const COLORS = ["#8b5cf6", "#a855f7", "#c026d3", "#e879f9", "#ec4899"];
 
-const fmtTokens = (n) => {
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-  return String(n || 0);
-};
-
-const truncate = (s, max = 22) => (s && s.length > max ? s.slice(0, max) + "…" : s || "");
+// YAxis is 90px at 10px font ≈ 15 chars; truncating at 22 just clipped
+// mid-name with no ellipsis. Full name stays available in the tooltip.
+const truncate = (s, max = 15) => (s && s.length > max ? s.slice(0, max) + "…" : s || "");
 
 export default function TopModelsChart({ byModel }) {
   const [viewMode, setViewMode] = useState("tokens");
@@ -31,6 +28,7 @@ export default function TopModelsChart({ byModel }) {
     return Object.values(byModel)
       .map((data) => ({
         name: truncate(data.rawModel || "Unknown"),
+        fullName: data.rawModel || "Unknown",
         tokens: (data.promptTokens || 0) + (data.completionTokens || 0),
         requests: data.requests || 0,
       }))
@@ -39,7 +37,7 @@ export default function TopModelsChart({ byModel }) {
       .slice(0, 5);
   }, [byModel, viewMode]);
 
-  const fmt = viewMode === "tokens" ? fmtTokens : String;
+  const fmt = fmtCompact;
   const label = viewMode === "tokens" ? "Tokens" : "Requests";
 
   return (
@@ -99,6 +97,7 @@ export default function TopModelsChart({ byModel }) {
                 fontSize: "12px",
               }}
               formatter={(value) => [fmt(value), label]}
+              labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName || ""}
             />
             <Bar dataKey={viewMode} radius={[0, 4, 4, 0]}>
               {chartData.map((_, i) => (

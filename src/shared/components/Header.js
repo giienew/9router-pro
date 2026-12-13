@@ -206,11 +206,15 @@ const getPageInfo = (pathname) => {
       breadcrumbs: [],
     };
 
+  if (pathname.includes("/admin"))
+    return { title: "Admin", description: "User, key, and system administration", icon: "admin_panel_settings", breadcrumbs: [] };
+  if (pathname.includes("/spam"))
+    return { title: "Spam", description: "Abuse and spam protection", icon: "shield", breadcrumbs: [] };
   if (pathname === "/dashboard")
     return {
-      title: "Endpoint",
-      description: "API endpoint configuration",
-      icon: "api",
+      title: "Dashboard",
+      description: "Monitoring lengkap — 7 hari terakhir",
+      icon: "dashboard",
       breadcrumbs: [],
     };
   return { title: "", description: "", breadcrumbs: [] };
@@ -288,17 +292,22 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
     const next = nameDraft.trim() || DEFAULT_NAME;
     setSavingName(true);
     try {
-      await fetch("/api/settings", {
+      const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ profileName: next }),
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setProfileName(next);
       setNameOpen(false);
-    } catch (err) {
-      console.error("Failed to save display name:", err);
+    } catch {
+      // Honest failure: keep the editor open and the old name in place
+      // instead of showing a name the server never saved.
+      const { useNotificationStore } = await import("@/store/notificationStore");
+      useNotificationStore.getState().error("Gagal menyimpan nama. Coba lagi.");
+    } finally {
+      setSavingName(false);
     }
-    setSavingName(false);
   };
 
   const handleLogout = async () => {
@@ -306,9 +315,12 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
       const res = await fetch("/api/auth/logout", { method: "POST" });
       if (res.ok) {
         window.location.assign("/login");
+      } else {
+        throw new Error(`HTTP ${res.status}`);
       }
-    } catch (err) {
-      console.error("Failed to logout:", err);
+    } catch {
+      const { useNotificationStore } = await import("@/store/notificationStore");
+      useNotificationStore.getState().error("Gagal logout. Coba lagi.");
     }
   };
 
@@ -319,7 +331,8 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         {showMenuButton && (
           <button
             onClick={onMenuClick}
-            className="text-text-main hover:text-primary transition-colors"
+            aria-label="Open navigation menu"
+            className="flex size-11 items-center justify-center rounded-lg text-text-main hover:text-primary transition-colors"
           >
             <span className="material-symbols-outlined">menu</span>
           </button>
@@ -406,7 +419,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         <HeaderSearch />
         <button
           onClick={() => setDonateOpen(true)}
-          className="hidden sm:flex items-center gap-1.5 px-3 h-8 rounded-lg border border-pink-500/30 bg-pink-500/10 text-pink-600 dark:text-pink-400 hover:bg-pink-500/20 transition-colors text-sm font-medium"
+          className="hidden sm:flex items-center gap-1.5 px-3 h-9 rounded-lg border border-pink-500/30 bg-pink-500/10 text-pink-600 dark:text-pink-400 hover:bg-pink-500/20 transition-colors text-sm font-medium"
           aria-label="Donate"
         >
           <span className="material-symbols-outlined text-[18px]">volunteer_activism</span>
@@ -414,7 +427,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         </button>
         <button
           onClick={openNameEditor}
-          className="max-w-[110px] cursor-pointer truncate px-1 text-[15px] leading-6 text-primary transition-opacity hover:opacity-75 sm:max-w-[180px]"
+          className="flex min-h-11 max-w-[110px] cursor-pointer items-center truncate px-1 text-[15px] leading-6 text-primary transition-opacity hover:opacity-75 sm:max-w-[180px]"
           style={getNameFontStyle("caveat")}
           title="Click to customize your name"
         >

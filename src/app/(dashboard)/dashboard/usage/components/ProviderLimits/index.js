@@ -45,6 +45,7 @@ import AutoPingScheduleModal from "@/app/(dashboard)/dashboard/providers/[id]/Au
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
 import { USAGE_SUPPORTED_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { useNotificationStore } from "@/store/notificationStore";
 
 // Maps the stored providerSpecificData.authMethod to a human label for Kiro.
 // Values come from the Kiro connect flows: builder-id/idc (device code),
@@ -166,6 +167,16 @@ function formatTimeRemaining(value) {
 }
 
 export default function ProviderLimits() {
+  // Stable toast handles via getState: subscribing to the whole store
+  // would change identity on every toast and re-run effects keyed on it
+  // (the settings load below would loop on its own failure toast).
+  const notify = useMemo(
+    () => ({
+      error: (m) => useNotificationStore.getState().error(m),
+      warning: (m) => useNotificationStore.getState().warning(m),
+    }),
+    [],
+  );
   const { copied, copy } = useCopyToClipboard();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -182,6 +193,7 @@ export default function ProviderLimits() {
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [countdown, setCountdown] = useState(60);
   const [connectionsLoading, setConnectionsLoading] = useState(true);
+  const [connectionsError, setConnectionsError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
   const [resettingLimitId, setResettingLimitId] = useState(null);
@@ -237,8 +249,6 @@ export default function ProviderLimits() {
     providerFilteredConnections: 0,
   });
 
-  const intervalRef = useRef(null);
-  const countdownRef = useRef(null);
   const tickCountRef = useRef(0);
 
   // m5: load custom provider nodes once — icon names/types come from here.
@@ -284,17 +294,21 @@ export default function ProviderLimits() {
         setPagination(nextPagination);
         setTotals(nextTotals);
         setPage(getPaginationPageValue(data.pagination, targetPage));
+        setConnectionsError("");
         return connectionList;
       } catch (error) {
+        // Keep the previous list/totals: wiping them turned a transient
+        // failure (incl. the 60s auto-refresh) into a false
+        // "No Providers Connected" empty state. Callers get null so they
+        // don't filter quota state down to an empty page either.
         console.error("Error fetching connections:", error);
-        setConnections([]);
-        setProviderOptions([]);
-        setPagination({ page: 1, pageSize, total: 0, totalPages: 1 });
-        setTotals({ eligibleConnections: 0, providerFilteredConnections: 0 });
-        return [];
+        setConnectionsError("Couldn't load connections. Showing the last loaded data.");
+        return null;
       }
     },
-    [accountFilter, expiringFirst, page, pageSize, providerFilter],
+    // expiringFirst is a client-side reorder of the current page; it must
+    // not be a dependency here or toggling it refetched every quota.
+    [accountFilter, page, pageSize, providerFilter],
   );
 
   // Fetch quota for a specific connection. Inactive accounts never reach
@@ -314,9 +328,6 @@ export default function ProviderLimits() {
     setErrors((prev) => ({ ...prev, [connectionId]: null }));
 
     try {
-      console.log(
-        `[ProviderLimits] Fetching quota for ${provider} (${connectionId})`,
-      );
       const url = `/api/usage/${connectionId}${force ? "?force=1" : ""}`;
       const response = await fetch(url);
 
@@ -326,10 +337,10 @@ export default function ProviderLimits() {
 
         // Handle different error types gracefully
         if (response.status === 404) {
-          // Connection not found - skip silently
-          console.warn(
-            `[ProviderLimits] Connection not found for ${provider}, skipping`,
-          );
+          setErrors((prev) => ({
+            ...prev,
+            [connectionId]: "Connection not found — it may have been deleted. Refresh the list.",
+          }));
           return;
         }
 
@@ -354,7 +365,6 @@ export default function ProviderLimits() {
       }
 
       const data = await response.json();
-      console.log(`[ProviderLimits] Got quota for ${provider}:`, data);
 
       // Parse quota data using provider-specific parser
       const parsedQuotas = parseQuotaData(provider, data);
@@ -459,6 +469,10 @@ export default function ProviderLimits() {
       setDeletingId(id);
       try {
         const res = await fetch(`/api/providers/${id}`, { method: "DELETE" });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(errorText(data, `Delete failed (${res.status})`));
+        }
         if (res.ok) {
           setQuotaData((prev) => {
             const next = { ...prev };
@@ -480,11 +494,12 @@ export default function ProviderLimits() {
         }
       } catch (error) {
         console.error("Error deleting connection:", error);
+        notify.error(error.message || "Failed to delete connection");
       } finally {
         setDeletingId(null);
       }
     },
-    [fetchConnections, page],
+    [fetchConnections, notify, page],
   );
 
   const handleToggleConnectionActive = useCallback(
@@ -496,6 +511,10 @@ export default function ProviderLimits() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ isActive }),
         });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(errorText(data, `Update failed (${res.status})`));
+        }
         if (res.ok) {
           // opt46 (Q2): refetch this row's quota right away instead of
           // leaving it empty until auto-refresh (or stale after disable).
@@ -505,11 +524,12 @@ export default function ProviderLimits() {
         }
       } catch (error) {
         console.error("Error updating connection status:", error);
+        notify.error(error.message || "Failed to update connection status");
       } finally {
         setTogglingId(null);
       }
     },
-    [connections, fetchConnections, fetchQuota, page],
+    [connections, fetchConnections, fetchQuota, notify, page],
   );
 
   const handleUpdateConnection = useCallback(
@@ -523,6 +543,10 @@ export default function ProviderLimits() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(formData),
         });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(errorText(data, `Save failed (${res.status})`));
+        }
         if (res.ok) {
           await fetchConnections();
           setShowEditModal(false);
@@ -532,10 +556,13 @@ export default function ProviderLimits() {
           }
         }
       } catch (error) {
+        // Modal stays open on failure; without a toast the save looked
+        // like it silently did nothing.
         console.error("Error saving connection:", error);
+        notify.error(error.message || "Failed to save connection");
       }
     },
-    [selectedConnection, fetchConnections, fetchQuota],
+    [selectedConnection, fetchConnections, fetchQuota, notify],
   );
 
   useEffect(() => {
@@ -557,7 +584,8 @@ export default function ProviderLimits() {
     if (refreshingAll) return;
 
     setRefreshingAll(true);
-    setCountdown(60);
+    // Countdown is not reset here: it tracks the next auto-refresh tick,
+    // and a manual refresh doesn't move that tick.
 
     // Throttle Claude: poll its quota every Nth auto-tick (manual force bypasses)
     const tick = (tickCountRef.current += 1);
@@ -567,6 +595,7 @@ export default function ProviderLimits() {
 
     try {
       const visibleConnections = await fetchConnections(page);
+      if (!visibleConnections) return; // fetch failed; banner explains, keep old quotas
 
       setLoading(buildLoadingState(visibleConnections));
       setErrors((prev) =>
@@ -595,6 +624,7 @@ export default function ProviderLimits() {
       setConnectionsLoading(true);
       const visibleConnections = await fetchConnections(page);
       setConnectionsLoading(false);
+      if (!visibleConnections) return;
 
       // Always fetch fresh quota on mount, no cache display
       setLoading(buildLoadingState(visibleConnections));
@@ -628,18 +658,25 @@ export default function ProviderLimits() {
   }, [autoRefresh, hasHydratedAutoRefresh]);
 
   // Load auto-ping per-connection configs
+  const settingsLoadedRef = useRef(false);
   useEffect(() => {
     fetch("/api/settings", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : {}))
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Settings request failed (${r.status})`);
+        return r.json();
+      })
       .then((s) => {
+        settingsLoadedRef.current = true;
         setAutoPingConfigs({
           claude: s?.claudeAutoPing || {},
           codex: s?.codexAutoPing || {},
         });
         setQuotaVisibility(s?.quotaVisibility || {});
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {
+        notify.warning("Couldn't load quota settings — hiding quota rows is paused until the page is refreshed.");
+      });
+  }, [notify]);
 
   const handleSaveAutoPing = useCallback(async (connectionId, provider, { reactive, schedule }) => {
     const settingsKey = AUTO_PING_SETTINGS_KEYS[provider];
@@ -657,23 +694,34 @@ export default function ProviderLimits() {
 
     try {
       const r = await fetch("/api/settings", { cache: "no-store" });
-      const s = r.ok ? await r.json() : {};
+      // A failed GET must abort: PATCHing a config built from {} would
+      // wipe the provider's other auto-ping fields server-side.
+      if (!r.ok) throw new Error(`Settings request failed (${r.status})`);
+      const s = await r.json();
       const fullCfg = {
         ...(s[settingsKey] || {}),
         connections: nextProviderCfg.connections,
         schedules: nextProviderCfg.schedules,
       };
-      await fetch("/api/settings", {
+      const patchRes = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [settingsKey]: fullCfg }),
       });
+      if (!patchRes.ok) throw new Error(`Settings save failed (${patchRes.status})`);
     } catch {
       setAutoPingConfigs(previous);
+      notify.error("Couldn't save the auto-ping schedule — it was not applied.");
     }
-  }, [autoPingConfigs]);
+  }, [autoPingConfigs, notify]);
 
   const updateQuotaVisibility = useCallback(async (nextVisibility, previousVisibility) => {
+    if (!settingsLoadedRef.current) {
+      // Local visibility is a {} fallback, not server truth; PATCHing it
+      // would erase other providers' hidden rows.
+      notify.warning("Quota settings didn't load — refresh the page before hiding rows.");
+      return;
+    }
     setQuotaVisibility(nextVisibility);
     try {
       const response = await fetch("/api/settings", {
@@ -685,8 +733,9 @@ export default function ProviderLimits() {
     } catch (error) {
       console.error("Error updating quota visibility:", error);
       setQuotaVisibility(previousVisibility);
+      notify.error("Couldn't save quota visibility — the change was reverted.");
     }
-  }, []);
+  }, [notify]);
 
   const handleHideQuota = useCallback((provider, quota) => {
     const key = getQuotaVisibilityKey(quota);
@@ -746,65 +795,41 @@ export default function ProviderLimits() {
     updateQuotaVisibility(next, previous);
   }, [quotaVisibility, updateQuotaVisibility]);
 
-  // Auto-refresh interval
+  // Auto-refresh interval, paused while the tab is hidden. One effect owns
+  // both timers: the old pair of effects (interval effect + a separate
+  // visibility effect writing the same refs) could leak a second interval
+  // that kept polling a hidden tab and double-fired after returning.
+  // refreshAll is read through a ref so its identity changing (every
+  // refreshingAll toggle) doesn't tear down and restart the 60s cadence.
+  const refreshAllRef = useRef(refreshAll);
+  useEffect(() => { refreshAllRef.current = refreshAll; }, [refreshAll]);
   useEffect(() => {
-    if (!hasHydratedAutoRefresh || !autoRefresh) {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-      if (countdownRef.current) {
-        clearInterval(countdownRef.current);
-        countdownRef.current = null;
-      }
-      return;
-    }
-
-    // Main refresh interval
-    intervalRef.current = setInterval(() => {
-      refreshAll();
-    }, REFRESH_INTERVAL_MS);
-
-    // Countdown interval
-    countdownRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) return 60;
-        return prev - 1;
-      });
-    }, 1000);
-
+    if (!hasHydratedAutoRefresh || !autoRefresh) return;
+    let intervalId = null;
+    let countdownId = null;
+    const stop = () => {
+      if (intervalId) clearInterval(intervalId);
+      if (countdownId) clearInterval(countdownId);
+      intervalId = null;
+      countdownId = null;
+    };
+    const start = () => {
+      stop();
+      if (document.hidden) return;
+      setCountdown(Math.round(REFRESH_INTERVAL_MS / 1000));
+      intervalId = setInterval(() => refreshAllRef.current(), REFRESH_INTERVAL_MS);
+      countdownId = setInterval(() => {
+        setCountdown((prev) => (prev <= 1 ? Math.round(REFRESH_INTERVAL_MS / 1000) : prev - 1));
+      }, 1000);
+    };
+    const onVisibility = () => (document.hidden ? stop() : start());
+    start();
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      if (countdownRef.current) clearInterval(countdownRef.current);
+      document.removeEventListener("visibilitychange", onVisibility);
+      stop();
     };
-  }, [autoRefresh, refreshAll, hasHydratedAutoRefresh]);
-
-  // Pause auto-refresh when tab is hidden (Page Visibility API)
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        if (intervalRef.current) {
-          clearInterval(intervalRef.current);
-          intervalRef.current = null;
-        }
-        if (countdownRef.current) {
-          clearInterval(countdownRef.current);
-          countdownRef.current = null;
-        }
-      } else if (autoRefresh && hasHydratedAutoRefresh) {
-        // Resume auto-refresh when tab becomes visible
-        intervalRef.current = setInterval(() => refreshAll(), REFRESH_INTERVAL_MS);
-        countdownRef.current = setInterval(() => {
-          setCountdown((prev) => (prev <= 1 ? 60 : prev - 1));
-        }, 1000);
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [autoRefresh, refreshAll, hasHydratedAutoRefresh]);
+  }, [autoRefresh, hasHydratedAutoRefresh]);
 
   const sortedConnections = useMemo(
     () =>
@@ -833,15 +858,20 @@ export default function ProviderLimits() {
       if (!targetIds.length || bulkToggling) return;
       setBulkToggling(true);
       try {
-        await Promise.all(
-          targetIds.map((id) =>
-            fetch(`/api/providers/${id}`, {
+        const results = await Promise.allSettled(
+          targetIds.map(async (id) => {
+            const res = await fetch(`/api/providers/${id}`, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ isActive }),
-            }),
-          ),
+            });
+            if (!res.ok) throw new Error(`Update failed (${res.status})`);
+          }),
         );
+        const failed = results.filter((r) => r.status === "rejected").length;
+        if (failed > 0) {
+          notify.error(`${failed} of ${targetIds.length} accounts couldn't be ${isActive ? "turned on" : "turned off"}.`);
+        }
         await reconcileConnectionsPage(fetchConnections, page);
         // opt46 (Q2): newly toggled rows used to stay quota-empty until the
         // 60s auto-refresh. Refetch each row's quota now (fetchQuota itself
@@ -854,11 +884,12 @@ export default function ProviderLimits() {
         );
       } catch (error) {
         console.error("Error bulk toggling connections:", error);
+        notify.error("Bulk update failed — check the account states and retry.");
       } finally {
         setBulkToggling(false);
       }
     },
-    [bulkToggling, connections, fetchConnections, fetchQuota, page],
+    [bulkToggling, connections, fetchConnections, fetchQuota, notify, page],
   );
 
   const handleDisableDepleted = () => {
@@ -888,6 +919,33 @@ export default function ProviderLimits() {
   const connectionsPageSummary = getConnectionsPaginationSummary(pagination);
   const isCustomPageSize = !ACCOUNT_PAGE_SIZE_OPTIONS.includes(pageSize);
   const pageSizeLabel = getPageSizeLabel(pageSize, isCustomPageSize);
+
+  if (!connectionsLoading && connectionsError && !hasVisibleConnections) {
+    return (
+      <Card padding="lg">
+        <div className="text-center py-12">
+          <span className="material-symbols-outlined text-[64px] text-red-500 opacity-40">
+            cloud_off
+          </span>
+          <h3 className="mt-4 text-lg font-semibold text-text-primary">
+            Couldn&apos;t load connections
+          </h3>
+          <p className="mt-2 text-sm text-text-muted max-w-md mx-auto">
+            The connection list failed to load, so quota state is unknown —
+            this doesn&apos;t mean no providers are connected.
+          </p>
+          <button
+            type="button"
+            onClick={() => refreshAll(true)}
+            disabled={refreshingAll}
+            className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
+          >
+            Retry
+          </button>
+        </div>
+      </Card>
+    );
+  }
 
   if (!connectionsLoading && !hasEligibleConnections) {
     return (
@@ -924,6 +982,19 @@ export default function ProviderLimits() {
           <p className="mt-2 text-sm text-text-muted max-w-md mx-auto">
             {emptyState.description}
           </p>
+          {/* The filter controls unmount with this empty state, so without
+              this button a filter that matches nothing is a dead end. */}
+          <button
+            type="button"
+            onClick={() => {
+              setPage(1);
+              setAccountFilter("all");
+              setProviderFilter("all");
+            }}
+            className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover"
+          >
+            Clear filters
+          </button>
         </div>
       </Card>
     );
@@ -980,7 +1051,7 @@ export default function ProviderLimits() {
                   aria-label="Close provider filter"
                   onClick={() => setProviderMenuOpen(false)}
                 />
-                <div className="absolute left-0 z-40 mt-2 w-64 overflow-hidden rounded-[14px] border border-black/10 bg-surface/95 p-1.5 shadow-xl shadow-black/10 backdrop-blur dark:border-white/10 dark:bg-surface/95 sm:w-72">
+                <div className="absolute left-0 z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] overflow-hidden rounded-[14px] border border-black/10 bg-surface/95 p-1.5 shadow-xl shadow-black/10 backdrop-blur dark:border-white/10 dark:bg-surface/95 sm:w-72">
                   <button
                     type="button"
                     onClick={() => {
@@ -1136,6 +1207,12 @@ export default function ProviderLimits() {
           </button>
 
 
+          {lastUpdated && (
+            <span className="hidden text-[10px] text-text-muted tabular-nums md:inline" title="Last quota refresh">
+              Updated {lastUpdated.toLocaleTimeString()}
+            </span>
+          )}
+
           {/* Refresh all button */}
           <button
             type="button"
@@ -1152,6 +1229,12 @@ export default function ProviderLimits() {
           </button>
         </div>
       </div>
+
+      {connectionsError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300" role="alert">
+          {connectionsError}
+        </div>
+      )}
 
       {/* Provider cards: 2 columns, compact */}
       {expiringFirst && (
@@ -1422,7 +1505,7 @@ export default function ProviderLimits() {
                     </span>
                     <p className="mt-1.5 text-xs text-text-muted">{error}</p>
                   </div>
-                ) : quota?.message ? (
+                ) : quota?.message && visibleQuotas.length === 0 && hiddenQuotaRows.length === 0 ? (
                   <div className="text-center py-5">
                     <p className="text-xs text-text-muted">{quota.message}</p>
                   </div>
@@ -1437,7 +1520,7 @@ export default function ProviderLimits() {
                     onHideQuota={(quotaRow) => handleHideQuota(conn.provider, quotaRow)}
                   />
                 )}
-                {quota?.message && !error && !isLoading && (
+                {quota?.message && !error && !isLoading && (visibleQuotas.length > 0 || hiddenQuotaRows.length > 0) && (
                   <p className="mt-2 px-1 text-[10px] leading-relaxed text-text-muted">
                     {quota.message}
                   </p>

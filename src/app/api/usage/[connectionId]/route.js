@@ -198,7 +198,7 @@ export async function GET(request, { params }) {
       } catch (refreshError) {
         console.error("[Usage API] Credential refresh failed:", refreshError);
         return Response.json({
-          error: `Credential refresh failed: ${refreshError.message}`
+          error: "Credential refresh failed. Please re-authorize the connection."
         }, { status: 401 });
       }
     }

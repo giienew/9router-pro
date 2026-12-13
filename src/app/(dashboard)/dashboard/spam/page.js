@@ -1,11 +1,7 @@
-import { Suspense } from "react";
-import { CardSkeleton } from "@/shared/components/Loading";
-import SpamRankingClient from "./SpamRankingClient";
+import { redirect } from "next/navigation";
 
+// Spam/Abuse lives inside Admin (embedded SpamRankingClient).
+// Standalone menu removed to avoid duplication; old links land in Admin Traffic.
 export default function SpamPage() {
-  return (
-    <Suspense fallback={<CardSkeleton />}>
-      <SpamRankingClient />
-    </Suspense>
-  );
+  redirect("/dashboard/admin?tab=traffic");
 }

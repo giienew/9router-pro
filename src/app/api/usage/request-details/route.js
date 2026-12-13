@@ -48,6 +48,13 @@ export async function GET(request) {
     if (startDate) filter.startDate = startDate;
     if (endDate) filter.endDate = endDate;
     
+    if ((startDate && Number.isNaN(Date.parse(startDate))) || (endDate && Number.isNaN(Date.parse(endDate)))) {
+      return NextResponse.json(
+        { error: "Start/end date must be a valid date." },
+        { status: 400 }
+      );
+    }
+
     if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
       return NextResponse.json(
         { error: "Start date must be before end date." },

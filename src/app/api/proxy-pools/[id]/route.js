@@ -6,6 +6,7 @@ import {
   updateProxyPool,
   validateProxyUrl,
 } from "@/models";
+import { hasMaskedProxyPassword, maskProxyUrlPassword, toPublicProxyPool } from "@/lib/db/repos/proxyPoolsRepo";
 
 function normalizeProxyPoolUpdate(body = {}) {
   const updates = {};
@@ -15,6 +16,7 @@ function normalizeProxyPoolUpdate(body = {}) {
     if (!name) {
       return { error: "Name is required" };
     }
+    if (name.length > 200) return { error: "Proxy pool field too long" };
     updates.name = name;
   }
 
@@ -23,6 +25,7 @@ function normalizeProxyPoolUpdate(body = {}) {
     if (!proxyUrl) {
       return { error: "Proxy URL is required" };
     }
+    if (proxyUrl.length > 2048) return { error: "Proxy pool field too long" };
     const schemeError = validateProxyUrl(proxyUrl);
     if (schemeError) {
       return { error: schemeError };
@@ -32,6 +35,7 @@ function normalizeProxyPoolUpdate(body = {}) {
 
   if (Object.prototype.hasOwnProperty.call(body, "noProxy")) {
     updates.noProxy = typeof body?.noProxy === "string" ? body.noProxy.trim() : "";
+    if (updates.noProxy.length > 2048) return { error: "Proxy pool field too long" };
   }
 
   if (Object.prototype.hasOwnProperty.call(body, "isActive")) {
@@ -64,7 +68,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: "Proxy pool not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ proxyPool });
+    return NextResponse.json({ proxyPool: toPublicProxyPool(proxyPool) });
   } catch (error) {
     console.log("Error fetching proxy pool:", error);
     return NextResponse.json({ error: "Failed to fetch proxy pool" }, { status: 500 });
@@ -81,15 +85,34 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: "Proxy pool not found" }, { status: 404 });
     }
 
-    const body = await request.json();
+    let body;
+    try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 }); }
     const normalized = normalizeProxyPoolUpdate(body);
 
     if (normalized.error) {
       return NextResponse.json({ error: normalized.error }, { status: 400 });
     }
 
+    // Responses mask the proxy password, so the edit form submits the
+    // masked URL back when untouched: keep the stored credential then.
+    // A masked password on a *changed* URL would store "***" as the real
+    // password — reject it and make the operator paste the full URL.
+    if (normalized.updates.proxyUrl !== undefined) {
+      if (normalized.updates.proxyUrl === maskProxyUrlPassword(existing.proxyUrl)) {
+        delete normalized.updates.proxyUrl;
+      } else if (hasMaskedProxyPassword(normalized.updates.proxyUrl)) {
+        return NextResponse.json(
+          { error: "Proxy password is hidden; paste the full proxy URL to change it" },
+          { status: 400 }
+        );
+      }
+    }
+
     const updated = await updateProxyPool(id, normalized.updates);
-    return NextResponse.json({ proxyPool: updated });
+    if (!updated) {
+      return NextResponse.json({ error: "Proxy pool not found" }, { status: 404 });
+    }
+    return NextResponse.json({ proxyPool: toPublicProxyPool(updated) });
   } catch (error) {
     console.log("Error updating proxy pool:", error);
     return NextResponse.json({ error: "Failed to update proxy pool" }, { status: 500 });

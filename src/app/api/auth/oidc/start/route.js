@@ -47,6 +47,9 @@ export async function GET(request) {
 
     return NextResponse.redirect(authUrl);
   } catch (error) {
-    return NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(error.message || "oidc_start_failed")}`, getPublicOrigin(request)));
+    // Raw messages can carry issuer/config internals into browser history
+    // and logs via the redirect URL; log server-side, send a stable code.
+    console.error("[auth:oidc-start]", error);
+    return NextResponse.redirect(new URL("/login?error=oidc_start_failed", getPublicOrigin(request)));
   }
 }
