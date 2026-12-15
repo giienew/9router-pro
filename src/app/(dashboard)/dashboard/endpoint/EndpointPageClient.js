@@ -159,6 +159,7 @@ export default function APIPageClient({ machineId }) {
 
   // API key visibility toggle state
   const [visibleKeys, setVisibleKeys] = useState(new Set());
+  const [revealedKeys, setRevealedKeys] = useState({});
 
   // Client-side local/remote detection (UI hint only, not a security gate)
   const [isRemoteHost, setIsRemoteHost] = useState(false);
@@ -1038,7 +1039,25 @@ export default function APIPageClient({ machineId }) {
     return fullKey.slice(0, 6) + "•".repeat(fullKey.length - 10) + fullKey.slice(-4);
   };
 
-  const toggleKeyVisibility = (keyId) => {
+  // List payloads are masked (key stripped server-side); the raw value is
+  // fetched on demand from the dashboard-gated reveal route for show/copy.
+  const revealKey = async (keyId) => {
+    if (revealedKeys[keyId]) return revealedKeys[keyId];
+    const res = await fetch(`/api/keys/${keyId}/reveal`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.key) {
+      notify.error(data.error || "Gagal menampilkan key");
+      return null;
+    }
+    setRevealedKeys(prev => ({ ...prev, [keyId]: data.key }));
+    return data.key;
+  };
+  const copyKey = async (keyId) => {
+    const raw = await revealKey(keyId);
+    if (raw) copy(raw, keyId);
+  };
+  const toggleKeyVisibility = async (keyId) => {
+    if (!visibleKeys.has(keyId) && !(await revealKey(keyId))) return;
     setVisibleKeys(prev => {
       const next = new Set(prev);
       if (next.has(keyId)) next.delete(keyId);
@@ -1516,7 +1535,7 @@ export default function APIPageClient({ machineId }) {
                   </p>
                   <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
                     <code className="text-xs text-text-muted font-mono break-all min-w-0">
-                      {visibleKeys.has(key.id) ? key.key : maskKey(key.key)}
+                      {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "") : (key.keyMasked || maskKey(key.key))}
                     </code>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
@@ -1529,7 +1548,7 @@ export default function APIPageClient({ machineId }) {
                         </span>
                       </button>
                       <button
-                        onClick={() => copy(key.key, key.id)}
+                        onClick={() => copyKey(key.id)}
                         className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
                       >
                         <span className="material-symbols-outlined text-[14px]">
@@ -1868,7 +1887,7 @@ export default function APIPageClient({ machineId }) {
               <span className="text-sm text-text-main">Key value</span>
               <div className="mt-2 flex items-center gap-2 min-w-0 flex-wrap">
                 <code className="text-xs text-text-muted font-mono break-all min-w-0">
-                  {visibleKeys.has(editTarget.id) ? editTarget.key : maskKey(editTarget.key)}
+                  {visibleKeys.has(editTarget.id) ? (revealedKeys[editTarget.id] || editTarget.keyMasked || "") : (editTarget.keyMasked || maskKey(editTarget.key))}
                 </code>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
@@ -1881,7 +1900,7 @@ export default function APIPageClient({ machineId }) {
                     </span>
                   </button>
                   <button
-                    onClick={() => copy(editTarget.key, editTarget.id)}
+                    onClick={() => copyKey(editTarget.id)}
                     className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
                   >
                     <span className="material-symbols-outlined text-[14px]">
