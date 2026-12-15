@@ -1834,7 +1834,7 @@ export default function PromptInjectionClient() {
         <p className="mx-auto w-full max-w-3xl px-4 text-sm text-text-muted sm:px-6">Loading…</p>
       ) : (
         <>
-          <section className="mx-auto mb-6 flex w-full max-w-3xl snap-start scroll-mt-6 flex-col gap-3 px-4 sm:px-6">
+          <section className="mx-auto mb-6 flex w-full max-w-3xl scroll-mt-6 flex-col gap-3 px-4 sm:px-6">
             <SectionTitle
               icon="edit_note"
               accent="#C084FC"

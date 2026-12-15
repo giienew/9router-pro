@@ -150,7 +150,11 @@ export default function DashboardLayout({ children }) {
       <main className="flex flex-col flex-1 h-full min-w-0 relative transition-colors duration-300 isolate">
         <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} />
         <div
-          className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""} ${isPromptInjection ? "snap-y snap-proximity" : ""}`}
+          // No vertical scroll-snap here: snap-y on the page container
+          // with a snap-start first section yanked Prompt Injection
+          // back to the top while scrolling down (owner report
+          // 2026-12-15). The template carousel keeps its own snap-x.
+          className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}
         >
           {pathname === "/dashboard/basic-chat" ? (
             <div className="flex-1 w-full h-full flex flex-col">{children}</div>
