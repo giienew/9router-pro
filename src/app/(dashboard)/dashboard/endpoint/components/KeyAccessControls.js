@@ -24,6 +24,14 @@ const LIMIT_FIELDS_UI = [
 ];
 
 const fmt = (n) => Number(n || 0).toLocaleString();
+// Quota window options (hours). Mirrors keyQuotaRepo QUOTA_WINDOWS — kept
+// local because that repo module is server-only.
+const QUOTA_WINDOWS = [
+  { hours: 0, label: "All time" },
+  { hours: 24, label: "24 hours" },
+  { hours: 168, label: "7 days" },
+  { hours: 720, label: "30 days" },
+];
 
 function limitsSummary(limits) {
   if (!limits) return null;
