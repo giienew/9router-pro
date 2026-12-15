@@ -1795,10 +1795,7 @@ export default function PromptInjectionClient() {
             </p>
           </div>
         </div>
-        {/* Fixed bottom bar: sticky inside the short header container
-            scrolled away with it (owner report). Fixed + safe-area keeps
-            Import/Export always visible/tappable on HP and laptop. */}
-        <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex w-auto max-w-3xl flex-wrap items-center gap-2 rounded-2xl border border-border-subtle bg-surface/95 px-3 py-2 shadow-[var(--shadow-elev)] backdrop-blur-xl sm:inset-x-6">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" icon="download" onClick={exportInjections}>
             Export
           </Button>
@@ -2151,8 +2148,6 @@ export default function PromptInjectionClient() {
           </div>
         </Modal>
       )}
-      {/* Spacer so the fixed Import/Export bar never covers last content */}
-      <div aria-hidden className="h-20 shrink-0" />
     </>
   );
 }
