@@ -849,6 +849,7 @@ export default function APIPageClient({ machineId }) {
       const data = await res.json();
       if (res.ok) {
         if (custom !== "") {
+          setRevealedKeys(prev => ({ ...prev, [editTarget.id]: data.key.key }));
           setCreatedKey(data.key.key);
           setCreatedKeyName(data.key?.name || editTarget.name);
           setCreatedKeyKind("updated");
@@ -885,6 +886,7 @@ export default function APIPageClient({ machineId }) {
           });
           const data = await res.json();
           if (res.ok) {
+            setRevealedKeys(prev => ({ ...prev, [key.id]: data.key.key }));
             setCreatedKey(data.key.key);
             setCreatedKeyName(key.name);
             setCreatedKeyKind("regenerated");
@@ -1035,7 +1037,8 @@ export default function APIPageClient({ machineId }) {
   };
 
   const maskKey = (fullKey) => {
-    if (!fullKey || fullKey.length <= 10) return fullKey || "";
+    if (typeof fullKey !== "string" || !fullKey) return "********";
+    if (fullKey.length <= 10) return fullKey.charAt(0) + "***";
     return fullKey.slice(0, 6) + "•".repeat(fullKey.length - 10) + fullKey.slice(-4);
   };
 
@@ -1043,7 +1046,13 @@ export default function APIPageClient({ machineId }) {
   // fetched on demand from the dashboard-gated reveal route for show/copy.
   const revealKey = async (keyId) => {
     if (revealedKeys[keyId]) return revealedKeys[keyId];
-    const res = await fetch(`/api/keys/${keyId}/reveal`, { method: "POST" });
+    let res;
+    try {
+      res = await fetch(`/api/keys/${keyId}/reveal`, { method: "POST" });
+    } catch {
+      notify.error("Gagal menampilkan key — jaringan error");
+      return null;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.key) {
       notify.error(data.error || "Gagal menampilkan key");

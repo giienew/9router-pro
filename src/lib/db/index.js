@@ -349,7 +349,7 @@ export async function importDb(payload, options = {}) {
       // masked/empty. Plaintext is hashed + enveloped; masked/empty is
       // refused loudly instead of importing a dead key.
       const rawKey = typeof k.key === "string" ? k.key.trim() : "";
-      if (!rawKey || rawKey.includes("*")) {
+      if (!rawKey || rawKey.includes("*") || rawKey.includes("•") || (rawKey.startsWith("sha256:") && !isHashedApiKey(rawKey))) {
         throw new Error(`apiKeys ${k.id || k.name || "?"}: key value missing or masked in backup — export again from the source dashboard`);
       }
       const storedKey = isHashedApiKey(rawKey) ? rawKey : hashApiKey(rawKey);
