@@ -1535,7 +1535,7 @@ export default function APIPageClient({ machineId }) {
                   </p>
                   <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
                     <code className="text-xs text-text-muted font-mono break-all min-w-0">
-                      {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "") : (key.keyMasked || maskKey(key.key))}
+                      {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "********") : (key.keyMasked || maskKey(key.key))}
                     </code>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
@@ -1887,7 +1887,7 @@ export default function APIPageClient({ machineId }) {
               <span className="text-sm text-text-main">Key value</span>
               <div className="mt-2 flex items-center gap-2 min-w-0 flex-wrap">
                 <code className="text-xs text-text-muted font-mono break-all min-w-0">
-                  {visibleKeys.has(editTarget.id) ? (revealedKeys[editTarget.id] || editTarget.keyMasked || "") : (editTarget.keyMasked || maskKey(editTarget.key))}
+                  {visibleKeys.has(editTarget.id) ? (revealedKeys[editTarget.id] || editTarget.keyMasked || "********") : (editTarget.keyMasked || maskKey(editTarget.key))}
                 </code>
                 <div className="flex items-center gap-1 shrink-0">
                   <button

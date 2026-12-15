@@ -9,7 +9,7 @@
 // never shown (it would be useless as a display value and must not leak
 // into UI state, logs, or copy buffers).
 export function maskApiKey(key) {
-  if (!key || typeof key !== "string") return null;
+  if (!key || typeof key !== "string" || !key.trim()) return "********";
   const t = key.trim();
   if (t.startsWith("sha256:")) {
     const parts = t.slice("sha256:".length).split(":");

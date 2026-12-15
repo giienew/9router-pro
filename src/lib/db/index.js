@@ -29,6 +29,8 @@ const KV_SCOPE_GROUPS = {
 import { keyAccessFromColumns, keyAccessToColumns, validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { KEY_ACCESS_UNRESTRICTED } from "@/shared/constants/keyAccess.js";
 import { sanitizeSections, sanitizeProviders, payloadSections, BACKUP_GROUP_IDS } from "../backup/summary.js";
+import { hashApiKey, isHashedApiKey } from "@/shared/utils/apiKey.js";
+import { encryptValue, isKeyConfigured } from "@/lib/atRestCrypto.js";
 
 // Settings
 export {
@@ -343,16 +345,27 @@ export async function importDb(payload, options = {}) {
       // Reveal envelope: a backup without keyEnc (older version) restores
       // NULL, exactly as before; a present envelope is restored verbatim
       // so the key stays copyable after a backup/restore cycle.
-      const keyEnc = typeof k.keyEnc === "string" && k.keyEnc ? k.keyEnc : null;
+      // Imported key value: plaintext (ori/older), our hash, or brokenly
+      // masked/empty. Plaintext is hashed + enveloped; masked/empty is
+      // refused loudly instead of importing a dead key.
+      const rawKey = typeof k.key === "string" ? k.key.trim() : "";
+      if (!rawKey || rawKey.includes("*")) {
+        throw new Error(`apiKeys ${k.id || k.name || "?"}: key value missing or masked in backup — export again from the source dashboard`);
+      }
+      const storedKey = isHashedApiKey(rawKey) ? rawKey : hashApiKey(rawKey);
+      let keyEnc = typeof k.keyEnc === "string" && k.keyEnc ? k.keyEnc : null;
+      if (!keyEnc && !isHashedApiKey(rawKey) && isKeyConfigured()) {
+        try { keyEnc = encryptValue(rawKey); } catch { keyEnc = null; }
+      }
       if (hasKeyEncColumn) {
         db.run(
           `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, keyEnc) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, keyEnc]
+          [k.id, storedKey, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, keyEnc]
         );
       } else {
         db.run(
           `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
-          [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow]
+          [k.id, storedKey, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow]
         );
       }
     }
