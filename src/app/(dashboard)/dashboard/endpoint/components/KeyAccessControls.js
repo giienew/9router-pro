@@ -79,7 +79,7 @@ Chip.propTypes = { icon: PropTypes.string, children: PropTypes.node, tone: PropT
 // opt12: the informative chips alone, reused by the key card now that the
 // expandable panel lives only inside the unified Edit modal.
 export function KeyAccessSummary({ apiKey }) {
-  const access = apiKey.access || { restricted: false, allow: [] };
+  const access = { restricted: !!apiKey.access?.restricted, allow: Array.isArray(apiKey.access?.allow) ? apiKey.access.allow : [] };
   const quota = apiKey.quota || null;
   const quotaUsed = apiKey.quotaUsed || 0;
   const limits = apiKey.limits || null;
@@ -113,7 +113,7 @@ KeyAccessSummary.propTypes = {
 };
 
 export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict, onQuotaChange, onLimitsChange, onExpiryChange, draft = false, onDraftChange }) {
-  const access = apiKey.access || { restricted: false, allow: [] };
+  const access = { restricted: !!apiKey.access?.restricted, allow: Array.isArray(apiKey.access?.allow) ? apiKey.access.allow : [] };
   const quota = apiKey.quota || null;
   const quotaUsed = apiKey.quotaUsed || 0;
   const limits = apiKey.limits || null;
@@ -437,7 +437,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
               <input
                 type="date"
                 className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs text-text-main outline-none transition-colors focus:border-brand-500"
-                value={apiKey.expiresAt ? apiKey.expiresAt.slice(0, 10) : ""}
+                value={apiKey.expiresAt ? String(apiKey.expiresAt).slice(0, 10) : ""}
                 onChange={(e) => {
                   const v = e.target.value;
                   emitExpiry(v ? `${v}T23:59:59.999Z` : null);
