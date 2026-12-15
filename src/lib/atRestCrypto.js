@@ -1,20 +1,24 @@
 // At-rest credential encryption (R6, 9Router Pro, original code).
 // AES-256-GCM over the sensitive fields of a connection's stored `data`
 // JSON (API keys, OAuth access/refresh/id tokens, client secrets).
-// Key: env PRO_CREDENTIAL_KEY — 64 hex chars or base64 of 32 bytes.
-// The key is NEVER logged and NEVER committed; without it, writes stay
-// plaintext (legacy) and reads fall back to plaintext, so existing
-// connections never break. With it, new/updated credentials encrypt on
+// Key: env PRO_CREDENTIAL_KEY — 64 hex chars or base64 of 32 bytes — or,
+// when the env is unset, an auto-generated key file in DATA_DIR
+// (credential-key, mode 0600, same pattern as jwt-secret). Without the
+// fallback a fresh install never sealed key envelopes, so copy/reveal of a
+// just-created API key always failed 410. The key is NEVER logged and
+// NEVER committed. New/updated credentials encrypt on
 // write and legacy rows decrypt transparently; an explicit migration
 // (POST /api/settings/encryption) re-writes legacy rows through the same
 // encrypt-on-write path. Migration is reversible: decrypt with the same
 // key, or re-save with the key unset, restores plaintext.
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { DATA_DIR } from "@/lib/dataDir.js";
 
 export const SENSITIVE_FIELDS = ["apiKey", "accessToken", "refreshToken", "idToken", "secret", "clientSecret", "token"];
 
-export function getEncryptionKey() {
-  const raw = (process.env.PRO_CREDENTIAL_KEY || "").trim();
+function parseKey(raw) {
   if (!raw) return null;
   try {
     if (/^[0-9a-fA-F]{64}$/.test(raw)) return Buffer.from(raw, "hex");
@@ -22,6 +26,31 @@ export function getEncryptionKey() {
     if (buf.length === 32) return buf;
   } catch {}
   return null;
+}
+
+let cachedFileKey;
+function loadFileKey() {
+  if (cachedFileKey !== undefined) return cachedFileKey;
+  const file = path.join(DATA_DIR, "credential-key");
+  try {
+    cachedFileKey = parseKey(fs.readFileSync(file, "utf8").trim());
+    if (cachedFileKey) return cachedFileKey;
+  } catch {}
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const generated = randomBytes(32).toString("hex");
+    fs.writeFileSync(file, generated, { mode: 0o600, flag: "wx" });
+    cachedFileKey = Buffer.from(generated, "hex");
+  } catch {
+    // Lost a create race or DATA_DIR unwritable: re-read, else stay legacy.
+    try { cachedFileKey = parseKey(fs.readFileSync(file, "utf8").trim()); }
+    catch { cachedFileKey = null; }
+  }
+  return cachedFileKey;
+}
+
+export function getEncryptionKey() {
+  return parseKey((process.env.PRO_CREDENTIAL_KEY || "").trim()) || loadFileKey();
 }
 
 export function isKeyConfigured() { return getEncryptionKey() !== null; }

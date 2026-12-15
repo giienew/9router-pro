@@ -28,11 +28,15 @@ describe("at-rest crypto", () => {
     expect(decryptValue(null)).toBe(null);
   });
 
-  it("returns the envelope intact when the key is absent (never crashes reads)", () => {
+  it("falls back to the DATA_DIR credential-key file when env is absent (fresh install copy/reveal works)", () => {
     const enc = encryptValue("sk-secret-123");
     delete process.env.PRO_CREDENTIAL_KEY;
+    // Envelope sealed under the env key stays intact (never crashes reads);
+    // new writes seal under the auto-generated file key and round-trip.
     expect(decryptValue(enc)).toBe(enc);
-    expect(encryptSensitiveFields({ apiKey: "sk-x" })).toEqual({ apiKey: "sk-x" });
+    const sealed = encryptSensitiveFields({ apiKey: "sk-x" });
+    expect(sealed.apiKey).not.toContain("sk-x");
+    expect(decryptSensitiveFields(sealed).apiKey).toBe("sk-x");
   });
 
   it("encrypts nested providerSpecificData tokens and counts rows", () => {

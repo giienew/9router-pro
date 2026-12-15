@@ -66,12 +66,14 @@ describe("keyEnc envelope (create / reveal / rotate)", () => {
     expect(row.key).not.toContain(createdRaw);
   });
 
-  it("stores no envelope when no credential key is configured (reveal 410 case)", async () => {
+  it("seals an envelope via the DATA_DIR credential-key fallback when env is unset (fresh install reveal works)", async () => {
     delete process.env.PRO_CREDENTIAL_KEY;
     try {
       const created = await keysRepo.createApiKey("no-env-key", MACHINE_ID);
-      expect(await keysRepo.getApiKeyEncById(created.id)).toBeNull();
-      expect((await keysRepo.getApiKeyById(created.id)).hasReveal).toBe(false);
+      const enc = await keysRepo.getApiKeyEncById(created.id);
+      expect(enc).not.toBeNull();
+      expect((await keysRepo.getApiKeyById(created.id)).hasReveal).toBe(true);
+      expect(keysRepo.decryptStoredApiKey(enc)).toBe(created.key);
     } finally {
       process.env.PRO_CREDENTIAL_KEY = TEST_CRED_KEY;
     }

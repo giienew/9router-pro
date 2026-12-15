@@ -28,3 +28,13 @@ tsconfig.json
 .next/cache/
 .next/standalone/data/
 
+
+# Publish junk — never ship nested tarballs or tests (pro.35 tarball carried both)
+*.tgz
+**/*.tgz
+/tests/
+**/tests/
+*.log
+/.next-cli-build/cache/
+/cli/.build-home/
+/cli/app/data/

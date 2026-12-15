@@ -11,3 +11,8 @@
 !README.md
 !LICENSE
 
+# Junk exclusions (after the whitelist above)
+**/*.tgz
+app/tests/
+app/tests/**
+app/data/
