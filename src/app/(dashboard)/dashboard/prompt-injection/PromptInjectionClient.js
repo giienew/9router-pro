@@ -1795,7 +1795,7 @@ export default function PromptInjectionClient() {
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="sticky top-2 z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-border-subtle bg-surface/90 px-3 py-2 shadow-[var(--shadow-elev)] backdrop-blur-xl">
           <Button variant="outline" size="sm" icon="download" onClick={exportInjections}>
             Export
           </Button>

@@ -124,6 +124,23 @@ export async function getDeeprelayUsage(apiKey = null, proxyOptions = null) {
       }
     } catch { /* balance is advisory only */ }
 
+    // Spend history (ori): best-effort extra, never delays/fails the rows above.
+    try {
+      const spend = await fetchJson("https://api.deeprelay.ai/v1/usage?bucket=day", apiKey, proxyOptions);
+      const rows = Array.isArray(spend.data?.data) ? spend.data.data : [];
+      if (rows.length) {
+        const totalCents = rows.reduce((sum, row) => sum + toFiniteNumber(row?.cost_cents, 0), 0);
+        quotas["Spend (30d)"] = {
+          used: Math.round(totalCents) / 100,
+          total: 0,
+          remainingPercentage: 100,
+          resetAt: null,
+          unlimited: true,
+          unit: "USD",
+        };
+      }
+    } catch { /* spend history is advisory only */ }
+
     if (Object.keys(quotas).length === 0) {
       return {
         plan,
@@ -138,3 +155,7 @@ export async function getDeeprelayUsage(apiKey = null, proxyOptions = null) {
     return { message: `DeepRelay error: ${error.message}` };
   }
 }
+
+// Ori spelling; both names point at the merged handler above (subscription
+// pools + wallet balance + spend history).
+export const getDeepRelayUsage = getDeeprelayUsage;

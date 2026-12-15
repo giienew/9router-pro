@@ -3,15 +3,10 @@ import { FORMATS } from "../formats.js";
 import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
-import { collapseTextParts } from "../concerns/message.js";
-
-function stripAnthropicBillingHeader(text) {
-  if (typeof text !== "string") return "";
-  return text.replace(/^x-anthropic-billing-header:[^\n]*(?:\r?\n)?/i, "");
-}
+import { collapseTextParts, stripAnthropicBillingHeader } from "../concerns/message.js";
 
 // Convert Claude request to OpenAI format
-export function claudeToOpenAIRequest(model, body, stream) {
+export function claudeToOpenAIRequest(model, body, stream, credentials, opts = {}) {
   const result = {
     model: model,
     messages: [],
@@ -35,34 +30,32 @@ export function claudeToOpenAIRequest(model, body, stream) {
   // provider gets the marker stripped and the parts collapsed back to a
   // string, exactly as before.
   if (body.system) {
-    const systemBlocks = Array.isArray(body.system) ? body.system : null;
-    const hasSystemCache = systemBlocks?.some((s) => s?.cache_control);
-    if (hasSystemCache) {
-      const parts = systemBlocks
-        .map((s) => {
-          const text = stripAnthropicBillingHeader(s.text || "");
-          if (!text) return null;
-          return {
-            type: OPENAI_BLOCK.TEXT,
-            text,
-            ...(s.cache_control ? { cache_control: { ...s.cache_control } } : {}),
-          };
-        })
-        .filter(Boolean);
-      if (parts.length) {
-        result.messages.push({ role: ROLE.SYSTEM, content: parts });
-      }
-    } else {
-      const systemContent = Array.isArray(body.system)
-        ? body.system.map(s => stripAnthropicBillingHeader(s.text || "")).filter(Boolean).join("\n")
-        : stripAnthropicBillingHeader(body.system);
+    let systemContent = Array.isArray(body.system)
+      ? body.system.map(s => stripAnthropicBillingHeader(s.text || "")).filter(Boolean).join("\n")
+      : stripAnthropicBillingHeader(body.system);
 
-      if (systemContent) {
-        result.messages.push({
-          role: ROLE.SYSTEM,
-          content: systemContent
-        });
+    if (opts.preserveCacheControl && Array.isArray(body.system) && body.system.some(s => s.cache_control)) {
+      const systemParts = [];
+      for (const block of body.system) {
+        const text = stripAnthropicBillingHeader(block.text || "");
+        if (text) {
+          systemParts.push({ type: OPENAI_BLOCK.TEXT, text,
+            ...(block.cache_control ? { cache_control: block.cache_control } : {}),
+          });
+        } else if (block.cache_control && systemParts.length) {
+          // Removing a billing-only block must not remove its prefix cache boundary.
+          systemParts[systemParts.length - 1].cache_control = block.cache_control;
+        }
       }
+      systemContent = systemParts.some(s => s.cache_control)
+        ? systemParts : systemParts.map(s => s.text).join("\n");
+    }
+    
+    if (Array.isArray(systemContent) ? systemContent.length > 0 : systemContent) {
+      result.messages.push({
+        role: ROLE.SYSTEM,
+        content: systemContent
+      });
     }
   }
 
@@ -70,7 +63,7 @@ export function claudeToOpenAIRequest(model, body, stream) {
   if (body.messages && Array.isArray(body.messages)) {
     for (let i = 0; i < body.messages.length; i++) {
       const msg = body.messages[i];
-      const converted = convertClaudeMessage(msg);
+      const converted = convertClaudeMessage(msg, opts);
       if (converted) {
         // Handle array of messages (multiple tool results)
         if (Array.isArray(converted)) {
@@ -106,6 +99,8 @@ export function claudeToOpenAIRequest(model, body, stream) {
 
   if (body.reasoning_effort !== undefined) {
     result.reasoning_effort = body.reasoning_effort;
+  } else if (body.output_config?.effort !== undefined) {
+    result.reasoning_effort = body.output_config.effort;
   } else if (body.reasoning?.effort !== undefined) {
     result.reasoning_effort = body.reasoning.effort;
   }
@@ -165,7 +160,7 @@ function systemReminderText(content) {
 }
 
 // Convert single Claude message - returns single message or array of messages
-function convertClaudeMessage(msg) {
+function convertClaudeMessage(msg, opts = {}) {
   // Some clients send content as a single block object; normalize to the
   // one-element array every branch below (the system-reminder fold included)
   // expects. Must run BEFORE the role branch: systemReminderText only reads
@@ -197,17 +192,11 @@ function convertClaudeMessage(msg) {
     for (const block of msg.content) {
       switch (block.type) {
         case CLAUDE_BLOCK.TEXT:
-          // Carry the client's cache_control through: the downstream
-          // filterToOpenAIFormat preserves it only for providers that opt
-          // in via preserveCacheControl (e.g. alicode/DashScope) and strips
-          // it for everyone else. collapseTextParts keeps marked parts as
-          // an array — a string could not hold the marker.
-          parts.push({
-            type: OPENAI_BLOCK.TEXT,
-            text: block.text,
-            ...(block.cache_control ? { cache_control: { ...block.cache_control } } : {}),
+          parts.push({ type: OPENAI_BLOCK.TEXT, text: block.text,
+            ...(opts.preserveCacheControl && block.cache_control ? { cache_control: block.cache_control } : {}),
           });
           break;
+
 
         case CLAUDE_BLOCK.THINKING:
           // Caller-sent thinking (e.g. Claude Code history) used to fall
@@ -294,7 +283,7 @@ function convertClaudeMessage(msg) {
     // If has tool results, return array of tool messages
     if (toolResults.length > 0) {
       if (parts.length > 0) {
-        return [...toolResults, { role: ROLE.USER, content: collapseTextParts(parts) }];
+        return [...toolResults, { role: ROLE.USER, content: collapseTextParts(parts, opts) }];
       }
       return toolResults;
     }
@@ -303,7 +292,7 @@ function convertClaudeMessage(msg) {
     if (toolCalls.length > 0) {
       const result = { role: ROLE.ASSISTANT };
       if (parts.length > 0) {
-        result.content = collapseTextParts(parts);
+        result.content = collapseTextParts(parts, opts);
       }
       if (reasoningText) {
         result.reasoning_content = reasoningText;
@@ -319,7 +308,7 @@ function convertClaudeMessage(msg) {
     if (parts.length > 0) {
       const result = {
         role,
-        content: collapseTextParts(parts)
+        content: collapseTextParts(parts, opts)
       };
       if (reasoningText) {
         result.reasoning_content = reasoningText;
