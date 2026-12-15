@@ -339,16 +339,16 @@ function ConfirmButton({ label, icon, onConfirm, disabled = false }) {
 function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount = 0, deleting = false }) {
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
-    <Card padding="xs" className="h-full min-w-0 snap-start">
+    <Card padding="xs" className="h-full min-w-0 snap-start overflow-hidden">
       <div className="flex h-full flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+            className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg"
             style={{ backgroundColor: "#C084FC26", color: "#C084FC" }}
           >
-            <span className="material-symbols-outlined text-[16px]">bookmarks</span>
+            <span aria-hidden="true" className="material-symbols-outlined max-w-full overflow-hidden text-[16px] leading-none">bookmarks</span>
           </span>
-          <p className="min-w-0 flex-1 truncate text-[13px] font-semibold">{template.name}</p>
+          <p title={template.name} className="min-w-0 flex-1 truncate text-[13px] font-semibold">{template.name}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 pl-9">
           {template.builtin && (
@@ -946,14 +946,14 @@ function InjectionForm({
             {template.mode === "chat" ? (
               <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
                 {(template.turns || []).map((t, i) => (
-                  <p key={i} className="line-clamp-2 text-[13px] leading-relaxed text-text-muted">
+                  <p key={i} className="line-clamp-2 break-words text-[13px] leading-relaxed text-text-muted [overflow-wrap:anywhere]">
                     <span className="font-semibold text-text-main">{t.role === "user" ? "You" : "Bot"}:</span>{" "}
                     {t.content}
                   </p>
                 ))}
               </div>
             ) : (
-              <p className="max-h-40 overflow-y-auto whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-text-muted">
+              <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-text-muted [overflow-wrap:anywhere]">
                 {template.content}
               </p>
             )}
@@ -1874,7 +1874,7 @@ export default function PromptInjectionClient() {
             {templates.length === 0 ? (
               <>
                 <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-4 py-6 text-center">
-                  <span className="material-symbols-outlined text-[28px] text-text-muted">bookmarks</span>
+                  <span aria-hidden="true" className="material-symbols-outlined max-w-full overflow-hidden text-[28px] leading-none text-text-muted">bookmarks</span>
                   <p className="text-sm text-text-muted">
                     No templates yet — save a prompt you reuse.
                   </p>
