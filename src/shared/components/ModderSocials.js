@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // 9Router Pro — modder social links (GitHub + Telegram), shown next to
 // the "Modder by Gienetic" credit in the sidebar and on the login page.
 const SOCIALS = [
@@ -34,3 +37,7 @@ export default function ModderSocials({ className = "" }) {
     </span>
   );
 }
+
+// pro-origin:7b2c6fd3d108
+const __PRO_ORIGIN_7B2C6FD3D108 = "9router-pro-by-gienetic:7b2c6fd3d108";
+void __PRO_ORIGIN_7B2C6FD3D108;

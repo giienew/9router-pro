@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Latency statistics (9Router Pro): p50/p95 of TTFT and total time, from
 // the request-details records the chat handlers already save (latency.ttft
 // / latency.total). No new instrumentation: rows only exist for requests
@@ -85,3 +88,7 @@ export async function getLatencyStats(db, sinceIso = null, limit = 5000) {
     return computeLatencyStats(parsed);
   }
 }
+
+// pro-origin:fcc2ef3de440
+const __PRO_ORIGIN_FCC2EF3DE440 = "9router-pro-by-gienetic:fcc2ef3de440";
+void __PRO_ORIGIN_FCC2EF3DE440;

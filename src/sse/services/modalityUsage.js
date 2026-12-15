@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Non-chat usage accrual (G9): one shared writer so every modality
 // records spend the same way chat does (saveRequestUsage → usageHistory,
 // daily rollups, lifetime counter), and so key quotas count it.
@@ -56,3 +59,7 @@ export function recordModalityUsage({
     ...(clientMeta?.country ? { country: clientMeta.country } : {}),
   }).catch(() => {});
 }
+
+// pro-origin:cf42b095ca69
+const __PRO_ORIGIN_CF42B095CA69 = "9router-pro-by-gienetic:cf42b095ca69";
+void __PRO_ORIGIN_CF42B095CA69;

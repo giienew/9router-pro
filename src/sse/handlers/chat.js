@@ -35,10 +35,24 @@ import { updateProviderCredentials, checkAndRefreshToken } from "../services/tok
 import { getProjectIdForConnection } from "open-sse/services/projectId.js";
 import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels } from "../services/keyAccess.js";
+import { detectClientTool } from "open-sse/utils/clientDetector.js";
+import { CLAUDE_COMPACT_HEADER, CLAUDE_COMPACT_TRIGGERS, isValidClaudeCompactModel } from "@/shared/constants/cliTools.js";
 import { resolveAntiFlakyConfig, inspectChatResponse, inspectChatResponseFull } from "open-sse/rtk/flakyGuard.js";
 import { withKeyAdmission, recheckKeyQuotaAfterCompletion } from "../services/keyAdmission.js";
 import { requestIdFromRequest, attachRequestId } from "../utils/requestId.js";
 import { getPreferredConnectionId, recordAffinity } from "@/lib/conversationAffinity.js";
+
+function getClaudeCompactModel({ headers, endpoint }, body) {
+  const model = headers?.[CLAUDE_COMPACT_HEADER];
+  if (!model || !isValidClaudeCompactModel(model)) return null;
+  if (!/^\/(?:api\/)?v1\/(?:v1\/)?messages\/?$/.test(endpoint)) return null;
+  if (detectClientTool(headers, body) !== "claude") return null;
+  if (!CLAUDE_COMPACT_TRIGGERS.includes(headers["x-claude-code-compaction"])) return null;
+  const requestClass = headers["x-claude-code-request-class"];
+  if (requestClass && requestClass !== "compaction") return null;
+  return model.trim();
+}
+
 
 export async function handleChat(request, clientRawRequest = null) {
   // D6: one id for this client request. It rides on clientRawRequest
@@ -107,9 +121,16 @@ async function handleChatImpl(request, clientRawRequest = null, requestId = null
   // Claude Code marks a 1M-context request as `<model>[1m]`; the marker matches
   // no combo, alias or provider/model pair, so it must not reach resolution.
   // The capability travels in the anthropic-beta header, forwarded as-is.
-  const { model: modelStr, contextMarker } = stripModelContextMarker(body.model);
-  if (contextMarker) body.model = modelStr;
+  const { model: originalModel, contextMarker: originalMarker } = stripModelContextMarker(body.model);
+  if (originalMarker) body.model = originalModel;
 
+  const compactModel = getClaudeCompactModel(clientRawRequest, body);
+  // This per-client preference is private to the gateway, including on normal turns.
+  if (clientRawRequest.headers?.[CLAUDE_COMPACT_HEADER] !== undefined) {
+    const headers = { ...clientRawRequest.headers };
+    delete headers[CLAUDE_COMPACT_HEADER];
+    clientRawRequest = { ...clientRawRequest, headers };
+  }
   const session = resolveSessionIdentity({ headers: clientRawRequest?.headers, body });
   const sessionId = session?.sessionId || null;
   // Per-model rate limit (pro.29 item D): thread the stable client
@@ -145,7 +166,7 @@ async function handleChatImpl(request, clientRawRequest = null, requestId = null
     }
   }
 
-  if (!modelStr) {
+  if (!originalModel) {
     log.warn("CHAT", "Missing model");
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing model");
   }
@@ -153,12 +174,22 @@ async function handleChatImpl(request, clientRawRequest = null, requestId = null
   // Scored auto-routing (P3-25): `auto:<intent>` is not a real model, so the
   // literal target skips the per-key target gate — the RESOLVED candidates
   // are gated instead (filterAdapterModels below), so a restricted key only
-  // ever routes to models its allow-list names.
-  const autoIntent = parseAutoTarget(modelStr);
+  // ever routes to models its allow-list names. A Claude compact override
+  // wins over auto-routing: its target is gated below like any other.
+  const autoIntent = compactModel ? null : parseAutoTarget(originalModel);
   const keyAccess = await getKeyAccessContext(request);
   if (!autoIntent) {
-    const keyAccessDenied = await enforceKeyAccess(keyAccess, modelStr);
+    const keyAccessDenied = await enforceKeyAccess(keyAccess, originalModel);
     if (keyAccessDenied) return keyAccessDenied;
+  }
+
+  const { model: modelStr, contextMarker } = compactModel
+    ? stripModelContextMarker(compactModel)
+    : { model: originalModel, contextMarker: originalMarker };
+  if (modelStr !== originalModel) {
+    const compactDenied = await enforceKeyAccess(keyAccess, modelStr);
+    if (compactDenied) return compactDenied;
+    body.model = modelStr;
   }
 
   // Bypass naming/warmup requests before combo rotation to avoid wasting rotation slots
@@ -509,6 +540,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
 
     // Use shared chatCore
     const chatSettings = await getSettings();
+    const { active, presets } = chatSettings.customPromptConfig || {};
+    const promptPreset = chatSettings.customPromptEnabled && presets?.find(p => p.name === active);
     const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
     // Prompt Injection (9Router Pro): global → the API key's → the
     // combo's (matched by the combo this request runs under, issue #2) →
@@ -591,6 +624,11 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       promptInjects,
       briefLevel,
       onRtkStats: (stats) => { try { recordRtkSavings(stats); } catch {} },
+      customPromptEnabled: !!chatSettings.customPromptEnabled,
+      customPrompt: promptPreset?.system ?? chatSettings.customPrompt ?? "",
+      customPromptPairs: promptPreset?.pairs,
+      reaAllowEnabled: !!chatSettings.reaAllowEnabled,
+      reaEnabled: !!chatSettings.reaEnabled,
       pxpipeEnabled: !!chatSettings.pxpipeEnabled,
       pxpipeMinChars: chatSettings.pxpipeMinChars,
       pxpipeTimeoutMs: chatSettings.pxpipeTimeoutMs,

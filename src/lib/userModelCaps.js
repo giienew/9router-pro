@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Server-only reader for per-model capability overrides (model editor).
 //
 // The editor stores sparse overrides in the customModels kv (one row per
@@ -101,3 +104,7 @@ export async function installUserCapsSource() {
   await loadOverrides().catch(() => {});
   setUserCapsSource({ getOverride: getUserCapsOverride });
 }
+
+// pro-origin:792b87bf8500
+const __PRO_ORIGIN_792B87BF8500 = "9router-pro-by-gienetic:792b87bf8500";
+void __PRO_ORIGIN_792B87BF8500;

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Shared validation for model-alias writes (PUT /api/models/alias and
 // PUT /api/models). Canonical storage is { alias: "provider/model" }:
 // the alias is a bare callable name (dispatch parses anything with "/"
@@ -59,3 +62,7 @@ export function modelAliasConflict({ alias, model, aliases, combo, variants }) {
   }
   return null;
 }
+
+// pro-origin:8e7c20d547ea
+const __PRO_ORIGIN_8E7C20D547EA = "9router-pro-by-gienetic:8e7c20d547ea";
+void __PRO_ORIGIN_8E7C20D547EA;

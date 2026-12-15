@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Semantic (similar-prompt) cache (R13, 9Router Pro, original code).
 // Sits ON TOP of the exact cache in src/lib/responseCache.js: only for
 // requests the exact cache would accept (non-streaming chat, no tools),
@@ -124,3 +127,7 @@ export function invalidateSemanticEntries(db, model = null) {
     return 0;
   }
 }
+
+// pro-origin:0739a1ee687d
+const __PRO_ORIGIN_0739A1EE687D = "9router-pro-by-gienetic:0739a1ee687d";
+void __PRO_ORIGIN_0739A1EE687D;

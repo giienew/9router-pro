@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Outbound notifications (9Router Pro): Telegram bot + generic webhook.
 // One place for every outbound alert. Fail-open by design: a dead channel
 // must never break the request or job that triggered the alert, and tokens
@@ -153,3 +156,7 @@ export async function sendNotification(event, data = {}, { config = null, fetchF
 
   return out;
 }
+
+// pro-origin:640eee32b1d3
+const __PRO_ORIGIN_640EEE32B1D3 = "9router-pro-by-gienetic:640eee32b1d3";
+void __PRO_ORIGIN_640EEE32B1D3;

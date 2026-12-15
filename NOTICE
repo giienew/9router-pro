@@ -1,0 +1,11 @@
+9Router Pro
+Copyright (c) 2026 Gienetic (https://github.com/giienew/9router-pro)
+
+9Router Pro is built on the open-source 9router foundation
+(Copyright (c) 2024-2026 decolua and contributors), released under the
+MIT License. Original 9Router Pro additions (including Prompt Injection,
+Admin key/IP monitoring, model auto-detection, per-key quota and daily
+spend caps) are Copyright (c) 2026 Gienetic.
+
+Under the MIT License, the copyright notices above must be retained in
+all copies or substantial portions of this software.

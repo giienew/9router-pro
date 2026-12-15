@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Scheduled DB maintenance (9Router Pro): prune old per-request history and
 // expired cache rows, then reclaim space. Daily rollups (usageDaily) are
 // aggregates and are kept forever — pruning them would erase long-term
@@ -84,3 +87,7 @@ export function startMaintenanceScheduler() {
   timer = setTimeout(check, STARTUP_DELAY_MS);
   timer.unref?.();
 }
+
+// pro-origin:e1d16fbfce07
+const __PRO_ORIGIN_E1D16FBFCE07 = "9router-pro-by-gienetic:e1d16fbfce07";
+void __PRO_ORIGIN_E1D16FBFCE07;

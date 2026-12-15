@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Prompt Injection (9Router Pro) — prompts attached to a request by
 // TARGET COORDINATE: a scope (global / variant name) optionally narrowed
 // to one API key. Four combinations, one mental model — "who gets this
@@ -760,3 +763,7 @@ export async function resolvePromptInjectionMeta(ctx = {}) {
     return { stack: [], isVariantPick: false };
   }
 }
+
+// pro-origin:120d5b89a817
+const __PRO_ORIGIN_120D5B89A817 = "9router-pro-by-gienetic:120d5b89a817";
+void __PRO_ORIGIN_120D5B89A817;

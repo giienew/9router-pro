@@ -3,7 +3,7 @@ import { GITHUB_CONFIG } from "@/shared/constants/config";
 
 export default function Footer() {
   return (
-    <footer className="border-t border-[#3a2f27] bg-[#120f0d] pt-16 pb-8 px-6">
+    <footer className="border-t border-[#3a3a3a] bg-[#1a1a1a] pt-16 pb-8 px-6">
       <div className="max-w-7xl mx-auto">
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8 mb-16">
           {/* Brand */}

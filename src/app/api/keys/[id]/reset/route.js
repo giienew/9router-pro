@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { getApiKeyById, getKeyQuota, resetKeyQuota, getKeyUsageInWindow } from "@/lib/localDb";
 import { toMaskedApiKeyRecord } from "@/shared/utils/maskApiKey.js";
@@ -26,3 +29,7 @@ export async function POST(request, { params }) {
     return NextResponse.json({ error: "Failed to reset quota" }, { status: 500 });
   }
 }
+
+// pro-origin:91e448deda95
+const __PRO_ORIGIN_91E448DEDA95 = "9router-pro-by-gienetic:91e448deda95";
+void __PRO_ORIGIN_91E448DEDA95;

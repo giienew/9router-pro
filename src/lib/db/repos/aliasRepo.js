@@ -43,19 +43,38 @@ export async function getCustomModels() {
 // Both the insert and the update path invalidate the models-list cache AND
 // the user-caps cache — the update path previously skipped invalidation, so
 // an edit to an existing row stayed invisible until the TTL expired.
-export async function addCustomModel({ providerAlias, id, type = "llm", name, caps, capsOverride, transport }) {
+export async function addCustomModel({ providerAlias, id, type = "llm", name, caps, capsOverride, transport, upstreamModelId }) {
   const k = customKey(providerAlias, id, type);
   const db = await getAdapter();
+  const cleanUpstream = typeof upstreamModelId === "string" && upstreamModelId.trim()
+    ? upstreamModelId.trim()
+    : null;
   let added = false;
   db.transaction(() => {
     const row = db.get(`SELECT value FROM kv WHERE scope = 'customModels' AND key = ?`, [k]);
     if (row) {
       const prev = parseJson(row.value) || {};
-      const next = { ...prev, ...(name ? { name } : {}), ...(caps ? { caps } : {}), ...(capsOverride !== undefined ? { capsOverride } : {}), ...(transport ? { transport } : {}) };
+      const next = {
+        ...prev,
+        ...(name ? { name } : {}),
+        ...(caps ? { caps } : {}),
+        ...(capsOverride !== undefined ? { capsOverride } : {}),
+        ...(transport ? { transport } : {}),
+        ...(cleanUpstream ? { upstreamModelId: cleanUpstream } : {}),
+      };
       db.run(`UPDATE kv SET value = ? WHERE scope = 'customModels' AND key = ?`, [stringifyJson(next), k]);
       return;
     }
-    const value = stringifyJson({ providerAlias, id, type, name: name || id, ...(caps ? { caps } : {}), ...(capsOverride !== undefined ? { capsOverride } : {}), ...(transport ? { transport } : {}) });
+    const value = stringifyJson({
+      providerAlias,
+      id,
+      type,
+      name: name || id,
+      ...(caps ? { caps } : {}),
+      ...(capsOverride !== undefined ? { capsOverride } : {}),
+      ...(transport ? { transport } : {}),
+      ...(cleanUpstream ? { upstreamModelId: cleanUpstream } : {}),
+    });
     db.run(`INSERT INTO kv(scope, key, value) VALUES('customModels', ?, ?)`, [k, value]);
     added = true;
   });

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Key-scoped /v1/models cache. Building the list hits the DB and runs live
 // provider catalog fetches, so GET /v1/models caches its final filtered
 // list per API key for a short TTL. Entries are keyed by API key id
@@ -32,3 +35,7 @@ export function setModelsListCache(key, data) {
 export function invalidateModelsListCache() {
   entries.clear();
 }
+
+// pro-origin:103879f96943
+const __PRO_ORIGIN_103879F96943 = "9router-pro-by-gienetic:103879f96943";
+void __PRO_ORIGIN_103879F96943;

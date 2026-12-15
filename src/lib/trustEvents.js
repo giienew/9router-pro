@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Trust inbox + security log (R2/R3, 9Router Pro, original code).
 // Events live in the trustEvents / securityLog tables added to TABLES in
 // src/lib/db/schema.js; the additive auto-sync in migrate.js creates them
@@ -151,3 +154,7 @@ export function listSecurityEvents(db, { limit = 100 } = {}) {
 }
 
 export function newEventId() { return randomUUID(); }
+
+// pro-origin:c70e79ac5693
+const __PRO_ORIGIN_C70E79AC5693 = "9router-pro-by-gienetic:c70e79ac5693";
+void __PRO_ORIGIN_C70E79AC5693;

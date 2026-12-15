@@ -16,14 +16,16 @@ const CUSTOM_SHADES = [20, 33, 46, 59, 72, 85];
 function MenuItem({ icon, label, onClick, trailing, danger }) {
   return (
     <button
+      type="button"
+      role="menuitem"
       onClick={onClick}
       className={`flex min-h-11 items-center gap-3 w-full px-4 py-2.5 text-sm transition-colors ${
         danger
-          ? "text-red-500 hover:bg-red-500/10"
-          : "text-text-main hover:bg-black/5 dark:hover:bg-white/5"
+          ? "text-red-700 dark:text-red-400 hover:bg-red-500/10"
+          : "text-text-main hover:bg-white/50 dark:hover:bg-white/8"
       }`}
     >
-      <span className={`material-symbols-outlined text-[20px] ${danger ? "" : "text-text-muted"}`}>
+      <span aria-hidden="true" className={`material-symbols-outlined text-[18px] ${danger ? "" : "text-text-muted"}`}>
         {icon}
       </span>
       <span className="flex-1 text-left">{label}</span>
@@ -46,6 +48,8 @@ export default function HeaderMenu({ onLogout }) {
   const [shutdownOpen, setShutdownOpen] = useState(false);
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const menuRef = useRef(null);
+  const menuPanelRef = useRef(null);
+  const triggerRef = useRef(null);
 
   // 9Router Pro: theme mode (dark default + light) and the accent picker
   // live in this menu — the accent used to be a palette popover in the
@@ -131,22 +135,45 @@ export default function HeaderMenu({ onLogout }) {
 
   const close = () => setIsOpen(false);
 
+  const handleMenuKeyDown = (event) => {
+    const items = Array.from(menuPanelRef.current?.querySelectorAll('[role="menuitem"]') || []);
+    const index = items.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(index + 1) % items.length]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(index - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    } else if (event.key === "Tab") {
+      setIsOpen(false);
+    }
+  };
+
   return (
     <>
       <div className="relative" ref={menuRef}>
         <button
+          ref={triggerRef}
+          type="button"
           onClick={() => setIsOpen((v) => !v)}
-          aria-haspopup="menu"
-          aria-expanded={isOpen}
-          aria-label="Header menu"
           className="flex size-11 items-center justify-center rounded-lg text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-all"
           title="Menu"
+          aria-label={isOpen ? "Close menu" : "Open menu"}
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+          aria-controls="app-menu"
         >
-          <span className="material-symbols-outlined">grid_view</span>
+          <span aria-hidden="true" className="material-symbols-outlined" style={{ fontSize: "18px" }}>grid_view</span>
         </button>
 
         {isOpen && (
-          <div className="absolute right-0 top-full mt-2 w-64 max-h-[80vh] overflow-y-auto bg-surface border border-black/10 dark:border-white/10 rounded-xl shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 py-1">
+          <div ref={menuPanelRef} id="app-menu" role="menu" onKeyDown={handleMenuKeyDown} className="absolute right-0 top-full mt-2 w-64 max-h-[80vh] overflow-y-auto bg-surface border border-black/10 dark:border-white/10 rounded-xl shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 py-1">
             <MenuItem
               icon="history"
               label="Change Log"

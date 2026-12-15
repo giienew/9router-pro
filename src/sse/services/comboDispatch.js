@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Shared combo dispatch (9Router Pro, P4-33 consolidation).
 // The top-level combo branch, the nested combo branch (a combo member that
 // is itself a combo, reached via handleSingleModelChat), and the solo
@@ -179,3 +182,7 @@ export async function dispatchCombo({
     signal: request?.signal || null,
   });
 }
+
+// pro-origin:5f350996614b
+const __PRO_ORIGIN_5F350996614B = "9router-pro-by-gienetic:5f350996614b";
+void __PRO_ORIGIN_5F350996614B;

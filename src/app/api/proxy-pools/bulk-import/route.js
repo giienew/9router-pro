@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { bulkCreateProxyPools } from "@/lib/db/repos/proxyPoolsRepo";
 import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_MAX_MUTATE } from "@/lib/auth/dashboardThrottle";
@@ -33,3 +36,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Failed to bulk import proxy pools" }, { status: 500 });
   }
 }
+
+// pro-origin:ffabae46f3de
+const __PRO_ORIGIN_FFABAE46F3DE = "9router-pro-by-gienetic:ffabae46f3de";
+void __PRO_ORIGIN_FFABAE46F3DE;

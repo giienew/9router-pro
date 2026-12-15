@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Exact-prompt RAM cache (pro.32 B6, 9Router Pro).
 //
 // Front layer in front of the DB-backed exact cache in
@@ -140,3 +143,7 @@ export function getRamHit(rawKey, body, cache = ramCache) {
 export function putRamHit(rawKey, body, json, cache = ramCache) {
   try { return cache.put(rawKey, body, json); } catch { return false; }
 }
+
+// pro-origin:e0af79e5121f
+const __PRO_ORIGIN_E0AF79E5121F = "9router-pro-by-gienetic:e0af79e5121f";
+void __PRO_ORIGIN_E0AF79E5121F;

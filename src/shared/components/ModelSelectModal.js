@@ -12,6 +12,8 @@ import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS,
 import { parseSearchQuery, matchesSearch } from "@/shared/utils/modelSearchFilter";
 import { nodePrefixById, displayBacking } from "@/shared/utils/friendlyBacking";
 import { getDeactivatedProviderIds } from "@/shared/utils/connectionStatus";
+import { translate } from "@/i18n/runtime";
+import { NO_AUTH_PROVIDER_IDS, LIVE_CATALOG_PROVIDERS, TYPED_KINDS, buildStandardProviderModels } from "@/shared/utils/selectableModels";
 
 // Provider order: OAuth first, then Free Tier, then API Key (matches dashboard/providers)
 const PROVIDER_ORDER = [
@@ -21,14 +23,9 @@ const PROVIDER_ORDER = [
   ...Object.keys(APIKEY_PROVIDERS),
 ];
 
-// Providers that need no auth — always show in model selector
-const NO_AUTH_PROVIDER_IDS = Object.keys(FREE_PROVIDERS).filter(id => FREE_PROVIDERS[id].noAuth);
-
-// Providers with per-account live catalogs via /api/providers/[id]/models.
-// Static registry stays as fallback when live fetch fails or is empty.
-// zed added in #4244: its backend customResolver already returns live models
-// but the frontend omitted it, hiding Zed entirely from the Combo picker.
-const LIVE_CATALOG_PROVIDERS = ["cursor", "cline", "clinepass", "zed"];
+// Providers with per-account live catalogs live in selectableModels so the Combo
+// picker, the CLI-tool cards and /api/providers/[id]/models cannot drift apart
+// (commandcode models were unreachable from the cards for exactly that reason).
 
 // Fetch a provider's account-scoped catalog for every active connection and merge
 // the results. Entries collapse by model id on purpose: two connections of the
@@ -184,11 +181,16 @@ export default function ModelSelectModal({
   const clineConnectionIds = liveConnectionIdsByProvider.cline;
   const clinepassConnectionIds = liveConnectionIdsByProvider.clinepass;
   const zedConnectionIds = liveConnectionIdsByProvider.zed;
+  const claudeConnectionIds = liveConnectionIdsByProvider.claude;
+  const commandcodeConnectionIds = liveConnectionIdsByProvider.commandcode;
 
   const cursorModels = useLiveProviderModels(isOpen, cursorConnectionIds, "Cursor");
   const clineModels = useLiveProviderModels(isOpen, clineConnectionIds, "Cline");
   const clinepassModels = useLiveProviderModels(isOpen, clinepassConnectionIds, "ClinePass");
   const zedModels = useLiveProviderModels(isOpen, zedConnectionIds, "Zed");
+  const claudeModels = useLiveProviderModels(isOpen, claudeConnectionIds, "Claude");
+  const commandcodeModels = useLiveProviderModels(isOpen, commandcodeConnectionIds, "CommandCode");
+
 
   const fetchCombos = async () => {
     try {
@@ -304,13 +306,16 @@ export default function ModelSelectModal({
   // Group models by provider with priority order
   const groupedModels = useMemo(() => {
     const groups = {};
-
-    // Kinds where the provider IS the model (no per-model selection needed)
-    const PROVIDER_AS_MODEL_KINDS = new Set(["webSearch", "webFetch"]);
-    // Kinds that map directly to model.type field
-    const TYPED_KINDS = new Set(["image", "tts", "stt", "embedding", "imageToText", "systemone"]);
-    // For these kinds, providers without hardcoded models can still be picked (provider-as-model fallback)
-    const ALLOW_PROVIDER_FALLBACK_KINDS = new Set(["tts", "image", "webFetch"]);
+    // Keyed by provider id so a provider added to LIVE_CATALOG_PROVIDERS only needs
+    // its connection ids above, not another ternary.
+    const liveModelsByProvider = {
+      cursor: cursorModels,
+      cline: clineModels,
+      clinepass: clinepassModels,
+      zed: zedModels,
+      claude: claudeModels,
+      commandcode: commandcodeModels,
+    };
 
     // Filter a models[] array by kindFilter (keep only matching kind)
     const filterByKind = (models) => {
@@ -321,6 +326,11 @@ export default function ModelSelectModal({
       if (!TYPED_KINDS.has(kindFilter)) return models;
       return models.filter((m) => m.isPlaceholder || getModelKind(m) === kindFilter);
     };
+
+    // Kinds where the provider IS the model (no per-model selection needed)
+    const PROVIDER_AS_MODEL_KINDS = new Set(["webSearch", "webFetch"]);
+    // For these kinds, providers without hardcoded models can still be picked (provider-as-model fallback)
+    const ALLOW_PROVIDER_FALLBACK_KINDS = new Set(["tts", "image", "webFetch"]);
 
     // Get all active provider IDs from connections (filtered by kindFilter if set)
     const activeConnectionIds = filteredActiveProviders.map(p => p.provider);
@@ -484,7 +494,7 @@ export default function ModelSelectModal({
           hasModels: mergedModels.length > 0,
         };
       } else {
-        const liveModels = providerId === "cursor" ? cursorModels : providerId === "cline" ? clineModels : providerId === "clinepass" ? clinepassModels : providerId === "zed" ? zedModels : [];
+        const liveModels = liveModelsByProvider[providerId] || [];
         const hardcodedModels = liveModels.length > 0
           ? liveModels
           : getModelsByProviderId(providerId);
@@ -755,7 +765,7 @@ export default function ModelSelectModal({
       footer={null}
     >
       {/* Info bar */}
-      <div className="flex items-center gap-2 mb-3 px-2.5 py-2 bg-primary/8 border border-primary/20 rounded-lg text-xs text-text-muted">
+      <div className="flex items-center gap-2 mb-3 px-2.5 py-2 bg-brand-500/8 border border-brand-500/20 rounded-lg text-xs text-text-muted">
         <span className="material-symbols-outlined text-primary shrink-0" style={{ fontSize: "14px" }}>info</span>
         <span>
           {allowProviderWildcard
@@ -791,7 +801,7 @@ export default function ModelSelectModal({
           />
           <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
             {parsedQuery.isRegex && (
-              <span className="text-[10px] px-1 py-0.2 rounded bg-primary/10 text-primary font-mono font-medium">
+              <span className="text-[10px] px-1 py-0.2 rounded bg-brand-500/10 text-primary font-mono font-medium">
                 regex
               </span>
             )}
@@ -817,9 +827,9 @@ export default function ModelSelectModal({
         {!closeOnSelect && visibleModels.length > 0 && (
           <div className="flex items-center justify-between px-1 text-[11px] text-text-muted">
             <span className="flex items-center gap-1.5">
-              <span>{visibleModels.length} models</span>
+              <span>{visibleModels.length} {translate("models")}</span>
               {addedModelValues.length > 0 && (
-                <span className="text-primary font-medium">({addedModelValues.length} selected)</span>
+                <span className="text-primary font-medium">({addedModelValues.length} {translate("selected")})</span>
               )}
             </span>
             <div className="flex items-center gap-1.5">
@@ -827,10 +837,10 @@ export default function ModelSelectModal({
                 <button
                   type="button"
                   onClick={handleSelectAllVisible}
-                  className="px-2 py-0.5 rounded text-[11px] font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors cursor-pointer"
+                  className="px-2 py-0.5 rounded text-[11px] font-medium bg-brand-500/10 text-primary hover:bg-brand-500/20 transition-colors cursor-pointer"
                   title="Select all filtered models"
                 >
-                  Select All ({visibleUnadded.length})
+                  {translate("Select All")} ({visibleUnadded.length})
                 </button>
               )}
               {visibleAdded.length > 0 && (
@@ -840,7 +850,7 @@ export default function ModelSelectModal({
                   className="px-2 py-0.5 rounded text-[11px] font-medium bg-border/40 text-text-muted hover:text-text-main hover:bg-border/60 transition-colors cursor-pointer"
                   title="Deselect all filtered models"
                 >
-                  Deselect All ({visibleAdded.length})
+                  {translate("Deselect All")} ({visibleAdded.length})
                 </button>
               )}
             </div>
@@ -937,11 +947,11 @@ export default function ModelSelectModal({
                   <button
                     type="button"
                     onClick={() => handleSelect({ value: wildcardValue, name: wildcardValue })}
-                    title={isWildcardAdded ? `Click to remove wildcard ${wildcardValue}` : `Click to allow all models from ${group.name} (${wildcardValue})`}
+                    title={isWildcardAdded ? `${translate("Click to remove wildcard")} ${wildcardValue}` : `${translate("Click to allow all models from")} ${group.name} (${wildcardValue})`}
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium transition-all cursor-pointer border ${
                       isWildcardAdded
-                        ? "bg-primary text-white border-primary shadow-2xs hover:bg-primary-hover"
-                        : "text-primary border-transparent hover:bg-primary/10 hover:border-primary/20"
+                        ? "bg-brand-500/10 text-primary border-brand-500/40 shadow-2xs hover:bg-brand-500/90"
+                        : "text-primary border-transparent hover:bg-brand-500/10 hover:border-brand-500/20"
                     }`}
                   >
                     {isWildcardAdded && (

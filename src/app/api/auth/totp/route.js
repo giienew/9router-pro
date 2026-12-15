@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { getTotpConfig, startTotpSetup, enableTotp, disableTotp } from "@/lib/auth/totp.js";
 
@@ -43,3 +46,7 @@ export async function POST(request) {
     return NextResponse.json({ error: e?.message || "failed" }, { status: 500 });
   }
 }
+
+// pro-origin:b107152cab88
+const __PRO_ORIGIN_B107152CAB88 = "9router-pro-by-gienetic:b107152cab88";
+void __PRO_ORIGIN_B107152CAB88;

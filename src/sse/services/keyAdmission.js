@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Shared per-key admission for every modality handler (9Router Pro).
 // Before, only the chat handler enforced rate limits and the token budget;
 // a restricted key could bypass both through embeddings, images, TTS, STT,
@@ -188,3 +191,7 @@ export async function withKeyAdmission(request, fn, onComplete) {
   finish();
   return response;
 }
+
+// pro-origin:b5c12cf812f3
+const __PRO_ORIGIN_B5C12CF812F3 = "9router-pro-by-gienetic:b5c12cf812f3";
+void __PRO_ORIGIN_B5C12CF812F3;

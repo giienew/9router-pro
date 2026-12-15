@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -245,3 +248,7 @@ ProviderProxyCard.propTypes = {
   variant: PropTypes.oneOf(["provider", "noauth"]),
   onSaved: PropTypes.func,
 };
+
+// pro-origin:fcddff343515
+const __PRO_ORIGIN_FCDDFF343515 = "9router-pro-by-gienetic:fcddff343515";
+void __PRO_ORIGIN_FCDDFF343515;

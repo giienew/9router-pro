@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // SSO-only gate (opt44): switching Auth Mode to a password-less mode
 // ("sso", "saml", "oidc") requires a successful connection test of the
 // exact configuration being saved. The test endpoints record a fingerprint
@@ -66,3 +69,7 @@ export async function recordSsoTestOk(type, fingerprint) {
     ssoLastTestOk: { ...prev, [type]: { fingerprint, testedAt: new Date().toISOString() } },
   });
 }
+
+// pro-origin:90b2f687e1e7
+const __PRO_ORIGIN_90B2F687E1E7 = "9router-pro-by-gienetic:90b2f687e1e7";
+void __PRO_ORIGIN_90B2F687E1E7;

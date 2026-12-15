@@ -44,11 +44,8 @@ export function geminiToOpenAIRequest(model, body, stream) {
     for (const content of body.contents) {
       const converted = convertGeminiContent(content);
       if (converted) {
-        if (Array.isArray(converted)) {
-          result.messages.push(...converted);
-        } else {
-          result.messages.push(converted);
-        }
+        if (Array.isArray(converted)) result.messages.push(...converted);
+        else result.messages.push(converted);
       }
     }
   }
@@ -126,39 +123,26 @@ function convertGeminiContent(content) {
     }
   }
 
-  // Content with functionResponses — return the tool result messages, plus an
-  // assistant message for any co-located tool calls / text.
-  if (toolResults.length > 0) {
-    if (toolCalls.length > 0 || parts.length > 0) {
-      const assistantMsg = { role: ROLE.ASSISTANT };
-      if (parts.length > 0) {
-        assistantMsg.content = parts.length === 1 ? parts[0].text : parts;
-      }
-      if (toolCalls.length > 0) {
-        assistantMsg.tool_calls = toolCalls;
-      }
-      return [...toolResults, assistantMsg];
-    }
-    return toolResults;
-  }
-
+  let message = null;
   if (toolCalls.length > 0) {
-    const result = { role: ROLE.ASSISTANT };
+    message = { role: ROLE.ASSISTANT };
     if (parts.length > 0) {
-      result.content = parts.length === 1 ? parts[0].text : parts;
+      message.content = parts.length === 1 ? parts[0].text : parts;
     }
-    result.tool_calls = toolCalls;
-    return result;
-  }
-
-  if (parts.length > 0) {
-    return {
+    message.tool_calls = toolCalls;
+  } else if (parts.length > 0) {
+    message = {
       role,
       content: collapseTextParts(parts)
     };
   }
 
-  return null;
+  // Complete the parts scan before returning: parallel results must all precede
+  // any co-located follow-up text or calls in the OpenAI message sequence.
+  if (toolResults.length > 0) {
+    return message ? [...toolResults, message] : toolResults;
+  }
+  return message;
 }
 
 // Extract text from Gemini content

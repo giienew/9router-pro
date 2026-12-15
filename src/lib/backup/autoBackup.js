@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // 9Router Pro — automatic backups: full JSON snapshots of the database
 // export, stored in DATA_DIR/auto-backups with a small index so the
 // Settings page can list them without parsing every file. A scheduler
@@ -133,3 +136,7 @@ export function startAutoBackupScheduler() {
   timer = setTimeout(check, STARTUP_DELAY_MS);
   timer.unref?.();
 }
+
+// pro-origin:b9ed35adf887
+const __PRO_ORIGIN_B9ED35ADF887 = "9router-pro-by-gienetic:b9ed35adf887";
+void __PRO_ORIGIN_B9ED35ADF887;

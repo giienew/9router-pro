@@ -9,14 +9,16 @@ import ProviderIcon from "@/shared/components/ProviderIcon";
 import QuotaTable from "./QuotaTable";
 import Toggle from "@/shared/components/Toggle";
 import Tooltip from "@/shared/components/Tooltip";
+import { useDialogBehavior } from "@/shared/components/Modal";
 import {
   parseQuotaData,
-  calculatePercentage,
   filterQuotasByVisibility,
   getHiddenQuotaRows,
   getQuotaVisibilityKey,
   getConnectionLabel,
   getConnectionQuotaRemaining,
+  getEarliestQuotaResetTime,
+  getQuotaAvailability,
   sortVisibleConnections,
   buildLoadingState,
   filterQuotaStateByConnections,
@@ -31,7 +33,6 @@ import {
   reconcileConnectionsPage,
   REFRESH_INTERVAL_MS,
   CLAUDE_REFRESH_INTERVAL_MS,
-  DEPLETED_QUOTA_THRESHOLD,
   AUTO_REFRESH_STORAGE_KEY,
   CONNECTIONS_PAGE_SIZE,
   ACCOUNT_PAGE_SIZE_OPTIONS,
@@ -40,8 +41,10 @@ import {
   QUOTA_SORT_OPTIONS,
 } from "./utils";
 import Card from "@/shared/components/Card";
+import Button from "@/shared/components/Button";
 import { ConfirmModal, EditConnectionModal } from "@/shared/components";
 import AutoPingScheduleModal from "@/app/(dashboard)/dashboard/providers/[id]/AutoPingScheduleModal";
+import UsageCredentialModal from "./UsageCredentialModal";
 import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
 import { USAGE_SUPPORTED_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -155,6 +158,37 @@ function formatCreditDate(value) {
   });
 }
 
+// Isolated 1s countdown so the whole Quota page does not re-render each tick.
+function RefreshCountdown() {
+  const [countdown, setCountdown] = useState(60);
+
+  useEffect(() => {
+    let id = null;
+    const start = () => {
+      if (!id) id = setInterval(() => setCountdown((prev) => (prev <= 1 ? 60 : prev - 1)), 1000);
+    };
+    const stop = () => {
+      if (id) {
+        clearInterval(id);
+        id = null;
+      }
+    };
+    const onVisibilityChange = () => (document.hidden ? stop() : start());
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
+  return (
+    <span className="text-[10px] text-text-muted tabular-nums">
+      ({countdown}s)
+    </span>
+  );
+}
+
 function formatTimeRemaining(value) {
   if (!value) return "N/A";
   const diffMs = new Date(value).getTime() - Date.now();
@@ -191,7 +225,6 @@ export default function ProviderLimits() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [hasHydratedAutoRefresh, setHasHydratedAutoRefresh] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
-  const [countdown, setCountdown] = useState(60);
   const [connectionsLoading, setConnectionsLoading] = useState(true);
   const [connectionsError, setConnectionsError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
@@ -199,8 +232,15 @@ export default function ProviderLimits() {
   const [resettingLimitId, setResettingLimitId] = useState(null);
   const [resetConfirmState, setResetConfirmState] = useState(null);
   const [resetCreditsState, setResetCreditsState] = useState(null);
+  const resetCreditsPanelRef = useRef(null);
+  useDialogBehavior({
+    isOpen: Boolean(resetCreditsState),
+    onClose: () => setResetCreditsState(null),
+    panelRef: resetCreditsPanelRef,
+  });
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedConnection, setSelectedConnection] = useState(null);
+  const [usageCredentialConnection, setUsageCredentialConnection] = useState(null);
   const [proxyPools, setProxyPools] = useState([]);
   // Initialize providerFilter from URL ?provider= param so the page
   // can be bookmarked / deep-linked to a specific provider (#4217).
@@ -806,21 +846,14 @@ export default function ProviderLimits() {
   useEffect(() => {
     if (!hasHydratedAutoRefresh || !autoRefresh) return;
     let intervalId = null;
-    let countdownId = null;
     const stop = () => {
       if (intervalId) clearInterval(intervalId);
-      if (countdownId) clearInterval(countdownId);
       intervalId = null;
-      countdownId = null;
     };
     const start = () => {
       stop();
       if (document.hidden) return;
-      setCountdown(Math.round(REFRESH_INTERVAL_MS / 1000));
       intervalId = setInterval(() => refreshAllRef.current(), REFRESH_INTERVAL_MS);
-      countdownId = setInterval(() => {
-        setCountdown((prev) => (prev <= 1 ? Math.round(REFRESH_INTERVAL_MS / 1000) : prev - 1));
-      }, 1000);
     };
     const onVisibility = () => (document.hidden ? stop() : start());
     start();
@@ -843,15 +876,13 @@ export default function ProviderLimits() {
     [connections, quotaData, expiringFirst, providerFilter, quotaSortMode],
   );
 
-  // Connection is depleted when any quota entry hit the threshold
-  const isConnectionDepleted = (conn) => {
-    const quotas = quotaData[conn.id]?.quotas;
-    if (!quotas?.length) return false;
-    return quotas.some((q) => {
-      if (!q.total || q.total <= 0) return false;
-      return calculatePercentage(q.used, q.total) <= DEPLETED_QUOTA_THRESHOLD;
-    });
-  };
+  // Connection is depleted when its quota availability reads "depleted".
+  const isConnectionDepleted = (conn) =>
+    getQuotaAvailability(quotaData[conn.id]?.quotas) === "depleted";
+  const depletedIds = sortedConnections
+    .filter((conn) => conn.isActive !== false && isConnectionDepleted(conn))
+    .map((conn) => conn.id);
+  const hasQuotaReset = sortedConnections.some((conn) => Number.isFinite(getEarliestQuotaResetTime(quotaData[conn.id]?.quotas)));
 
   const bulkSetActive = useCallback(
     async (targetIds, isActive) => {
@@ -1022,7 +1053,7 @@ export default function ProviderLimits() {
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 {providerFilter === "all" ? (
-                  <span className="material-symbols-outlined text-[14px] text-text-muted">
+                  <span className="material-symbols-outlined text-text-muted" style={{ fontSize: "16px" }}>
                     apps
                   </span>
                 ) : (
@@ -1038,7 +1069,7 @@ export default function ProviderLimits() {
                   {selectedProviderLabel}
                 </span>
               </span>
-              <span className="material-symbols-outlined text-[14px] text-text-muted">
+              <span className="material-symbols-outlined text-text-muted" style={{ fontSize: "12px" }}>
                 expand_more
               </span>
             </button>
@@ -1147,11 +1178,12 @@ export default function ProviderLimits() {
           <button
             type="button"
             onClick={() => setExpiringFirst((prev) => !prev)}
+            disabled={!expiringFirst && !hasQuotaReset}
             aria-pressed={expiringFirst}
-            className={`flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-xs transition-colors ${expiringFirst ? "border-amber-500/40 bg-amber-500/10 text-amber-500" : "border-black/10 text-text-primary hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/5"}`}
+            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs transition-colors ${expiringFirst ? "border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400" : "text-text-muted lg-inset hover:text-text-primary"}`}
             title="Sort accounts by earliest quota reset time"
           >
-            <span className="material-symbols-outlined text-[14px]">
+            <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>
               hourglass_top
             </span>
             <span className="hidden sm:inline">Expiring first</span>
@@ -1161,11 +1193,11 @@ export default function ProviderLimits() {
           <button
             type="button"
             onClick={handleDisableDepleted}
-            disabled={bulkToggling}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-red-500/30 px-2 text-xs text-red-500 transition-colors hover:bg-red-500/10 disabled:opacity-50"
+            disabled={bulkToggling || !depletedIds.length}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs text-red-500 lg-inset transition-colors disabled:opacity-50"
             title="Disable connections with depleted quota on the current page"
           >
-            <span className="material-symbols-outlined text-[14px]">block</span>
+            <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>block</span>
             <span className="hidden sm:inline">Turn off Empty</span>
           </button>
 
@@ -1177,7 +1209,7 @@ export default function ProviderLimits() {
             className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-emerald-500/30 px-2 text-xs text-emerald-500 transition-colors hover:bg-emerald-500/10 disabled:opacity-50"
             title="Turn on turned-off accounts on the current page (quota unknown until refreshed)"
           >
-            <span className="material-symbols-outlined text-[14px]">
+            <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>
               check_circle
             </span>
             <span className="hidden sm:inline">Turn on Turned Off</span>
@@ -1186,24 +1218,21 @@ export default function ProviderLimits() {
           {/* Auto-refresh toggle */}
           <button
             onClick={() => setAutoRefresh((prev) => !prev)}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-black/10 px-2 text-xs transition-colors hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/5"
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs text-text-muted transition-colors hover:text-text-primary lg-inset"
             title={autoRefresh ? "Disable auto-refresh" : "Enable auto-refresh"}
           >
             <span
-              className={`material-symbols-outlined text-[14px] ${
+              className={`material-symbols-outlined ${
                 autoRefresh ? "text-primary" : "text-text-muted"
               }`}
+              style={{ fontSize: "16px" }}
             >
               {autoRefresh ? "toggle_on" : "toggle_off"}
             </span>
             <span className="hidden text-text-primary sm:inline">
               Auto-refresh
             </span>
-            {autoRefresh && (
-              <span className="text-[10px] text-text-muted tabular-nums">
-                ({countdown}s)
-              </span>
-            )}
+            {autoRefresh && <RefreshCountdown key={lastUpdated?.getTime?.() ?? 0} />}
           </button>
 
 
@@ -1218,11 +1247,12 @@ export default function ProviderLimits() {
             type="button"
             onClick={() => refreshAll(true)}
             disabled={refreshingAll}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-black/10 px-2 text-xs text-text-primary transition-colors hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/5 disabled:opacity-50"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-text-primary transition-colors hover:bg-black/5 lg-inset disabled:opacity-50 dark:hover:bg-white/5"
             title="Refresh all"
           >
             <span
-              className={`material-symbols-outlined text-[14px] ${refreshingAll ? "animate-spin" : ""}`}
+              className={`material-symbols-outlined ${refreshingAll ? "animate-spin" : ""}`}
+              style={{ fontSize: "16px" }}
             >
               refresh
             </span>
@@ -1261,6 +1291,7 @@ export default function ProviderLimits() {
           const rawQuotas = quota?.quotas || [];
           const visibleQuotas = filterQuotasByVisibility(conn.provider, rawQuotas, quotaVisibility);
           const hiddenQuotaRows = getHiddenQuotaRows(conn.provider, rawQuotas, quotaVisibility);
+          const usageCredential = AI_PROVIDERS?.[conn.provider]?.usageCredential;
 
           return (
             <Card
@@ -1318,7 +1349,7 @@ export default function ProviderLimits() {
                               isInactive
                                 ? "bg-surface-2 text-text-muted"
                                 : conn.testStatus === "active" || conn.testStatus === "success"
-                                  ? "bg-green-500/10 text-green-600 dark:text-green-400"
+                                  ? "bg-green-500/10 text-green-700 dark:text-green-400"
                                   : conn.testStatus === "error" || conn.testStatus === "expired" || conn.testStatus === "unavailable"
                                     ? "bg-red-500/10 text-red-600 dark:text-red-400"
                                     : "bg-surface-2 text-text-muted"
@@ -1370,7 +1401,7 @@ export default function ProviderLimits() {
                             className={`flex h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary/60 disabled:cursor-not-allowed disabled:opacity-60 ${
                               resetCreditCount > 0
                                 ? "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
-                                : "border-black/10 bg-black/[0.02] text-text-muted dark:border-white/10 dark:bg-white/[0.03]"
+                                : "lg-inset text-text-muted"
                             }`}
                           >
                             <span className={`material-symbols-outlined text-[15px] ${isResettingLimit ? "animate-spin" : ""}`}>
@@ -1520,6 +1551,24 @@ export default function ProviderLimits() {
                     onHideQuota={(quotaRow) => handleHideQuota(conn.provider, quotaRow)}
                   />
                 )}
+                {usageCredential && !isLoading && rawQuotas.length === 0 && (
+                  <div className="flex flex-col items-center justify-center gap-2 py-5 text-center">
+                    <span className="material-symbols-outlined text-[26px] text-text-muted">
+                      key
+                    </span>
+                    <p className="max-w-[280px] text-xs leading-relaxed text-text-muted">
+                      {usageCredential.prompt}
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="add"
+                      onClick={() => setUsageCredentialConnection(conn)}
+                    >
+                      Add {usageCredential.title}
+                    </Button>
+                  </div>
+                )}
                 {quota?.message && !error && !isLoading && (visibleQuotas.length > 0 || hiddenQuotaRows.length > 0) && (
                   <p className="mt-2 px-1 text-[10px] leading-relaxed text-text-muted">
                     {quota.message}
@@ -1552,7 +1601,8 @@ export default function ProviderLimits() {
         })}
       </div>
 
-      <div className="rounded-xl border border-black/10 bg-black/[0.02] px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+      {pagination.totalPages > 1 && (
+      <div className="rounded-xl border border-border bg-surface-2 px-3 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-text-muted">{connectionsPageSummary}</span>
             <div className="flex flex-wrap items-center gap-2">
@@ -1608,7 +1658,7 @@ export default function ProviderLimits() {
                   setPageSize(nextPageSize);
                   setCustomPageSizeInput(String(nextPageSize));
                 }}
-                className="h-8 w-20 rounded-lg border border-black/10 bg-black/[0.02] px-2 text-xs text-text-primary outline-none transition-colors hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/10"
+                className="h-8 w-20 rounded-[12px] lg-inset px-2 text-xs text-text-primary outline-none transition-colors hover:bg-black/5 dark:hover:bg-white/10"
                 aria-label="Custom accounts per page"
                 placeholder="Custom"
               />
@@ -1674,6 +1724,7 @@ export default function ProviderLimits() {
             </div>
           </div>
         </div>
+      )}
 
       <ConfirmModal
         isOpen={Boolean(deleteConfirmId)}
@@ -1753,7 +1804,7 @@ export default function ProviderLimits() {
               </button>
             </div>
 
-            <div className="max-h-[70vh] overflow-auto bg-white p-4 dark:bg-neutral-950">
+            <div className="max-h-[70vh] overflow-auto p-4">
               {resetCreditsState.loading ? (
                 <div className="flex items-center justify-center gap-2 py-10 text-sm text-text-muted">
                   <span className="material-symbols-outlined animate-spin text-[20px]">progress_activity</span>
@@ -1765,7 +1816,7 @@ export default function ProviderLimits() {
                 </div>
               ) : resetCreditsState.data?.kind === "claude" && resetCreditsState.data.grants?.length ? (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-xl border border-black/10 bg-black/[0.02] px-3 py-2 text-xs text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
+                  <div className="flex items-center justify-between rounded-xl border border-border bg-surface-2 px-3 py-2 text-xs text-text-muted">
                     <span>{resetCreditsState.data.availableCount ?? 0} reset{resetCreditsState.data.availableCount === 1 ? "" : "s"} left</span>
                     <span>Weekly reset day: {formatCreditDate(resetCreditsState.data.weeklyResetsAt)}</span>
                   </div>
@@ -1801,7 +1852,7 @@ export default function ProviderLimits() {
                 </div>
               ) : resetCreditsState.data?.credits?.length ? (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-xl border border-black/10 bg-black/[0.02] px-3 py-2 text-xs text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
+                  <div className="flex items-center justify-between rounded-xl border border-border bg-surface-2 px-3 py-2 text-xs text-text-muted">
                     <span>{resetCreditsState.data.credits.length} reset credit{resetCreditsState.data.credits.length === 1 ? "" : "s"}</span>
                     <span>{resetCreditsState.data.availableCount ?? 0} available</span>
                   </div>
@@ -1833,7 +1884,7 @@ export default function ProviderLimits() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-black/10 bg-black/[0.02] px-3 py-8 text-center text-sm text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="rounded-xl border border-border bg-surface-2 px-3 py-8 text-center text-sm text-text-muted">
                   {resetCreditsState.data?.kind === "claude" ? "No limit resets available for this account." : "No reset credit details returned for this account."}
                 </div>
               )}
@@ -1841,6 +1892,22 @@ export default function ProviderLimits() {
           </div>
         </div>,
         document.body
+      )}
+
+      {usageCredentialConnection && (
+        <UsageCredentialModal
+          isOpen
+          connection={usageCredentialConnection}
+          credential={
+            AI_PROVIDERS?.[usageCredentialConnection.provider]?.usageCredential
+          }
+          onClose={() => setUsageCredentialConnection(null)}
+          onSaved={() => {
+            fetchQuota(usageCredentialConnection.id, usageCredentialConnection.provider, {
+              force: true,
+            });
+          }}
+        />
       )}
 
       <EditConnectionModal

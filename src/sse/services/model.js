@@ -138,6 +138,11 @@ export async function getModelInfo(modelStr) {
     resolved = await getModelInfoCore(modelStr, getModelAliases);
   }
 
+  // Ori: a bare claude-* id with no anthropic connection falls back to
+  // a Claude OAuth connection instead of 404ing. Fail-open like the
+  // rest of this resolver — a DB error keeps the original resolution.
+  resolved = await fallbackToClaudeOAuth(resolved).catch(() => resolved);
+
   // B5 prefix guard: a bare model alias whose resolved provider has no
   // credentials is refused at resolution time. No-auth free providers
   // serve through a virtual connection, so they are never flagged.
@@ -161,4 +166,17 @@ export async function getComboModels(modelStr) {
     return combo.models;
   }
   return null;
+}
+
+// A bare `claude-*` id infers provider "anthropic" (API key). When no anthropic
+// connection is active but a Claude OAuth connection is, use "claude" instead of
+// failing with "No active credentials for provider: anthropic" (same idea as the
+// Codex-only gpt-* rules in open-sse/services/model.js).
+async function fallbackToClaudeOAuth(info) {
+  if (info?.provider !== "anthropic") return info;
+  const hasActive = async (provider) =>
+    (await getProviderConnections({ provider, isActive: true })).length > 0;
+  if (await hasActive("anthropic")) return info;
+  if (!(await hasActive("claude"))) return info;
+  return { ...info, provider: "claude" };
 }

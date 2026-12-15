@@ -119,7 +119,9 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, st
   const attemptLimiter = createAttemptLimiter(resolveComboMemberAttemptCap(settings, provider, model));
 
   while (true) {
-    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model);
+    const credentials = provider === "xai"
+      ? await getProviderCredentials(provider, excludeConnectionIds, model, { authType: "apikey" })
+      : await getProviderCredentials(provider, excludeConnectionIds, model);
 
     if (!credentials || credentials.allRateLimited) {
       // ollama-local needs no credentials: synthesize locally on first
@@ -146,7 +148,7 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, st
 
     log.info("AUTH", `\x1b[32mUsing ${provider} account: ${credentials.connectionName}\x1b[0m`);
 
-    const result = await handleTtsCore({ provider, model, input: body.input, credentials, responseFormat, language, style });
+    const result = await handleTtsCore({ provider, model, input: body.input, credentials, responseFormat, language, style, options: body });
 
     if (result.success) {
       // A7: a successful TTS turn proves the credential alive — clear its

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
@@ -22,3 +25,7 @@ export function useVisibleCount(total, resetKey, step = 24) {
   const showMore = useCallback(() => setCount((c) => c + step), [step]);
   return { visible, hasMore: count < total, remaining: Math.max(0, total - visible), showMore };
 }
+
+// pro-origin:83af904776d3
+const __PRO_ORIGIN_83AF904776D3 = "9router-pro-by-gienetic:83af904776d3";
+void __PRO_ORIGIN_83AF904776D3;

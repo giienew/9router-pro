@@ -277,13 +277,6 @@ export default {
     { id: "paraphrase-multilingual:latest",       name: "Paraphrase Multilingual (Latest)",      kind: "embedding", dimensions: 768 },
     { id: "paraphrase-multilingual:278m",         name: "Paraphrase Multilingual 278M",          kind: "embedding", dimensions: 768 },
     { id: "paraphrase-multilingual:278m-mpnet-base-v2-fp16", name: "Paraphrase Multilingual 278M (FP16)", kind: "embedding", dimensions: 768 },
-
-    // laya
-    { id: "laya",                                 name: "Laya",                                  kind: "embedding", dimensions: 1024 },
-    { id: "laya:latest",                          name: "Laya (Latest)",                         kind: "embedding", dimensions: 1024 },
-    { id: "laya:421m-english-bf16",               name: "Laya 421M English (BF16)",              kind: "embedding", dimensions: 1024 },
-    { id: "laya:322m-multilingual-bf16",          name: "Laya 322M Multilingual (BF16)",         kind: "embedding", dimensions: 1024 },
-    { id: "laya:421m-typed-decisions-bf16",       name: "Laya 421M Decisions (BF16)",            kind: "embedding", dimensions: 1024 },
   ],
   serviceKinds: ["llm", "systemone", "tts", "embedding"],
   systemoneConfig: {

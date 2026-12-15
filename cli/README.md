@@ -25,9 +25,21 @@ The dashboard opens at `http://localhost:20127` (the original 9Router uses 20128
 
 Full documentation, screenshots and the feature-by-feature comparison with the original live in the [GitHub repository](https://github.com/giienew/9router-pro).
 
+## Connect to a remote 9Router Pro
+
+Already running 9Router Pro on another machine (e.g. a team server on your LAN)? Point this machine's CLI tools at it — no local server is started:
+
+```bash
+npx 9router-pro connect http://<server-host>:20127                       # pick tools interactively
+npx 9router-pro connect http://<server-host>:20127 --tools claude,codex  # or choose up front
+npx 9router-pro connect --reset --tools claude,codex                     # undo
+```
+
+It logs in with the dashboard password (hidden prompt), reuses or creates an API key named `cli-<hostname>`, and writes each tool's config (backing up the original once as `*.bak-9router`). Models come from the server's own CLI-tools configuration — nothing is hardcoded. `9router-pro show`, `doctor`, `setup` and `dry-run` cover inspection, diagnostics, first-run setup and connect previews.
+
 ## Based on
 
-[9Router](https://github.com/decolua/9router) by decolua (MIT). 9Router Pro is an independent Pro edition maintained by [Gienetic](https://github.com/giienew).
+[9Router](https://github.com/decolua/9router) by decolua (MIT), upstream base v0.6.3. 9Router Pro is an independent Pro edition maintained by [Gienetic](https://github.com/giienew).
 
 ## License
 

@@ -134,7 +134,8 @@ describe("buildClientMeta (masking)", () => {
     const meta = buildClientMeta(null, null);
     expect(meta.clientIp).toBe("unknown");
     expect(meta.country).toBe("unknown");
-    expect(meta.apiKeyMasked).toBeNull();
+    // maskApiKey never returns empty/null (pro.36): missing key masks to stars.
+    expect(meta.apiKeyMasked).toBe("********");
   });
 });
 

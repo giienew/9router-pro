@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // At-rest credential encryption (R6, 9Router Pro, original code).
 // AES-256-GCM over the sensitive fields of a connection's stored `data`
 // JSON (API keys, OAuth access/refresh/id tokens, client secrets).
@@ -109,3 +112,7 @@ export async function migrateConnectionsEncryption({ dryRun = true } = {}) {
   }
   return { scanned: rows.length, wouldMigrate, migrated, keyConfigured: isKeyConfigured() };
 }
+
+// pro-origin:108c3f98420a
+const __PRO_ORIGIN_108C3F98420A = "9router-pro-by-gienetic:108c3f98420a";
+void __PRO_ORIGIN_108C3F98420A;

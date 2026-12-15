@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Provider health summary for the dashboard (G10/G11, API fields only).
 // Aggregates per-connection health from the stored connection rows — no
 // new dashboard page, no credential fields, no key material.
@@ -74,3 +77,7 @@ export async function getProviderHealthSummary() {
     connections: rows,
   };
 }
+
+// pro-origin:d0d219177ef6
+const __PRO_ORIGIN_D0D219177EF6 = "9router-pro-by-gienetic:d0d219177ef6";
+void __PRO_ORIGIN_D0D219177EF6;

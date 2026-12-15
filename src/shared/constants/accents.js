@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // 9Router Pro — dashboard accent themes.
 // Each accent only overrides the --color-brand-* scale (see globals.css);
 // "coral" is the original upstream palette (no data-accent attribute).
@@ -106,3 +109,7 @@ export function hexToHue(hex) {
   h *= 60;
   return Math.round(h < 0 ? h + 360 : h);
 }
+
+// pro-origin:26caa5aa6e42
+const __PRO_ORIGIN_26CAA5AA6E42 = "9router-pro-by-gienetic:26caa5aa6e42";
+void __PRO_ORIGIN_26CAA5AA6E42;

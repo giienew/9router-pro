@@ -5,6 +5,8 @@ import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { generateApiKeyWithMachine, prefixOfStandardKey, validateCustomKey } from "@/shared/utils/apiKey";
 import { toMaskedApiKeyRecord } from "@/shared/utils/maskApiKey.js";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
+import { validateKeyLimitInput } from "@/shared/utils/keyLimits.js";
+import { API_KEY_NAME_MAX_LENGTH, API_KEY_NOTE_MAX_LENGTH } from "@/shared/constants/apiKeys.js";
 
 // GET /api/keys/[id] - Get single key
 export async function GET(request, { params }) {
@@ -39,7 +41,7 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { isActive, access, quota, limits, expiresAt, name, regenerate, customKey } = body;
+    const { isActive, access, quota, limits: kvLimits, name, note, regenerate, customKey } = body;
 
     const existing = await getApiKeyById(id);
     if (!existing) {
@@ -56,6 +58,9 @@ export async function PUT(request, { params }) {
       const trimmedName = typeof name === "string" ? name.trim() : "";
       if (!trimmedName) {
         return NextResponse.json({ error: "Nama key tidak boleh kosong" }, { status: 400 });
+      }
+      if (trimmedName.length > API_KEY_NAME_MAX_LENGTH) {
+        return NextResponse.json({ error: `Name must be ${API_KEY_NAME_MAX_LENGTH} characters or fewer` }, { status: 400 });
       }
       const others = await getApiKeys();
       if (others.some((k) => k.id !== id && (k.name || "").trim().toLowerCase() === trimmedName.toLowerCase())) {
@@ -93,17 +98,24 @@ export async function PUT(request, { params }) {
       updateData.key = checked.value;
     }
     if (isActive !== undefined) updateData.isActive = isActive;
-    if (expiresAt !== undefined) {
-      if (expiresAt !== null && !Number.isFinite(new Date(expiresAt).getTime())) {
-        return NextResponse.json({ error: "expiresAt must be an ISO date or null" }, { status: 400 });
+    if (note !== undefined) {
+      if (note !== null && typeof note !== "string") {
+        return NextResponse.json({ error: "Note must be a string" }, { status: 400 });
       }
-      updateData.expiresAt = expiresAt;
+      const trimmedNote = (note || "").trim();
+      if (trimmedNote.length > API_KEY_NOTE_MAX_LENGTH) {
+        return NextResponse.json({ error: `Note must be ${API_KEY_NOTE_MAX_LENGTH} characters or fewer` }, { status: 400 });
+      }
+      updateData.note = trimmedNote || null;
     }
     if (access !== undefined) {
       const checked = validateKeyAccessInput(access);
       if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
       updateData.access = checked.value;
     }
+    const limits = validateKeyLimitInput(body);
+    if (!limits.ok) return NextResponse.json({ error: limits.error }, { status: 400 });
+    Object.assign(updateData, limits.value);
 
     // One-time disclosure (audit item 3 follow-up): when this PUT changed
     // the key value (regenerate or customKey), the new plaintext exists
@@ -133,10 +145,10 @@ export async function PUT(request, { params }) {
     // Pro: rate limits live in KV too. `limits: null` clears them.
     // opt46 (M1-key): same stored-first merge as bulk PATCH.
     let savedLimits = await getKeyLimits(id);
-    if (limits !== undefined) {
-      savedLimits = limits === null
+    if (kvLimits !== undefined) {
+      savedLimits = kvLimits === null
         ? await setKeyLimits(id, null)
-        : await setKeyLimits(id, { ...(savedLimits || {}), ...limits });
+        : await setKeyLimits(id, { ...(savedLimits || {}), ...kvLimits });
     }
     updated.limits = savedLimits;
     updated.limitsUsage = {

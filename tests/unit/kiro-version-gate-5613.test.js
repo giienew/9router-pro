@@ -93,6 +93,7 @@ describe("Kiro client identity (#5613)", () => {
       "https://q.us-east-1.amazonaws.com/generateAssistantResponse");
     const { ua } = expectCurrentIdentity(headers);
     expect(ua).toContain("api/codewhispererstreaming#1.0.0 m/E ");
+    expect(headers.Authorization).toBe("Bearer test-access-token");
   });
 
   it("sends the identity on the live model catalog", async () => {

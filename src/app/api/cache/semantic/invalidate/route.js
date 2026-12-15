@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/dashboardGuard";
 import { getAdapter } from "@/lib/db/driver.js";
@@ -27,3 +30,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Failed to invalidate semantic cache" }, { status: 500 });
   }
 }
+
+// pro-origin:8447c25b69ee
+const __PRO_ORIGIN_8447C25B69EE = "9router-pro-by-gienetic:8447c25b69ee";
+void __PRO_ORIGIN_8447C25B69EE;

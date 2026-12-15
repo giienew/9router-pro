@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { getApiKeyById, deleteApiKey } from "@/lib/localDb";
 import { MAX_BULK_IMPORT_ITEMS } from "@/lib/oauth/bulkImport";
@@ -41,3 +44,7 @@ export async function DELETE(request) {
     return NextResponse.json({ error: "Failed to bulk-delete keys" }, { status: 500 });
   }
 }
+
+// pro-origin:2690bb0700a6
+const __PRO_ORIGIN_2690BB0700A6 = "9router-pro-by-gienetic:2690bb0700a6";
+void __PRO_ORIGIN_2690BB0700A6;

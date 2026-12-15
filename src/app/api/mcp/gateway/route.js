@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Gateway MCP server (R5, 9Router Pro, original code) — Streamable-HTTP
 // JSON-RPC at /api/mcp/gateway. Read-only tools only: an agent can inspect
 // routing, providers, combos and health, but cannot change anything.
@@ -113,3 +116,7 @@ export async function POST(request) {
     return err(-32603, e?.message || "Internal error");
   }
 }
+
+// pro-origin:ee992a3bdb30
+const __PRO_ORIGIN_EE992A3BDB30 = "9router-pro-by-gienetic:ee992a3bdb30";
+void __PRO_ORIGIN_EE992A3BDB30;

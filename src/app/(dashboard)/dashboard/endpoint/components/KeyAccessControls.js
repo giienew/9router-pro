@@ -11,8 +11,26 @@
 // (draft=true): every change only updates the parent draft — nothing is
 // saved until Save. In immediate mode the callbacks PUT straight away.
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
-import { Toggle, ModelSelectModal } from "@/shared/components";
+import { Button, ModelSelectModal, SegmentedControl, Toggle } from "@/shared/components";
+import { normalizeAllowList } from "@/shared/utils/keyAccess.js";
+import { updateSelection } from "./keyAccessDraft";
+import styles from "./KeyEditor.module.css";
+
+const SCOPES = [
+  { value: "all", label: "All models" },
+  { value: "selected", label: "Selected only" },
+];
+
+// Normalize every access read: allow entries are strings only (trimmed,
+// de-duplicated). A non-string entry (corrupt/legacy row) used to crash the
+// Edit modal on open — React refuses object children in the chips and
+// e.toLowerCase() throws in add/deselect — while a plain key opened fine.
+const normalizeAccess = (access) => ({
+  restricted: !!access?.restricted,
+  allow: normalizeAllowList(access?.allow),
+});
 
 // 9Router Pro: per-key rate limits (for reselling). Empty field = unlimited.
 const LIMIT_FIELDS_UI = [
@@ -24,6 +42,14 @@ const LIMIT_FIELDS_UI = [
 ];
 
 const fmt = (n) => Number(n || 0).toLocaleString();
+// Quota window options (hours). Mirrors keyQuotaRepo QUOTA_WINDOWS — kept
+// local because that repo module is server-only.
+const QUOTA_WINDOWS = [
+  { hours: 0, label: "All time" },
+  { hours: 24, label: "24 hours" },
+  { hours: 168, label: "7 days" },
+  { hours: 720, label: "30 days" },
+];
 
 function limitsSummary(limits) {
   if (!limits) return null;
@@ -71,7 +97,7 @@ Chip.propTypes = { icon: PropTypes.string, children: PropTypes.node, tone: PropT
 // opt12: the informative chips alone, reused by the key card now that the
 // expandable panel lives only inside the unified Edit modal.
 export function KeyAccessSummary({ apiKey }) {
-  const access = apiKey.access || { restricted: false, allow: [] };
+  const access = normalizeAccess(apiKey.access);
   const quota = apiKey.quota || null;
   const quotaUsed = apiKey.quotaUsed || 0;
   const limits = apiKey.limits || null;
@@ -105,7 +131,7 @@ KeyAccessSummary.propTypes = {
 };
 
 export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict, onQuotaChange, onLimitsChange, onExpiryChange, draft = false, onDraftChange }) {
-  const access = apiKey.access || { restricted: false, allow: [] };
+  const access = normalizeAccess(apiKey.access);
   const quota = apiKey.quota || null;
   const quotaUsed = apiKey.quotaUsed || 0;
   const limits = apiKey.limits || null;
@@ -192,12 +218,14 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
     }
   };
 
-  const setAllow = (allow) => emitAccess({ restricted: true, allow });
-  const add = (model) => {
-    const value = model?.value;
-    if (value && !access.allow.some((e) => e.toLowerCase() === value.toLowerCase())) setAllow([...access.allow, value]);
+  // Picker selection (single + batch). Models without a string value are
+  // dropped here so updateSelection never sees a non-string entry.
+  const select = (models, selected) => {
+    const safe = (Array.isArray(models) ? models : []).filter((m) => typeof m?.value === "string" && m.value);
+    if (!safe.length) return;
+    emitAccess({ restricted: true, allow: updateSelection(access.allow, safe, selected) });
   };
-  const remove = (value) => setAllow(access.allow.filter((e) => e !== value));
+  const remove = (entry) => select([{ value: entry }], false);
 
   // Display usage: while a reset is pending the counter reads 0 (the
   // server still holds the old value until Save/PUT lands it).
@@ -231,25 +259,29 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
       {(open || draft) && (
         <div className="mt-3 rounded-[14px] border border-border-subtle bg-black/[0.02] p-4 dark:bg-white/[0.02]">
           {/* Access */}
-          <GroupLabel
-            right={
-              <Toggle
-                size="sm"
-                checked={access.restricted}
-                onChange={(checked) => (checked ? emitRestrict() : emitAccess({ restricted: false, allow: access.allow }))}
-              />
-            }
-          >
-            Restrict access
-          </GroupLabel>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+              Model access
+            </span>
+            <SegmentedControl
+              size="sm"
+              ariaLabel="Model access"
+              options={SCOPES}
+              value={access.restricted ? "selected" : "all"}
+              onChange={(scope) => (scope === "selected"
+                ? emitRestrict()
+                : emitAccess({ restricted: false, allow: access.allow }))}
+              className={styles.segments}
+            />
+          </div>
           {access.restricted ? (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               {access.allow.length === 0 && (
                 <span className="text-xs text-orange-500">No combos or models allowed — this key can call nothing.</span>
               )}
               {access.allow.map((entry) => (
-                <span key={entry} className="flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 py-0.5 pl-2.5 pr-1.5 font-mono text-xs text-text-main">
-                  {entry}
+                <span key={entry} className="flex max-w-full items-center gap-1 rounded-full border border-primary/30 bg-primary/10 py-0.5 pl-2.5 pr-1.5 font-mono text-xs text-text-main">
+                  <span className="break-all">{entry}</span>
                   <button
                     onClick={() => remove(entry)}
                     className="rounded-full p-0.5 text-text-muted transition-colors hover:text-red-500"
@@ -260,13 +292,9 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
                   </button>
                 </span>
               ))}
-              <button
-                onClick={openPicker}
-                className="flex items-center gap-0.5 rounded-full border border-dashed border-black/15 px-2.5 py-0.5 text-xs font-medium text-primary transition-colors hover:border-primary/50 dark:border-white/15"
-              >
-                <span className="material-symbols-outlined leading-none" style={{ fontSize: "14px" }}>add</span>
+              <Button size="sm" variant="secondary" icon="add" onClick={openPicker}>
                 Add combo or model
-              </button>
+              </Button>
             </div>
           ) : (
             <p className="mt-1.5 text-xs text-text-muted">This key can call every combo and model.</p>
@@ -300,7 +328,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
                     type="number"
                     min="1"
                     className="w-32 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none transition-colors focus:border-brand-500"
-                    defaultValue={quota.limit}
+                    defaultValue={quota.limit ?? ""}
                     placeholder="100000"
                     onBlur={(e) => {
                       const v = parseInt(e.target.value, 10);
@@ -311,7 +339,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
                   <span className="text-xs text-text-muted">tokens (all time)</span>
                   <select
                     className="rounded-lg border border-border bg-bg px-2 py-1.5 text-xs text-text-main outline-none transition-colors focus:border-brand-500"
-                    value={quota.windowHours}
+                    value={quota.windowHours ?? 24}
                     onChange={(e) => emitQuota({ ...quota, windowHours: Number(e.target.value), absolute: true })}
                   >
                     {QUOTA_WINDOWS.map((w) => (
@@ -429,7 +457,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
               <input
                 type="date"
                 className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs text-text-main outline-none transition-colors focus:border-brand-500"
-                value={apiKey.expiresAt ? apiKey.expiresAt.slice(0, 10) : ""}
+                value={apiKey.expiresAt ? String(apiKey.expiresAt).slice(0, 10) : ""}
                 onChange={(e) => {
                   const v = e.target.value;
                   emitExpiry(v ? `${v}T23:59:59.999Z` : null);
@@ -447,18 +475,23 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
         </div>
       )}
 
-      {pickerOpen && (
+      {/* Picker portals to <body>: it opens as a nested dialog over the
+          Edit modal, whose scrollable panel must not clip it. */}
+      {pickerOpen && createPortal(
         <ModelSelectModal
-          isOpen={pickerOpen}
+          isOpen
           onClose={() => setPickerOpen(false)}
-          onSelect={add}
-          onDeselect={(model) => remove(access.allow.find((e) => e.toLowerCase() === String(model?.value).toLowerCase()))}
+          onSelect={(model) => select([model], true)}
+          onDeselect={(model) => select([model], false)}
+          onSelectBatch={(models) => select(models, true)}
+          onDeselectBatch={(models) => select(models, false)}
           activeProviders={activeProviders}
           modelAliases={modelAliases}
-          title={`Allowed for "${apiKey.name}"`}
+          title={`Allowed for "${apiKey.name || "this key"}"`}
           addedModelValues={access.allow}
           closeOnSelect={false}
-        />
+        />,
+        document.body
       )}
     </div>
   );

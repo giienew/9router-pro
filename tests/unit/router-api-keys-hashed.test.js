@@ -116,7 +116,7 @@ describe("masking (src/shared/utils/maskApiKey.js)", () => {
     expect(maskApiKey(stored)).not.toContain(apiKeyUtils.parseHashedApiKey(stored).digest);
     expect(last4OfApiKey(stored)).toBe(LEGACY_CUSTOM.slice(-4));
     expect(maskApiKey("short-key")).toBe("s***");
-    expect(maskApiKey(null)).toBeNull();
+    expect(maskApiKey(null)).toBe("********"); // mask never empty (owner screenshot: blank Key value)
   });
 
   it("toMaskedApiKeyRecord drops `key` and keeps only keyMasked/last4", () => {

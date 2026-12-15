@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // 9Router Pro — single default theme.
 // The Ori and Dark Pro presets were removed (owner order 2026-11-02): the
 // dashboard now has exactly one look — dark neumorphism, premium floating
@@ -36,3 +39,7 @@ export function applyPreset() {
     localStorage.removeItem(PRESET_STORAGE_KEY);
   } catch { /* private mode */ }
 }
+
+// pro-origin:28d0f2142349
+const __PRO_ORIGIN_28D0F2142349 = "9router-pro-by-gienetic:28d0f2142349";
+void __PRO_ORIGIN_28D0F2142349;

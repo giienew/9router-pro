@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Import-time sync for prompt injections: entries keyed by combo names
 // expand to the resolved "provider/model" of that combo's leaves, and
 // entries keyed by bare model ids expand to every provider/model that
@@ -91,3 +94,7 @@ export function buildProviderResolver(nodes, resolveAlias) {
     return resolveAlias ? resolveAlias(provider) : provider;
   };
 }
+
+// pro-origin:9980400b6c69
+const __PRO_ORIGIN_9980400B6C69 = "9router-pro-by-gienetic:9980400b6c69";
+void __PRO_ORIGIN_9980400B6C69;

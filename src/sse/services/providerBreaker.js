@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Provider breaker (P3-27): the provider-wide resilience layer, plus
 // per-model cooldowns (rival sweep 2026-11-12): one bad model must not park
 // the whole provider.
@@ -315,3 +318,7 @@ export function getProviderBreakerSnapshot(now = Date.now()) {
 export function __resetProviderBreakers() {
   states.clear();
 }
+
+// pro-origin:a7737264f9d9
+const __PRO_ORIGIN_A7737264F9D9 = "9router-pro-by-gienetic:a7737264f9d9";
+void __PRO_ORIGIN_A7737264F9D9;

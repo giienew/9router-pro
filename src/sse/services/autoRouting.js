@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Scored auto-routing (P3-25): one word expresses intent, Pro's own health
 // and capability data picks the model. A client calls `auto:<intent>` as the
 // model; the router expands it into a ranked candidate list and falls back
@@ -227,3 +230,7 @@ export function buildAutoCandidates({ intent, connections = [], disabled = {}, n
   const seed = explorationSeed ?? `${intent}|${new Date(now).toISOString().slice(0, 10)}`;
   return applyExploration(out, { share: explorationShare, seed });
 }
+
+// pro-origin:c02d3f97b2dc
+const __PRO_ORIGIN_C02D3F97B2DC = "9router-pro-by-gienetic:c02d3f97b2dc";
+void __PRO_ORIGIN_C02D3F97B2DC;

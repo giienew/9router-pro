@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Key Quotas (9Router Pro) — per-API-key token budgets.
 // Two modes (PATCH-ABCE, 2026-11-19):
 //   - rolling window: usage inside the last `windowHours` (24h/7d/30d).
@@ -262,3 +265,7 @@ export async function checkKeyQuota(keyId, rawKey) {
     return { blocked: false };
   }
 }
+
+// pro-origin:b625fa11bb09
+const __PRO_ORIGIN_B625FA11BB09 = "9router-pro-by-gienetic:b625fa11bb09";
+void __PRO_ORIGIN_B625FA11BB09;

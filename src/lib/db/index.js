@@ -29,6 +29,8 @@ const KV_SCOPE_GROUPS = {
 import { keyAccessFromColumns, keyAccessToColumns, validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { KEY_ACCESS_UNRESTRICTED } from "@/shared/constants/keyAccess.js";
 import { sanitizeSections, sanitizeProviders, payloadSections, BACKUP_GROUP_IDS } from "../backup/summary.js";
+import { hashApiKey, isHashedApiKey } from "@/shared/utils/apiKey.js";
+import { encryptValue, isKeyConfigured } from "@/lib/atRestCrypto.js";
 
 // Settings
 export {
@@ -61,7 +63,7 @@ export {
 
 // API keys
 export {
-  getApiKeys, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, deleteApiKey, validateApiKey, isKeyExpired,
+  getApiKeys, getApiKeyById, getApiKeyByKey, createApiKey, updateApiKey, deleteApiKey, validateApiKey, isKeyExpired, getApiKeyPeriodUsage,
   getApiKeyEncById, decryptStoredApiKey,
 } from "./repos/apiKeysRepo.js";
 
@@ -127,7 +129,7 @@ export {
 
 // Usage
 export {
-  statsEmitter, trackPendingRequest, getActiveRequests,
+  statsEmitter, trackPendingRequest, getActiveRequests, getActiveProviders,
   saveRequestUsage, getUsageHistory, getUsageStats, getChartData,
   appendRequestLog, getRecentLogs,
 } from "./repos/usageRepo.js";
@@ -165,7 +167,7 @@ export async function exportDb(options = {}) {
       ? db.all(`SELECT * FROM providerNodes`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, type: r.type, name: r.name, createdAt: r.createdAt, updatedAt: r.updatedAt })).filter((n) => !providerSet || providerSet.has(n.id))
       : [],
     proxyPools: wants("proxyPools") ? db.all(`SELECT * FROM proxyPools`).map((r) => ({ ...parseJson(r.data, {}), id: r.id, isActive: r.isActive === 1, testStatus: r.testStatus, createdAt: r.createdAt, updatedAt: r.updatedAt })) : [],
-    apiKeys: wants("apiKeys") ? db.all(`SELECT * FROM apiKeys`).map((r) => ({ id: r.id, key: r.key, name: r.name, machineId: r.machineId, isActive: r.isActive === 1, createdAt: r.createdAt, access: keyAccessFromColumns(r.accessRestricted, r.accessAllow), keyEnc: r.keyEnc || null })) : [],
+    apiKeys: wants("apiKeys") ? db.all(`SELECT * FROM apiKeys`).map((r) => ({ id: r.id, key: r.key, name: r.name, machineId: r.machineId, isActive: r.isActive === 1, createdAt: r.createdAt, access: keyAccessFromColumns(r.accessRestricted, r.accessAllow), keyEnc: r.keyEnc || null, note: r.note || null, limitType: r.limitType || null, limitValue: r.limitValue ?? null, limitReset: r.limitReset || null, expiresAt: r.expiresAt || null })) : [],
     combos: wants("combos") ? db.all(`SELECT * FROM combos`).map((r) => ({ id: r.id, name: r.name, kind: r.kind, models: parseJson(r.models, []), createdAt: r.createdAt, updatedAt: r.updatedAt })) : [],
     modelAliases: {},
     customModels: [],
@@ -342,17 +344,37 @@ export async function importDb(payload, options = {}) {
       const cols = keyAccessToColumns(access);
       // Reveal envelope: a backup without keyEnc (older version) restores
       // NULL, exactly as before; a present envelope is restored verbatim
-      // so the key stays copyable after a backup/restore cycle.
-      const keyEnc = typeof k.keyEnc === "string" && k.keyEnc ? k.keyEnc : null;
+      // so the key stays copyable after a backup/restore cycle. Note and
+      // the ori per-key limit/expiry ride along the same way (absent in
+      // older backups = NULL, exactly as before).
+      // Imported key value: a backup may carry plaintext (ori/older),
+      // our hash, or — brokenly — a masked/empty value from a masked
+      // export. Plaintext is hashed + enveloped here so the key shows a
+      // mask and stays copyable via reveal; masked/empty is refused
+      // loudly instead of importing a dead key with an empty mask.
+      const rawKey = typeof k.key === "string" ? k.key.trim() : "";
+      if (!rawKey || rawKey.includes("*") || rawKey.includes("•") || (rawKey.startsWith("sha256:") && !isHashedApiKey(rawKey))) {
+        throw new Error(`apiKeys ${k.id || k.name || "?"}: key value missing or masked in backup — export again from the source dashboard`);
+      }
+      const storedKey = isHashedApiKey(rawKey) ? rawKey : hashApiKey(rawKey);
+      let keyEnc = typeof k.keyEnc === "string" && k.keyEnc ? k.keyEnc : null;
+      if (!keyEnc && !isHashedApiKey(rawKey) && isKeyConfigured()) {
+        try { keyEnc = encryptValue(rawKey); } catch { keyEnc = null; }
+      }
+      const limitCols = [
+        k.limitType || k.limit?.type || null,
+        k.limitValue ?? k.limit?.value ?? null,
+        k.limitReset || k.limit?.reset || null,
+      ];
       if (hasKeyEncColumn) {
         db.run(
-          `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow, keyEnc) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, keyEnc]
+          `INSERT OR REPLACE INTO apiKeys(id, key, name, note, machineId, isActive, createdAt, accessRestricted, accessAllow, keyEnc, limitType, limitValue, limitReset, expiresAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [k.id, storedKey, k.name || null, k.note || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, keyEnc, ...limitCols, k.expiresAt || null]
         );
       } else {
         db.run(
-          `INSERT OR REPLACE INTO apiKeys(id, key, name, machineId, isActive, createdAt, accessRestricted, accessAllow) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
-          [k.id, k.key, k.name || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow]
+          `INSERT OR REPLACE INTO apiKeys(id, key, name, note, machineId, isActive, createdAt, accessRestricted, accessAllow, limitType, limitValue, limitReset, expiresAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [k.id, storedKey, k.name || null, k.note || null, k.machineId || null, k.isActive === false ? 0 : 1, k.createdAt || new Date().toISOString(), cols.accessRestricted, cols.accessAllow, ...limitCols, k.expiresAt || null]
         );
       }
     }

@@ -8,6 +8,8 @@ import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { validateCustomKey } from "@/shared/utils/apiKey";
 import { maskApiKey, toMaskedApiKeyRecord } from "@/shared/utils/maskApiKey.js";
 import { MAX_BULK_IMPORT_ITEMS } from "@/lib/oauth/bulkImport";
+import { getApiKeyPeriodUsage } from "@/lib/db/index.js";
+import { keyLimitStatus, validateKeyLimitInput } from "@/shared/utils/keyLimits.js";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +59,12 @@ export async function GET() {
         key.lastIp = u.lastIp;
       }
     } catch {}
+    // Current-period usage for the ori per-key limit meter. Stored keys
+    // are hashed; getApiKeyPeriodUsage matches usage rows by hash.
+    for (const k of keys) {
+      const usage = k.limit ? await getApiKeyPeriodUsage(k.key, k.limit.reset) : null;
+      k.limitStatus = keyLimitStatus(k, usage);
+    }
     return NextResponse.json({ keys: keys.map(toMaskedApiKeyRecord) });
   } catch (error) {
     console.log("Error fetching keys:", error);
@@ -103,9 +111,12 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid prefix: only letters, digits, - and _ allowed, max 20 chars" }, { status: 400 });
     }
 
+    const limits = validateKeyLimitInput(body);
+    if (!limits.ok) return NextResponse.json({ error: limits.error }, { status: 400 });
+
     // Always get machineId from server
     const machineId = await getConsistentMachineId();
-    const apiKey = await createApiKey(trimmedName, machineId, customValue ? { customKey: customValue } : { prefix: keyPrefix });
+    const apiKey = await createApiKey(trimmedName, machineId, { ...(customValue ? { customKey: customValue } : { prefix: keyPrefix }), ...limits.value });
 
     // Audit item 3: `key` below is the ONE-TIME plaintext from creation
     // (createApiKey stores only its hash). This 201 is the only response

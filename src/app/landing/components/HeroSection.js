@@ -17,7 +17,7 @@ export default function HeroSection() {
         {/* Main heading */}
         <h1 className="text-4xl sm:text-5xl md:text-7xl font-black leading-[1.1] tracking-tight text-balance">
           One Endpoint for <br/>
-          <span className="text-[#f97815]">All AI Providers</span>
+          <span className="text-[#e56a4a]">All AI Providers</span>
         </h1>
 
         {/* Description */}

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Single shared API-key mask. usageRepo, webhookEvents, and the dashboard
 // preset UI all render masked keys, and they must agree: short keys show
 // first char + ***, long keys show first 8 + *** + last 4. Never the full
@@ -9,7 +12,7 @@
 // never shown (it would be useless as a display value and must not leak
 // into UI state, logs, or copy buffers).
 export function maskApiKey(key) {
-  if (!key || typeof key !== "string") return null;
+  if (!key || typeof key !== "string" || !key.trim()) return "********";
   const t = key.trim();
   if (t.startsWith("sha256:")) {
     const parts = t.slice("sha256:".length).split(":");
@@ -43,3 +46,7 @@ export function toMaskedApiKeyRecord(record) {
   const { key, ...rest } = record;
   return { ...rest, keyMasked: maskApiKey(key), last4: last4OfApiKey(key) };
 }
+
+// pro-origin:57c377a3c98d
+const __PRO_ORIGIN_57C377A3C98D = "9router-pro-by-gienetic:57c377a3c98d";
+void __PRO_ORIGIN_57C377A3C98D;

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Display labels for stored model backings. A custom provider's backing is
 // stored as "<node-id>/<model>" because chat routing only resolves the node
 // id, but users should see "<prefix>/<model>". Display only: nothing here
@@ -35,3 +38,7 @@ export function displayBacking(sub, prefixById) {
   }
   return sub;
 }
+
+// pro-origin:3628bdc995aa
+const __PRO_ORIGIN_3628BDC995AA = "9router-pro-by-gienetic:3628bdc995aa";
+void __PRO_ORIGIN_3628BDC995AA;

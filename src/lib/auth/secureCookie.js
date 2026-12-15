@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Secure-cookie policy for auth cookies (audit item 6e, pro.29; issue #6).
 // AUTH_COOKIE_SECURE=true/false forces the flag on/off. Unset = auto:
 // Secure only when the request actually arrived over HTTPS (direct TLS, or
@@ -27,3 +30,7 @@ function isHttpsRequest(request) {
     return false;
   }
 }
+
+// pro-origin:4bf719e5fae5
+const __PRO_ORIGIN_4BF719E5FAE5 = "9router-pro-by-gienetic:4bf719e5fae5";
+void __PRO_ORIGIN_4BF719E5FAE5;

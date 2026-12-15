@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // 003-combo-context-window.js — combo context-window mode columns.
 //
 // Rival-ref sweep (2026-11-19): Go's combo context-window mode (min/max/
@@ -22,3 +25,7 @@ export default {
     }
   },
 };
+
+// pro-origin:807182495b1f
+const __PRO_ORIGIN_807182495B1F = "9router-pro-by-gienetic:807182495b1f";
+void __PRO_ORIGIN_807182495B1F;

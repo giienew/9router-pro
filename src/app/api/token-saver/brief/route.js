@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import {
   getBriefModes, setBriefGlobal, setBriefForKey, setBriefForModel,
@@ -52,3 +55,7 @@ export async function DELETE(request) {
     return NextResponse.json({ error: error?.message || "Failed to delete brief mode" }, { status: 400 });
   }
 }
+
+// pro-origin:3b3520de8370
+const __PRO_ORIGIN_3B3520DE8370 = "9router-pro-by-gienetic:3b3520de8370";
+void __PRO_ORIGIN_3B3520DE8370;

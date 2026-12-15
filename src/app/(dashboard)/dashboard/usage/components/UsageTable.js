@@ -6,8 +6,8 @@ import Card from "@/shared/components/Card";
 import { fmt, fmtCost, fmtTime } from "./format";
 
 function SortIcon({ field, currentSort, currentOrder }) {
-  if (currentSort !== field) return <span className="ml-1 opacity-20">↕</span>;
-  return <span className="ml-1">{currentOrder === "asc" ? "↑" : "↓"}</span>;
+  if (currentSort !== field) return <span className="ml-0.5 shrink-0 text-[10px] opacity-25">↕</span>;
+  return <span className="ml-0.5 shrink-0 text-[10px]">{currentOrder === "asc" ? "↑" : "↓"}</span>;
 }
 
 SortIcon.propTypes = {
@@ -15,6 +15,10 @@ SortIcon.propTypes = {
   currentSort: PropTypes.string.isRequired,
   currentOrder: PropTypes.string.isRequired,
 };
+
+const CELL = "px-3 py-2.5";
+const FIXED_COL_WIDTHS = { provider: 12, requests: 9, lastUsed: 10 };
+const VALUE_COL_WIDTH = 10;
 
 /**
  * Render 3 token or cost cells based on viewMode
@@ -155,6 +159,17 @@ export default function UsageTable({
 
   const totalColSpan = columns.length + valueColumns.length;
 
+  // Percentage widths keep the table inside its frame at any viewport width.
+  const colWidths = useMemo(() => {
+    const fixedTotal = columns.reduce((sum, col) => sum + (FIXED_COL_WIDTHS[col.field] ?? 0), 0);
+    const flexible = columns.filter((col) => FIXED_COL_WIDTHS[col.field] === undefined);
+    const share = flexible.length ? (100 - fixedTotal - VALUE_COL_WIDTH * valueColumns.length) / flexible.length : 0;
+    return [
+      ...columns.map((col) => FIXED_COL_WIDTHS[col.field] ?? share),
+      ...valueColumns.map(() => VALUE_COL_WIDTH),
+    ];
+  }, [columns, valueColumns]);
+
   return (
     <Card className="overflow-hidden">
       {title ? (
@@ -163,8 +178,13 @@ export default function UsageTable({
         </div>
       ) : null}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-bg-subtle/30 text-text-muted uppercase text-xs">
+        <table className="w-full table-fixed text-left text-sm tabular-nums [&_td]:truncate [&_th]:overflow-hidden">
+          <colgroup>
+            {colWidths.map((width, index) => (
+              <col key={index} style={{ width: `${width}%` }} />
+            ))}
+          </colgroup>
+          <thead className="bg-[var(--lg-pane-tint)] text-[11px] uppercase tracking-wide text-text-muted backdrop-blur-md">
             <tr>
               {columns.map((col) => (
                 <th
@@ -197,13 +217,23 @@ export default function UsageTable({
               <Fragment key={group.groupKey}>
                 {/* Group summary row */}
                 <tr
-                  className="group-summary cursor-pointer hover:bg-bg-subtle/50 transition-colors"
+                  className="group-summary cursor-pointer transition-colors hover:bg-white/40 dark:hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                  tabIndex={0}
+                  aria-expanded={expanded.has(group.groupKey)}
                   onClick={() => toggleGroup(group.groupKey)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      toggleGroup(group.groupKey);
+                    }
+                  }}
                 >
                   <td className="px-3 py-3 sm:px-6">
                     <div className="flex items-center gap-2">
-                      <span className={`material-symbols-outlined text-[18px] text-text-muted transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`}>
-                        chevron_right
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full lg-inset transition-transform ${expanded.has(group.groupKey) ? "rotate-90" : ""}`}>
+                        <span className="material-symbols-outlined text-[15px] leading-none text-text-muted">
+                          chevron_right
+                        </span>
                       </span>
                       <span
                         className={`max-w-[180px] truncate font-medium transition-colors sm:max-w-[320px] ${group.summary.pending > 0 ? "text-primary" : ""}`}
@@ -220,7 +250,7 @@ export default function UsageTable({
                 {expanded.has(group.groupKey) && group.items.map((item) => (
                   <tr
                     key={`detail-${item.key}`}
-                    className="group-detail hover:bg-bg-subtle/20 transition-colors"
+                    className="group-detail transition-colors hover:bg-white/25 dark:hover:bg-white/[0.03] [&>td:first-child]:pl-11"
                   >
                     {renderDetailCells(item)}
                     <ValueCells item={item} viewMode={viewMode} />
@@ -230,7 +260,7 @@ export default function UsageTable({
             ))}
             {groupedData.length === 0 && (
               <tr>
-                <td colSpan={totalColSpan} className="px-6 py-8 text-center text-text-muted">
+                <td colSpan={totalColSpan} className="px-3 py-8 text-center text-text-muted">
                   {emptyMessage}
                 </td>
               </tr>

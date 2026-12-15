@@ -4,9 +4,10 @@ import { getComboByName, getInjectVariants } from "@/lib/localDb";
 import { cleanModelAliasInput, modelAliasConflict } from "@/lib/modelAliasValidation";
 import { getModelsCatalogCache, setModelsCatalogCache, invalidateModelsCatalogCache } from "@/lib/modelsCatalogCache";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
-import { AI_MODELS } from "@/shared/constants/config";
+import { AI_MODELS } from "@/shared/constants/models";
 import { getProviderAlias, ALIAS_TO_ID } from "@/shared/constants/providers";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
+import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { sanitizeModelCapsOverride } from "@/shared/constants/models";
 
 // 9Router Pro: the catalog is near-static (constants + aliases + disabled +
@@ -65,11 +66,15 @@ export async function GET() {
         const providerAlias = getProviderAlias(m.provider) || m.provider;
         const routedModel = `${providerAlias}/${m.model}`;
         const c = getCapabilitiesForModel(m.provider, m.model);
+        const thinkingLevels = getThinkingLevels(m.provider, m.model);
         return {
           ...m,
           fullModel,
           routedModel,
           alias: aliasFor.get(fullModel) || aliasFor.get(routedModel) || m.model,
+          // Same per-model set /v1/models already publishes, so CLI-tool cards can
+          // seed thinking levels instead of guessing them (Pi, opencode).
+          ...(Array.isArray(thinkingLevels) && thinkingLevels.length > 0 ? { thinking_levels: thinkingLevels } : {}),
           caps: {
             vision: c.vision,
             search: c.search,
@@ -116,6 +121,7 @@ export async function GET() {
       const fullModel = `${m.providerAlias}/${m.id}`;
       const providerId = ALIAS_TO_ID[m.providerAlias] || m.providerAlias;
       const c = getCapabilitiesForModel(providerId, m.id);
+      const thinkingLevels = getThinkingLevels(providerId, m.id);
       models.push({
         provider: m.providerAlias,
         model: m.id,
@@ -123,6 +129,7 @@ export async function GET() {
         fullModel,
         routedModel: fullModel,
         alias: aliasFor.get(fullModel) || m.id,
+        ...(Array.isArray(thinkingLevels) && thinkingLevels.length > 0 ? { thinking_levels: thinkingLevels } : {}),
         caps: {
           vision: c.vision,
           search: c.search,

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1416,6 +1419,10 @@ export default function PromptInjectionClient() {
       // Never write an {error} body into a backup file that looks valid.
       if (!res.ok) throw new Error(`export ${res.status}`);
       const data = await res.json();
+      // Built-in templates are merged into GET for display; a backup must
+      // carry only the user's own templates or import re-saves built-ins
+      // as user templates.
+      if (Array.isArray(data.templates)) data.templates = data.templates.filter((t) => !t?.builtin);
       const blob = new Blob(
         [JSON.stringify({ app: "9router-pro", kind: "prompt-injections", version: 2, ...data }, null, 2)],
         { type: "application/json" }
@@ -1477,7 +1484,7 @@ export default function PromptInjectionClient() {
     // DELETE the live entry at that coordinate (see opt46 note above).
     if (e.mode === "chat") {
       return Array.isArray(e.turns) &&
-        e.turns.some((t) => t && typeof t.content === "string" && t.content.trim().length > 0);
+        e.turns.some((t) => t && (t.role === "user" || t.role === "assistant") && typeof t.content === "string" && t.content.trim().length > 0);
     }
     return typeof e.content === "string" && e.content.trim().length > 0;
   };
@@ -1604,7 +1611,7 @@ export default function PromptInjectionClient() {
       }
       for (const [name, entry] of Object.entries(asMap(data.variants))) {
         if (!validVariant(name, entry?.model) || !validEntry(entry)) { skipped++; continue; }
-        await send({ variant: { name, ...entry } });
+        await send({ variant: { ...entry, name } });
       }
       // Legacy backups carry model-coordinate entries: they become
       // variants (name from the old label, else derived from the model).
@@ -1612,7 +1619,7 @@ export default function PromptInjectionClient() {
         const { name: _n, label: _l, ...rest } = entry || {};
         const name = legacyName(entry, model);
         if (!validVariant(name, model) || !validEntry(rest)) { skipped++; continue; }
-        await send({ variant: { name, model, ...rest } });
+        await send({ variant: { ...rest, name, model } });
       }
       for (const [keyId, entry] of Object.entries(asMap(data.userPrompts))) {
         if (!keys.some((k) => k.id === keyId) || !validEntry(entry)) { skipped++; continue; }
@@ -2147,3 +2154,7 @@ export default function PromptInjectionClient() {
     </>
   );
 }
+
+// pro-origin:8a331673ffc2
+const __PRO_ORIGIN_8A331673FFC2 = "9router-pro-by-gienetic:8a331673ffc2";
+void __PRO_ORIGIN_8A331673FFC2;

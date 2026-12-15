@@ -9,8 +9,10 @@ vi.mock("@/lib/localDb", () => dbMocks);
 vi.mock("@/lib/network/connectionProxy", () => ({
   pickProxyPoolId: vi.fn(),
   resolveConnectionProxyConfig: vi.fn(),
+  resolveEffectiveProxyPoolId: vi.fn(async () => null),
 }));
 vi.mock("@/shared/constants/providers.js", () => ({
+  AI_PROVIDERS: {},
   FREE_PROVIDERS: {},
   resolveProviderId: (provider) => provider,
 }));

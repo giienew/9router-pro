@@ -9,6 +9,8 @@ import {
   Controls,
   BaseEdge,
   getBezierPath,
+  useStore,
+  useUpdateNodeInternals,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
@@ -38,7 +40,7 @@ function ProviderNode({ data }) {
   const [imgError, setImgError] = useState(false);
   return (
     <div
-      className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg border-2 transition-all duration-300 bg-bg"
+      className="flex items-center gap-2.5 px-4 py-2.5 rounded-[14px] border bg-surface transition-[border-color,box-shadow] duration-300"
       style={{
         borderColor: active ? color : "var(--color-border)",
         minWidth: "150px",
@@ -75,12 +77,10 @@ function ProviderNode({ data }) {
       </div>
 
       {/* Provider name */}
-      <span
-        className="text-base font-medium truncate"
-        style={{ color: active ? color : "var(--color-text)" }}
-      >
+      <span className="text-sm font-medium truncate" style={{ color: active ? color : "var(--color-text-main)" }}>
         {label}
       </span>
+      <span className="sr-only">{active ? "Active" : "Idle"}</span>
 
       {/* Active indicator: single static dot, no ping animation */}
       {active && (
@@ -100,12 +100,14 @@ ProviderNode.propTypes = {
 // 176px: deliberately dominant — this is the graph users screenshot, so the
 // center mark must read clearly even at fitView scale on a phone. Flat 1px
 // border ring only (no glow) so the edge stays defined on any background.
-function RouterNode() {
+function RouterNode({ data }) {
+  const powering = (data?.activeCount || 0) > 0;
   return (
     <div
       className="relative z-[1]"
       style={{ width: "176px", height: "176px" }}
     >
+      {powering && <span aria-hidden className="topology-router-aura" />}
       <Handle type="source" position={Position.Top} id="top" className="!bg-transparent !border-0 !w-0 !h-0" />
       <Handle type="source" position={Position.Bottom} id="bottom" className="!bg-transparent !border-0 !w-0 !h-0" />
       <Handle type="source" position={Position.Left} id="left" className="!bg-transparent !border-0 !w-0 !h-0" />
@@ -283,6 +285,34 @@ TopologyEdge.propTypes = {
 
 const nodeTypes = { provider: ProviderNode, router: RouterNode, orbit: OrbitRing };
 const edgeTypes = { topology: TopologyEdge };
+
+// Grace period before forcing a DOM re-measure of nodes xyflow lost track of.
+const REMEASURE_DELAY_MS = 250;
+
+// Ids of rendered nodes that xyflow has no handle bounds for (= not measured).
+const unmeasuredNodeIds = (s) => {
+  const ids = [];
+  s.nodeLookup.forEach((n) => {
+    if (!n.hidden && !n.internals.handleBounds) ids.push(n.id);
+  });
+  return ids.join(",");
+};
+
+// Safety net, rendered inside <ReactFlow>. xyflow re-measures a node only when
+// its ResizeObserver reports a size change; when it drops a measurement after
+// that observer already reported, nothing fires again and the node stays
+// hidden with its edges undrawn. If nodes are still unmeasured after a short
+// grace period, measure them straight from the DOM.
+function MeasurementGuard() {
+  const missing = useStore(unmeasuredNodeIds);
+  const updateNodeInternals = useUpdateNodeInternals();
+  useEffect(() => {
+    if (!missing) return undefined;
+    const id = setTimeout(() => updateNodeInternals(missing.split(",")), REMEASURE_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [missing, updateNodeInternals]);
+  return null;
+}
 
 // Arc-length table for one ellipse revolution (angle 0 → 2π). Nodes are
 // placed by arc length, not by angle: on a wide ellipse equal angles bunch
@@ -486,6 +516,29 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
     }
   }, [rawActiveSet]);
 
+  // Carry xyflow's own measurements across layout rebuilds. buildLayout returns
+  // fresh node objects on every activity change; without `measured` on them,
+  // xyflow discards each node's size and handle bounds, hides the node and
+  // drops its edges until a ResizeObserver re-measure that can be missed
+  // (see MeasurementGuard). Persisting the reported dimensions keeps nodes
+  // measured, edges drawn and fitView aware of every node.
+  const [measuredById, setMeasuredById] = useState({});
+  const onNodesChange = useCallback((changes) => {
+    const updates = {};
+    let any = false;
+    for (const c of changes) {
+      if (c.type === "dimensions" && c.dimensions?.width > 0 && c.dimensions?.height > 0) {
+        updates[c.id] = { width: c.dimensions.width, height: c.dimensions.height };
+        any = true;
+      }
+    }
+    if (!any) return;
+    setMeasuredById((prev) => {
+      const changed = Object.entries(updates).some(([id, d]) => prev[id]?.width !== d.width || prev[id]?.height !== d.height);
+      return changed ? { ...prev, ...updates } : prev;
+    });
+  }, []);
+
   useEffect(() => {
     if (rawActiveSet.size === 0) return;
     // Tick only drives the 60s force-stop check; re-rendering the whole
@@ -506,9 +559,13 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
     return filtered;
   }, [rawActiveSet, tick]);
 
-  const { nodes, edges } = useMemo(
+  const { nodes: layoutNodes, edges } = useMemo(
     () => buildLayout(providers, activeSet, lastSet, errorSet),
     [providers, activeSet, lastSet, errorSet]
+  );
+  const nodes = useMemo(
+    () => layoutNodes.map((n) => (measuredById[n.id] ? { ...n, measured: measuredById[n.id] } : n)),
+    [layoutNodes, measuredById]
   );
 
   // Stable key — only remount when provider list changes
@@ -529,11 +586,18 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    let timer;
     const ro = new ResizeObserver(() => {
-      if (rfInstance.current) rfInstance.current.fitView(fitOpts);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (rfInstance.current) rfInstance.current.fitView(fitOpts);
+      }, 120);
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      clearTimeout(timer);
+      ro.disconnect();
+    };
   }, []);
 
   // Re-fit when node count/layout changes
@@ -579,6 +643,7 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
           key={providersKey}
           nodes={nodes}
           edges={edges}
+          onNodesChange={onNodesChange}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           fitView
@@ -597,8 +662,14 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
           elementsSelectable={false}
         >
           <Controls showInteractive={false} className="react-flow-controls-custom" />
+          <MeasurementGuard />
         </ReactFlow>
       )}
+      <div className="mt-2 flex flex-wrap items-center gap-3 px-1 text-[11px] text-text-muted">
+        <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-gradient-to-r from-primary to-cyan-400" />Active</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-red-500" />Error</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-border" />Idle</span>
+      </div>
     </div>
   );
 }
@@ -611,12 +682,7 @@ ProviderTopology.propTypes = {
     nodeName: PropTypes.string,
     providerType: PropTypes.string,
   })),
-  activeRequests: PropTypes.arrayOf(PropTypes.shape({
-    provider: PropTypes.string,
-    model: PropTypes.string,
-    account: PropTypes.string,
-  })),
-  lastProvider: PropTypes.string,
+  activeProviders: PropTypes.arrayOf(PropTypes.string),
   errorProvider: PropTypes.string,
   loadError: PropTypes.bool,
 };

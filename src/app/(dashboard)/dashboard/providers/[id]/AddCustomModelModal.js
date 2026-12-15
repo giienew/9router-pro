@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import PropTypes from "prop-types";
-import { Button, Modal, Select, Toggle } from "@/shared/components";
+import { Button, Modal, Select } from "@/shared/components";
 import { MODEL_CAPS_OVERRIDE_META, MODEL_CAPS_OVERRIDE_NUMBER_KEYS, STT_TRANSPORT_META, STT_TRANSPORTS } from "@/shared/constants/models";
 
 // Tri-state per capability: "auto" = use detection, "on"/"off" = explicit.
@@ -72,7 +72,8 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
   // Realtime dispatch marker for the transport select; "" = provider default REST.
   const [transport, setTransport] = useState("");
   // STT is a model TYPE, not a chat capability (add mode only; edits are llm).
-  const [isStt, setIsStt] = useState(false);
+  const [modelType, setModelType] = useState("llm");
+  const isStt = modelType === "stt";
 
   // Reset state when modal opens (edit mode pre-fills from the stored override)
   useEffect(() => {
@@ -88,7 +89,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
         setNumbers(defaultNumbers());
       }
       setTransport("");
-      setIsStt(false);
+      setModelType("llm");
       setNumberError("");
       setTestStatus(null);
       setTestError("");
@@ -113,7 +114,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
       const res = await fetch("/api/models/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: `${providerAlias}/${cleanId}` }),
+        body: JSON.stringify({ model: `${providerAlias}/${cleanId}`, kind: modelType }),
       });
       const data = await res.json();
       setTestStatus(data.ok ? "ok" : "error");
@@ -174,6 +175,28 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={isEdit ? "Edit Model" : "Add Custom Model"}>
       <div className="flex flex-col gap-4">
+        {!isEdit && (
+        <Select
+          label="Model type"
+          value={modelType}
+          options={[
+            { value: "llm", label: "Chat / LLM" },
+            { value: "stt", label: "Speech to text (STT)" },
+          ]}
+          onChange={(e) => {
+            setModelType(e.target.value);
+            setTriState(defaultTriState());
+            setNumbers(defaultNumbers());
+            setTransport("");
+            setTestStatus(null);
+            setTestError("");
+          }}
+          disabled={saving || testStatus === "testing"}
+          hint={modelType === "llm"
+            ? "Chat models appear in this provider's Available Models."
+            : "Audio transcription models use /v1/audio/transcriptions."}
+        />
+        )}
         <div>
           <label className="text-sm font-medium mb-1.5 block">Model ID</label>
           <div className="flex gap-2">
@@ -202,6 +225,7 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
           </p>
         </div>
 
+        {!isStt && (
         <div>
           <div className="flex items-baseline justify-between gap-2 mb-1.5">
             <label className="text-sm font-medium block">Capabilities</label>
@@ -252,33 +276,19 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
           )}
         </div>
 
-        {/* STT is a model TYPE, not a chat capability: the save flow turns this
-            flag into type "stt" (the API honours a transport only on stt
-            records). The select pins the realtime dispatch marker persisted
-            with the model; the whitelist is the shared STT_TRANSPORT_META.
-            Add mode only — edits are llm rows and keep their type. */}
-        {!isEdit && (
-          <div>
-            <Toggle
-              checked={isStt}
-              onChange={(v) => { setIsStt(v); if (!v) setTransport(""); }}
-              label="Speech to text"
-              description="Transcribes audio via /v1/audio/transcriptions"
-              size="sm"
-            />
-            {isStt && (
-              <div className="mt-3">
-                <Select
-                  label="Transport"
-                  value={transport}
-                  onChange={(e) => setTransport(e.target.value)}
-                  placeholder="Provider default (REST)"
-                  options={STT_TRANSPORTS.map((t) => ({ value: t, label: STT_TRANSPORT_META[t].label }))}
-                  hint="Realtime transport marker for the STT dispatcher. Empty keeps the provider's REST format."
-                />
-              </div>
-            )}
-          </div>
+        )}
+        {/* STT transport: the select pins the realtime dispatch marker
+            persisted with the model; the whitelist is the shared
+            STT_TRANSPORT_META. Add mode only — edits are llm rows. */}
+        {!isEdit && isStt && (
+          <Select
+            label="Transport"
+            value={transport}
+            onChange={(e) => setTransport(e.target.value)}
+            placeholder="Provider default (REST)"
+            options={STT_TRANSPORTS.map((t) => ({ value: t, label: STT_TRANSPORT_META[t].label }))}
+            hint="Realtime transport marker for the STT dispatcher. Empty keeps the provider's REST format."
+          />
         )}
 
         {/* Test result */}

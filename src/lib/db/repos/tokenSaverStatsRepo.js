@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Token Saver savings stats (9Router Pro) — persists RTK compression
 // results that chatCore previously only wrote to the console log.
 //   scope "tokenSaverStats": key "YYYY-MM-DD" (UTC) →
@@ -120,3 +123,7 @@ export async function getTokenSaverStats(days = 14) {
     .slice(0, 6);
   return { days: out, totals, topFilters };
 }
+
+// pro-origin:1f33707dd53c
+const __PRO_ORIGIN_1F33707DD53C = "9router-pro-by-gienetic:1f33707dd53c";
+void __PRO_ORIGIN_1F33707DD53C;

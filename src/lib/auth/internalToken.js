@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Internal service token for server-side consumers (pro.29, audit item 3
 // follow-up). Router API keys are hashed at rest, so internal callers can
 // no longer read a usable plaintext key from the apiKeys table. This module
@@ -45,3 +48,7 @@ export async function isInternalApiToken(key) {
 export function __resetInternalApiTokenCache() {
   cachedToken = null;
 }
+
+// pro-origin:e4ad04f3f08e
+const __PRO_ORIGIN_E4AD04F3F08E = "9router-pro-by-gienetic:e4ad04f3f08e";
+void __PRO_ORIGIN_E4AD04F3F08E;

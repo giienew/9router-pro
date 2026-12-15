@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Server-side bulk name allocation helper (opt21) — pure, no dependencies.
 //
 // Smallest free "<base> <n>" name for a base, given the existing names.
@@ -24,3 +27,7 @@ export function allocateFreeName(base, takenNames) {
     n += 1;
   }
 }
+
+// pro-origin:5ba7cf5e8344
+const __PRO_ORIGIN_5BA7CF5E8344 = "9router-pro-by-gienetic:5ba7cf5e8344";
+void __PRO_ORIGIN_5BA7CF5E8344;

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Pure Basic Chat helpers shared by the dashboard client and the
 // POST /api/basic-chat/completions proxy. No Node/browser imports, so both
 // sides (and the unit tests) use exactly the same bounds and parsing —
@@ -299,3 +302,7 @@ export function validateBasicChatRequest(body) {
   }
   return { keyId: keyId.trim(), model: model.trim(), messages: normalized };
 }
+
+// pro-origin:e0c51510b9d1
+const __PRO_ORIGIN_E0C51510B9D1 = "9router-pro-by-gienetic:e0c51510b9d1";
+void __PRO_ORIGIN_E0C51510B9D1;

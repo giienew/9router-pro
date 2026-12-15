@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { getApiKeyById } from "@/lib/localDb";
 // NOTE: getApiKeyEncById / decryptStoredApiKey are imported from the repo
@@ -73,3 +76,7 @@ export async function POST(request, { params }) {
     return NextResponse.json({ error: "Failed to reveal key" }, { status: 500 });
   }
 }
+
+// pro-origin:75a5bb70e865
+const __PRO_ORIGIN_75A5BB70E865 = "9router-pro-by-gienetic:75a5bb70e865";
+void __PRO_ORIGIN_75A5BB70E865;

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Prompt Injection usage stats (9Router Pro) — counts which injections
 // actually fire, so a variant's card can show whether its prompt lives
 // or is dead. Mirrors tokenSaverStatsRepo: buffered in memory, flushed
@@ -166,3 +169,7 @@ export async function getPromptInjectStats(days = 14) {
   }
   return { days: out, totals };
 }
+
+// pro-origin:3f0c894fc049
+const __PRO_ORIGIN_3F0C894FC049 = "9router-pro-by-gienetic:3f0c894fc049";
+void __PRO_ORIGIN_3F0C894FC049;

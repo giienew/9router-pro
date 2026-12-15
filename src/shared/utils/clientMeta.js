@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Spam / Abuse client attribution — pure helpers (no Node imports, so
 // server recorders and the dashboard client can share them).
 // - Client IP: same trust rules as getClientIp (src/lib/auth/loginLimiter.js)
@@ -249,3 +252,7 @@ export function aggregateSpamRanking(rows, { limit = 50 } = {}) {
     },
   };
 }
+
+// pro-origin:7a1d997c166b
+const __PRO_ORIGIN_7A1D997C166B = "9router-pro-by-gienetic:7a1d997c166b";
+void __PRO_ORIGIN_7A1D997C166B;

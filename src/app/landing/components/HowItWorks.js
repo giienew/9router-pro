@@ -22,7 +22,7 @@ export default function HowItWorks() {
             </div>
             <div>
               <h3 className="text-xl font-bold mb-2">1. CLI &amp; SDKs</h3>
-              <p className="text-sm text-gray-400">
+              <p className="text-sm text-white/60">
                 Your requests start from your favorite tools or our unified SDK. Just change the base URL.
               </p>
             </div>
@@ -53,7 +53,7 @@ export default function HowItWorks() {
             </div>
             <div>
               <h3 className="text-xl font-bold mb-2">3. AI Providers</h3>
-              <p className="text-sm text-gray-400">
+              <p className="text-sm text-white/60">
                 The request is fulfilled by OpenAI, Anthropic, Gemini, or others instantly.
               </p>
             </div>

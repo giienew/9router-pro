@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Light per-session throttle for expensive dashboard test/mutate endpoints
 // (provider test-batch, model test, bulk imports, bulk deletes). In-memory
 // and per process, like loginLimiter / keyRateLimiter: state resets on
@@ -48,3 +51,7 @@ export function dashboardThrottleResponse(retryAfterSec) {
 export function __resetDashboardThrottle() {
   buckets.clear();
 }
+
+// pro-origin:8f300f43f28a
+const __PRO_ORIGIN_8F300F43F28A = "9router-pro-by-gienetic:8f300f43f28a";
+void __PRO_ORIGIN_8F300F43F28A;

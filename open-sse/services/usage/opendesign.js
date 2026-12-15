@@ -1,188 +1,362 @@
 /**
- * OpenDesign Go usage — Design Plan allowance (5-hour + 7-day windows)
- * and wallet balance from the CONTROL plane (amr-api.open-design.ai).
+ * OpenDesign Go usage — coding-plan credit windows plus the workspace wallet.
  *
- * Endpoints (from @magpie-community/opencode-opendesign-auth v0.1.17,
- * index.mjs — the plugin that reads the same values for magpie/OpenCode):
- *   GET /api/v1/workspaces/current → { activeWorkspaceId }
- *   GET /api/v1/workspaces/{id}/billing/preflight → { codingPlan: { windows: [
- *     { usedCredits, limitCredits, durationSeconds, resetsAt } ] }, balanceUsd }
- *   GET /api/v1/billing/summary → { membershipTier, balanceUsd,
- *     subscriptionCurrentPeriodEnd, subscriptionStatus }
+ *   GET https://amr-api.open-design.ai/api/v1/workspaces              → workspace list
+ *   GET https://amr-api.open-design.ai/api/v1/workspaces/{ws}/billing/preflight
+ *   GET https://amr-api.open-design.ai/api/v1/workspaces/{ws}/wallet/balance
+ *   Auth: Bearer <controlKey> + x-vela-workspace-id: <ws>
  *
- * The control plane takes the account's `vela_ctrl_…` key and does NOT
- * take an `sk-amr` model key — so a model-key connection gets an honest
- * message instead of a made-up allowance. Credits are big integers (JSON
- * strings or numbers); window math is done in BigInt so a value above
- * 2^53 still computes an exact percentage.
+ * WHY this is separate from the chat lane: OpenDesign ships two credential
+ * kinds. The `sk-amr-...` runtime key is all the chat transport at
+ * amr-link.open-design.ai ever needs, but it is scoped to inference only and
+ * returns nothing about quota. Only the `vela_ctrl_...` control-plane key can
+ * read amr-api, so the connection carries it in
+ * `providerSpecificData.opendesignControlKey` — the `apiKey` field stays
+ * exactly the runtime key the executors send to amr-link.
+ *
+ * WHY defensive everywhere: amr-api is the vendor's *internal* dashboard API.
+ * It is not documented for third parties, its paths carry no version promise
+ * beyond `v1`, and its numeric fields are strings. Every read below is
+ * validated and any failure degrades to a message instead of throwing, so a
+ * private API change can never break the chat path that shares this process.
+ *
+ * Live-probed 2026-11-12 with a real control key (HTTP 200):
+ *   /api/v1/workspaces → { "items": [ { "workspaceId": "c9cvnjeqq8watiii2r7p3k6g", ... } ] }
+ *   /billing/preflight → { "schemaVersion": 1, "workspaceId": "...", "balanceUsd": "1.1000",
+ *                          "codingPlan": { "eligible": true, "tier": "go", "windows": [
+ *                            { "durationSeconds": 18000,  "usedCredits": "32210",  "limitCredits": "50000",
+ *                              "remainingCredits": "17790", "resetsAt": "..." },
+ *                            { "durationSeconds": 604800, "usedCredits": "74282",  "limitCredits": "150000",
+ *                              "remainingCredits": "75718", "resetsAt": "..." } ] },
+ *                          "funding": "coding_plan", ... }
+ *   /wallet/balance   → { "balanceUsd": "1.1000", "expiresAt": "...", "workspaceId": "..." }
+ *
+ * WHY BigInt: `usedCredits`/`limitCredits` are decimal *strings*, not numbers, and
+ * the plan allows credit pools far past 2^53 — `Number("9007199254740993")`
+ * silently rounds, which would render a wrong bar. Parse as BigInt, divide there,
+ * and only narrow to Number after the ratio is already a small float.
  */
 
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
-import { parseResetTime, toFiniteNumber, U } from "./shared.js";
+import { parseResetTime, toFiniteNumber } from "./shared.js";
 
-const DEFAULT_CONTROL_BASE = "https://amr-api.open-design.ai";
+const API_BASE = "https://amr-api.open-design.ai/api/v1";
+const WORKSPACES_URL = `${API_BASE}/workspaces`;
+const PLAN = "OpenDesign Go";
+// Per-request ceiling: the dashboard polls this on the quota page, so it must
+// never hang behind a slow control plane.
+const REQUEST_TIMEOUT_MS = 10000;
+// Window duration (seconds) → dashboard row name. Only these two windows are
+// rendered; anything else the vendor adds stays hidden until someone names it.
+const WINDOW_NAMES = [
+  [18000, "Session (5h)"],
+  [604800, "Weekly (7d)"],
+];
 
-// ---- BigInt credit math -------------------------------------------------
-// A credit value may arrive as a JSON string ("12345678901234567890"), a
-// number, or (after JSON.parse) never a BigInt. Parse digits exactly; anything
-// else is not a credit count.
-export function parseCredit(value) {
-  if (typeof value === "bigint") return value;
-  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
-  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
-    try { return BigInt(value.trim()); } catch { return null; }
-  }
-  return null;
+const MISSING_CONTROL_KEY_MESSAGE =
+  "OpenDesign Go: control key not configured. Add the Control Key (vela_ctrl_...) from the quota card, or reconnect the provider with OpenDesign Sign-in; the runtime key sk-amr cannot read quota.";
+
+function authHeaders(controlKey, workspaceId) {
+  const headers = {
+    Authorization: `Bearer ${controlKey.trim()}`,
+    accept: "application/json",
+  };
+  // The workspace header is only meaningful once the id is known; the
+  // workspace-list call that discovers it authenticates with the Bearer alone.
+  if (workspaceId) headers["x-vela-workspace-id"] = workspaceId;
+  return headers;
 }
 
-// One-decimal percent (used/limit*100) computed in BigInt, exact even past 2^53.
+// One GET with the shared 10s deadline. Returns a small outcome object instead
+// of throwing so each caller can decide whether a failure is fatal *for it*.
+async function getJson(url, controlKey, workspaceId, proxyOptions) {
+  try {
+    const response = await proxyAwareFetch(
+      url,
+      {
+        method: "GET",
+        headers: authHeaders(controlKey, workspaceId),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+      proxyOptions,
+    );
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "");
+      return {
+        ok: false,
+        status: response.status,
+        error: `HTTP ${response.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`,
+      };
+    }
+
+    const body = await response.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return { ok: false, status: response.status, error: "response was not JSON" };
+    }
+    return { ok: true, body };
+  } catch (error) {
+    return { ok: false, error: error?.message || "request failed" };
+  }
+}
+
+// Discover the workspace id for this control key.
+//
+// WHY this refuses to guess when the key sees several workspaces: a Control Key
+// can be a team/whoami key that lists more than one workspace (probed
+// 2026-11-12: one key returned a personal workspace and a team workspace, with
+// the team one first). Picking `items[0]` would then render *another account's*
+// spend under this connection — the exact failure this guard prevents. The
+// connection can pin `opendesignWorkspaceId` to choose explicitly.
+async function resolveWorkspaceId(controlKey, providerSpecificData, proxyOptions) {
+  const pinned = providerSpecificData?.opendesignWorkspaceId;
+  if (typeof pinned === "string" && pinned.trim()) {
+    return { workspaceId: pinned.trim(), error: null };
+  }
+
+  const result = await getJson(WORKSPACES_URL, controlKey, null, proxyOptions);
+  if (!result.ok) return { workspaceId: null, error: result.error };
+
+  const items = Array.isArray(result.body?.items) ? result.body.items : [];
+  const ids = items
+    .map((item) => (item && typeof item === "object" && typeof item.workspaceId === "string"
+      ? item.workspaceId.trim()
+      : ""))
+    .filter(Boolean);
+  if (ids.length === 0) {
+    return { workspaceId: null, error: "no workspace found for this Control Key" };
+  }
+  if (ids.length > 1) {
+    return {
+      workspaceId: null,
+      error: `This Control Key sees ${ids.length} workspaces (${ids.join(", ")}). Pick the account's workspace in the provider settings (providerSpecificData.opendesignWorkspaceId) so another workspace's quota is not shown here.`,
+    };
+  }
+  return { workspaceId: ids[0], error: null };
+}
+
+// WHY compare workspaceId on every answer: the endpoint accepts whatever id is
+// in the header, and a stale/mismatched workspace would render another
+// workspace's spend as this connection's own. Treating a mismatch as a failure
+// is the conservative choice.
+function workspaceMatches(body, workspaceId) {
+  if (!body || typeof body !== "object") return false;
+  if (typeof body.workspaceId !== "string") return false;
+  return body.workspaceId.trim() === workspaceId;
+}
+
+// Exact decimal-string → BigInt. Returns null for anything that is not a plain
+// non-negative integer string, so a "12.5" or "" never silently becomes 0.
+function parseCredits(value) {
+  if (typeof value === "bigint") return value >= 0n ? value : null;
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
+  }
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  try {
+    return BigInt(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+// Remainder percentage computed *before* narrowing to Number: `Number(used) /
+// Number(limit)` would already have lost precision on huge pools, and so would
+// the two-step "scale the used ratio then subtract from 100" — 1 credit out of a
+// 2^53 pool is ~1e-16 of a percent, below what a double ratio keeps. Subtracting
+// in BigInt first keeps the numerator exact, so `1 - remaining/limit` is
+// decided entirely in integer arithmetic and only the final small ratio is a
+// float.
+function remainingPercentOf(used, limit) {
+  if (limit <= 0n) return null;
+  const usedClamped = used > limit ? limit : used;
+  const remaining = limit - usedClamped;
+  // Scale by 100,000,000 so the two decimals survive the division truncation.
+  const ratio = Number((remaining * 1000000000n) / limit) / 10000000;
+  return Math.max(0, Math.min(100, ratio));
+}
+
+/**
+ * Preflight window → dashboard row. Skipped (null) when the numbers are absent
+ * or the limit is zero — a "0 / 0" row is noise, not a quota.
+ */
+function windowQuota(window) {
+  if (!window || typeof window !== "object") return null;
+  const used = parseCredits(window.usedCredits);
+  const limit = parseCredits(window.limitCredits);
+  if (used === null || limit === null || limit <= 0n) return null;
+
+  const remainingPercent = remainingPercentOf(used, limit);
+  if (remainingPercent === null) return null;
+
+  return {
+    // Narrowed only once the ratio exists; the raw pool sizes can exceed
+    // Number.MAX_SAFE_INTEGER but the dashboard formats these two anyway.
+    used: Number(used),
+    total: Number(limit),
+    remainingPercentage: Math.round(remainingPercent * 100) / 100,
+    resetAt: parseResetTime(window.resetsAt),
+    unlimited: false,
+  };
+}
+
+function planQuotas(preflight) {
+  const codingPlan = preflight?.codingPlan;
+  const windows = Array.isArray(codingPlan?.windows) ? codingPlan.windows : [];
+  if (codingPlan?.eligible === false || windows.length === 0) return {};
+
+  const quotas = {};
+  for (const [durationSeconds, name] of WINDOW_NAMES) {
+    const window = windows.find((w) => w && toFiniteNumber(w.durationSeconds, -1) === durationSeconds);
+    const quota = windowQuota(window);
+    if (quota) quotas[name] = quota;
+  }
+  return quotas;
+}
+
+/**
+ * Wallet → "Balance ($)" row. Same inverted convention as the other balance
+ * rows in this directory: the wallet is money still available, so `used` is 0
+ * and the bar sits at 100% while the remaining amount is `total`.
+ */
+function balanceQuota(body) {
+  const raw = body?.balanceUsd;
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const dollars = toFiniteNumber(raw.trim(), null);
+  if (dollars === null || dollars < 0) return null;
+
+  return {
+    used: 0,
+    total: Math.round(dollars * 100) / 100,
+    remainingPercentage: 100,
+    resetAt: null,
+    unlimited: false,
+    unit: "USD",
+  };
+}
+
+function describeFailure(label, error) {
+  return `${label}: ${error}`;
+}
+
+/**
+ * @param {object} ctx — USAGE_HANDLERS context: { provider, apiKey,
+ *   providerSpecificData, proxyOptions }
+ */
+export async function getOpenDesignUsage(ctx = {}) {
+  // Legacy Pro call shape: a bare control key string, or a ctx whose apiKey
+  // already is the vela_ctrl_ key. The ori ctx shape (control key in
+  // providerSpecificData) stays authoritative when present.
+  if (typeof ctx === "string") ctx = { providerSpecificData: { opendesignControlKey: ctx } };
+  const providerSpecificData = ctx.providerSpecificData || {};
+  const controlKey = providerSpecificData.opendesignControlKey
+    || (typeof ctx.apiKey === "string" && ctx.apiKey.startsWith("vela_ctrl_") ? ctx.apiKey : null);
+
+  if (!controlKey || typeof controlKey !== "string" || !controlKey.trim()) {
+    // Deliberately explicit: users almost always paste the sk-amr key here
+    // because that is the key the provider form asks for.
+    return { plan: PLAN, message: MISSING_CONTROL_KEY_MESSAGE };
+  }
+
+  try {
+    const resolved = await resolveWorkspaceId(controlKey, providerSpecificData, ctx.proxyOptions);
+    if (!resolved.workspaceId) {
+      return {
+        plan: PLAN,
+        message: `Unable to resolve the OpenDesign workspace: ${resolved.error}. Check the Control Key (vela_ctrl_...) or set workspaceId manually.`,
+      };
+    }
+
+    const workspaceId = resolved.workspaceId;
+    const preflightUrl = `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/billing/preflight`;
+    const balanceUrl = `${API_BASE}/workspaces/${encodeURIComponent(workspaceId)}/wallet/balance`;
+
+    // Two independent reads on purpose: the wallet is a separate service from
+    // the plan ledger, and one being down must not hide the other's numbers.
+    const [preflight, balance] = await Promise.all([
+      getJson(preflightUrl, controlKey, workspaceId, ctx.proxyOptions),
+      getJson(balanceUrl, controlKey, workspaceId, ctx.proxyOptions),
+    ]);
+
+    const quotas = {};
+    const errors = [];
+
+    if (!preflight.ok) {
+      errors.push(describeFailure("preflight", preflight.error));
+    } else if (!workspaceMatches(preflight.body, workspaceId)) {
+      errors.push("preflight: workspaceId mismatch");
+    } else {
+      Object.assign(quotas, planQuotas(preflight.body));
+    }
+
+    if (!balance.ok) {
+      errors.push(describeFailure("wallet", balance.error));
+    } else if (!workspaceMatches(balance.body, workspaceId)) {
+      errors.push("wallet: workspaceId mismatch");
+    } else {
+      const quota = balanceQuota(balance.body);
+      if (quota) quotas["Balance ($)"] = quota;
+    }
+
+    const rowCount = Object.keys(quotas).length;
+
+    // Both sources failed (or both were rejected) → nothing truthful to show.
+    if (rowCount === 0 && errors.length >= 2) {
+      return {
+        plan: PLAN,
+        message: `Could not read OpenDesign Go quota — ${errors.join("; ")}`,
+      };
+    }
+
+    if (rowCount === 0) {
+      // One source answered but carried no renderable row (e.g. an ineligible
+      // coding plan or a wallet with no balance string).
+      const tail = errors.length ? ` (${errors.join("; ")})` : "";
+      return {
+        plan: PLAN,
+        message: `OpenDesign Go is connected but this account reports no quota${tail}.`,
+        quotas: {},
+      };
+    }
+
+    return { plan: PLAN, quotas };
+  } catch (error) {
+    return { plan: PLAN, message: `OpenDesign error: ${error.message}` };
+  }
+}
+
+// Pro helper exports (credit math), kept for existing importers/tests.
+// parseCredits above is the same exact BigInt parser under the ori name.
+export const parseCredit = parseCredits;
+
 export function creditPercent(used, limit) {
-  const u = parseCredit(used);
-  const l = parseCredit(limit);
+  const u = parseCredits(used);
+  const l = parseCredits(limit);
   if (u === null || l === null || l <= 0n) return null;
   return Number((u * 1000n) / l) / 10;
 }
 
-// Short display like the vendor's own card: whole below five figures, then k, then M.
 export function formatCredits(value) {
-  const n = parseCredit(value);
+  const n = parseCredits(value);
   if (n === null) return String(value ?? "");
   if (n < 10000n) return n.toString();
   if (n < 1000000n) return `${(Number(n) / 1000).toFixed(1).replace(/\.0$/, "")}k`;
   return `${(Number(n) / 1000000).toFixed(1).replace(/\.0$/, "")}M`;
 }
 
-// "5 hours" / "7 days" — same naming as the vendor's card.
 export function windowName(seconds) {
-  const s = toFiniteNumber(seconds, 0);
-  if (s <= 0) return "Allowance";
+  const sec = toFiniteNumber(seconds, 0);
+  if (sec <= 0) return "Allowance";
   const HOUR = 3600;
   const DAY = 24 * HOUR;
   const WEEK = 7 * DAY;
-  if (s % WEEK === 0) {
-    const days = (s / WEEK) * 7;
+  if (sec % WEEK === 0) {
+    const days = (sec / WEEK) * 7;
     return `${days} day${days === 1 ? "" : "s"}`;
   }
-  if (s % DAY === 0) return `${s / DAY} day${s / DAY === 1 ? "" : "s"}`;
-  if (s % HOUR === 0) return `${s / HOUR} hour${s / HOUR === 1 ? "" : "s"}`;
-  return `${Math.round(s / 60)} minute${Math.round(s / 60) === 1 ? "" : "s"}`;
-}
-
-async function fetchJson(url, apiKey, proxyOptions) {
-  const response = await proxyAwareFetch(
-    url,
-    {
-      method: "GET",
-      headers: { Authorization: `Bearer ${apiKey.trim()}`, Accept: "application/json" },
-    },
-    proxyOptions,
-  );
-  if (!response.ok) return { status: response.status, data: null };
-  const data = await response.json().catch(() => null);
-  return { status: response.status, data };
-}
-
-export async function getOpenDesignUsage(apiKey = null, proxyOptions = null) {
-  if (!apiKey || typeof apiKey !== "string" || !apiKey.trim()) {
-    return { message: "OpenDesign API key not available. Add a key to view usage." };
-  }
-
-  const usageCfg = U("opendesign-go");
-  const controlBase = (usageCfg.controlBaseUrl || DEFAULT_CONTROL_BASE).replace(/\/$/, "");
-  const workspaceUrl = usageCfg.workspaceUrl || `${controlBase}/api/v1/workspaces/current`;
-  const summaryUrl = usageCfg.summaryUrl || `${controlBase}/api/v1/billing/summary`;
-
-  try {
-    const ws = await fetchJson(workspaceUrl, apiKey, proxyOptions);
-    if (ws.status === 401 || ws.status === 403) {
-      return {
-        plan: "OpenDesign Go",
-        message: "OpenDesign refused the account sign-in for the quota read. The Design Plan allowance needs the account (vela_ctrl_) key — a sk-amr model key cannot read it, though it still runs inference.",
-      };
-    }
-    if (!ws.data || typeof ws.data !== "object") {
-      return { plan: "OpenDesign Go", message: `OpenDesign usage API error (${ws.status}).` };
-    }
-    const workspaceId = String(ws.data.activeWorkspaceId || ws.data.workspaceId || "").trim();
-    if (!workspaceId) {
-      return { plan: "OpenDesign Go", message: "OpenDesign account has no active workspace." };
-    }
-
-    const preflight = await fetchJson(
-      `${controlBase}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/billing/preflight`,
-      apiKey,
-      proxyOptions,
-    );
-    if (preflight.status === 401 || preflight.status === 403) {
-      return {
-        plan: "OpenDesign Go",
-        message: "OpenDesign refused the account sign-in for the quota read. Sign in again with the account (vela_ctrl_) key.",
-      };
-    }
-    if (!preflight.data || typeof preflight.data !== "object") {
-      return { plan: "OpenDesign Go", message: `OpenDesign usage API error (${preflight.status}).` };
-    }
-
-    // Summary is best-effort: plan name + wallet balance; windows stand alone.
-    let summary = null;
-    try {
-      const s = await fetchJson(summaryUrl, apiKey, proxyOptions);
-      if (s.data && typeof s.data === "object") summary = s.data;
-    } catch { /* summary is advisory only */ }
-
-    const tier = String(summary?.membershipTier || ws.data.personalMembershipTier || "").trim();
-    const plan = tier ? `Design Plan ${tier[0].toUpperCase()}${tier.slice(1)}` : "OpenDesign Go";
-    const codingPlan = preflight.data.codingPlan || null;
-    const quotas = {};
-
-    for (const w of codingPlan?.windows ?? []) {
-      const pct = creditPercent(w?.usedCredits, w?.limitCredits);
-      if (pct === null) continue;
-      const usedPct = Math.max(0, Math.min(100, pct));
-      quotas[windowName(w?.durationSeconds)] = {
-        used: usedPct,
-        total: 100,
-        remaining: Math.round((100 - usedPct) * 10) / 10,
-        remainingPercentage: Math.round((100 - usedPct) * 10) / 10,
-        resetAt: parseResetTime(w?.resetsAt),
-        unlimited: false,
-        message: `${formatCredits(w?.usedCredits)} / ${formatCredits(w?.limitCredits)} credits`,
-      };
-    }
-
-    const balanceUsd = toFiniteNumber(
-      preflight.data.balanceUsd ?? summary?.balanceUsd, NaN,
-    );
-    if (Number.isFinite(balanceUsd)) {
-      quotas["Wallet balance"] = {
-        used: 0,
-        total: balanceUsd,
-        remaining: balanceUsd,
-        remainingPercentage: balanceUsd > 0 ? 100 : 0,
-        resetAt: null,
-        unlimited: false,
-        isCreditBalance: true,
-        currency: "USD",
-      };
-    }
-
-    if (codingPlan && codingPlan.eligible === false) {
-      return {
-        plan,
-        quotas: Object.keys(quotas).length ? quotas : undefined,
-        message: "This account has no Design Plan allowance: its requests draw on the wallet balance.",
-      };
-    }
-
-    if (Object.keys(quotas).length === 0) {
-      return {
-        plan,
-        message: "OpenDesign usage response did not contain quota data. The Design Plan allowance needs the account (vela_ctrl_) key — a sk-amr model key cannot read it.",
-      };
-    }
-
-    return { plan, quotas };
-  } catch (error) {
-    return { message: `OpenDesign error: ${error.message}` };
-  }
+  if (sec % DAY === 0) return `${sec / DAY} day${sec / DAY === 1 ? "" : "s"}`;
+  if (sec % HOUR === 0) return `${sec / HOUR} hour${sec / HOUR === 1 ? "" : "s"}`;
+  return `${Math.round(sec / 60)} minute${Math.round(sec / 60) === 1 ? "" : "s"}`;
 }

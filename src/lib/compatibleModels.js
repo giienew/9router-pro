@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Live model listing for OpenAI/Anthropic-compatible connections, shared by
 // the models route and the test-models route. This is the underlying
 // operation the test-models route used to reach via an unauthenticated
@@ -95,3 +98,7 @@ export async function fetchCompatibleProviderModels(connection) {
 
   return { ok: false, status: 400, error: `Provider ${provider} is not OpenAI/Anthropic compatible`, errorText: "" };
 }
+
+// pro-origin:30511f0d7fdf
+const __PRO_ORIGIN_30511F0D7FDF = "9router-pro-by-gienetic:30511f0d7fdf";
+void __PRO_ORIGIN_30511F0D7FDF;

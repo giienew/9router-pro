@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { getUsageEligibleConnections } from "@/lib/localDb";
+import { getUsageEligibleConnections, getProviderConnections } from "@/lib/localDb";
 import { backfillCodexEmails } from "@/lib/oauth/providers";
 import { USAGE_APIKEY_PROVIDERS, USAGE_SUPPORTED_PROVIDERS } from "@/shared/constants/providers";
+import { isLeaseConnection } from "open-sse/services/minimaxCodeLease.js";
 
 const SAFE_FIELDS = [
   "id", "provider", "authType", "name", "email", "displayName",
@@ -43,6 +44,12 @@ function sanitize(c) {
   return safe;
 }
 
+function isUsageEligible(connection) {
+  return USAGE_SUPPORTED_PROVIDERS.includes(connection.provider) && (
+    connection.authType === "oauth" || isLeaseConnection(connection) || USAGE_APIKEY_PROVIDERS.includes(connection.provider)
+  );
+}
+
 function parsePositiveInt(value, fallback) {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
@@ -80,6 +87,19 @@ export async function GET(request) {
     const pageSize = Math.min(parsePositiveInt(searchParams.get("pageSize"), DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE);
 
     const eligibleConnections = await getUsageEligibleConnections(USAGE_SUPPORTED_PROVIDERS, USAGE_APIKEY_PROVIDERS);
+    // Lease connections (authType "mcode-lease") are usage-eligible in ori
+    // but the SQL shortcut above only matches oauth/apikey providers, so
+    // merge them in explicitly (deduped by id).
+    const seenIds = new Set(eligibleConnections.map((c) => c.id));
+    for (const provider of ["minimax-code", "minimax-code-global"]) {
+      const rows = await getProviderConnections({ provider }).catch(() => []);
+      for (const row of rows) {
+        if (isUsageEligible(row) && !seenIds.has(row.id)) {
+          seenIds.add(row.id);
+          eligibleConnections.push(row);
+        }
+      }
+    }
     const providerOptions = Array.from(new Set(eligibleConnections.map((conn) => conn.provider))).sort();
 
     const providerFilteredConnections = eligibleConnections.filter((conn) => (

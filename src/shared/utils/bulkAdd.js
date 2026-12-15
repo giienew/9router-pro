@@ -67,6 +67,30 @@ function parseLine(line, opts = {}) {
 }
 
 /**
+ * Smallest free "<base> <n>" not present in `used` (lowercased names).
+ */
+function nextFreeName(base, used) {
+  let idx = 1;
+  for (;;) {
+    const name = `${base} ${idx}`;
+    if (!used.has(name.toLowerCase())) return name;
+    idx += 1;
+  }
+}
+
+/**
+ * Default connection name for a single add, based on the provider name and
+ * the indexes already used by saved connections (same rule as bulk add).
+ * Provisional like planBulkAdd names: the server still allocates the final
+ * name, this only seeds the form.
+ */
+export function nextConnectionName(base, existingNames) {
+  const safeExisting = Array.isArray(existingNames) ? existingNames : [];
+  const used = new Set(safeExisting.map((n) => (typeof n === "string" ? n.toLowerCase() : "")));
+  return nextFreeName(base?.trim() || "Key", used);
+}
+
+/**
  * Plan a bulk add: parse lines, assign provisional "<base> <n>" display
  * names.
  *

@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { Badge, Button, Card, CardSkeleton, Input, Modal, Toggle, ConfirmModal, SegmentedControl } from "@/shared/components";
 import { errorText } from "@/shared/utils/errorText";
 import Pagination from "@/shared/components/Pagination";
 import { useNotificationStore } from "@/store/notificationStore";
+import { filterProxyPools } from "@/shared/utils/proxyPoolSelection";
 
 function getStatusVariant(status) {
   if (status === "active") return "success";
@@ -68,8 +69,10 @@ export default function ProxyPoolsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
   const relayMenuRef = useRef(null);
+  const selectionAnchorRef = useRef(null);
   const fetchSeqRef = useRef(0);
   const notify = useNotificationStore();
+  const visiblePools = useMemo(() => filterProxyPools(proxyPools, statusFilter), [proxyPools, statusFilter]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -258,12 +261,29 @@ export default function ProxyPoolsPage() {
   };
 
   const allSelected = proxyPools.length > 0 && proxyPools.every((p) => selectedIds.includes(p.id));
-  const toggleSelect = (id) => setSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+  // Shift-click selects the visible range from the anchor; selections on
+  // other pages are preserved (cross-page bulk is a Pro feature).
+  const toggleSelect = (id, checked, shiftKey) => {
+    const anchorId = selectionAnchorRef.current;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      const ids = visiblePools.map((p) => p.id);
+      const index = ids.indexOf(id);
+      const anchor = shiftKey ? ids.indexOf(anchorId) : -1;
+      const range = anchor === -1 || index === -1 ? [id] : ids.slice(Math.min(anchor, index), Math.max(anchor, index) + 1);
+      for (const target of range) {
+        if (checked) next.add(target);
+        else next.delete(target);
+      }
+      return [...next];
+    });
+    selectionAnchorRef.current = id;
+  };
   // Select-all covers the current page only; cross-page picks stay selected.
   const toggleSelectAll = () => setSelectedIds((prev) => allSelected
     ? prev.filter((id) => !proxyPools.some((p) => p.id === id))
     : [...new Set([...prev, ...proxyPools.map((p) => p.id)])]);
-  const clearSelection = () => setSelectedIds([]);
+  const clearSelection = () => { setSelectedIds([]); selectionAnchorRef.current = null; };
 
   const bulkSetActive = async (isActive) => {
     let targets = selectedIds;
@@ -860,6 +880,9 @@ export default function ProxyPoolsPage() {
               size="sm"
               variant="secondary"
               icon="rocket_launch"
+              aria-expanded={showRelayMenu}
+              aria-haspopup="menu"
+              aria-controls="relay-menu"
               onClick={() => setShowRelayMenu(!showRelayMenu)}
             >
               Deploy Relay
@@ -869,8 +892,10 @@ export default function ProxyPoolsPage() {
             </Button>
 
             {showRelayMenu && (
-              <div className="absolute left-0 top-full z-50 mt-1 w-48 rounded-xl border border-black/10 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-zinc-900 sm:left-auto sm:right-0">
+              <div id="relay-menu" role="menu" aria-label="Deploy relay" className="absolute left-0 top-full z-50 mt-1 w-48 rounded-[16px] lg-menu p-1.5 sm:left-auto sm:right-0">
                 <button
+                  type="button"
+                  role="menuitem"
                   onClick={() => {
                     openCloudflareModal();
                     setShowRelayMenu(false);
@@ -946,9 +971,10 @@ export default function ProxyPoolsPage() {
                 type="checkbox"
                 checked={allSelected}
                 onChange={toggleSelectAll}
+                disabled={bulkBusy || healthChecking}
                 className="size-4 rounded border-black/20 dark:border-white/20"
               />
-              {allSelected ? "Unselect all" : "Select all"}
+              {allSelected ? "Unselect visible" : "Select all visible"}
             </label>
           )}
           <Badge variant="default">Total: {total}</Badge>
@@ -994,10 +1020,10 @@ export default function ProxyPoolsPage() {
         )}
 
         {(selectedIds.length > 0 || healthChecking) && (
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-brand-500/30 bg-brand-500/5 px-3 py-2">
             <span className="material-symbols-outlined text-[18px] text-primary">checklist</span>
             <span className="text-xs font-medium text-primary">
-              {selectedIds.length > 0 ? `${selectedIds.length} selected` : "All pools"}
+              {selectedIds.length > 0 ? `${selectedIds.length} selected` : "Visible pools"}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {selectedIds.length > 0 && (
@@ -1028,16 +1054,19 @@ export default function ProxyPoolsPage() {
             </p>
             <Button icon="add" onClick={openCreateModal}>Add Proxy Pool</Button>
           </div>
+        ) : visiblePools.length === 0 ? (
+          <p className="py-10 text-center text-sm text-text-muted">No proxy pools match this status.</p>
         ) : (
           <div className="flex flex-col divide-y divide-black/[0.04] dark:divide-white/[0.05]">
-            {proxyPools.map((pool) => (
+            {visiblePools.map((pool) => (
               <div key={pool.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   <input
                     type="checkbox"
                     aria-label={`Select ${pool.name}`}
                     checked={selectedIds.includes(pool.id)}
-                    onChange={() => toggleSelect(pool.id)}
+                    onChange={(event) => toggleSelect(pool.id, event.target.checked, event.nativeEvent.shiftKey === true)}
+                    disabled={bulkBusy || healthChecking}
                     className="mt-1 size-4 shrink-0 rounded border-black/20 dark:border-white/20"
                   />
                   <div className="min-w-0 flex-1">

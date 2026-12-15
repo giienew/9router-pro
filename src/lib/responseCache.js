@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Response cache (9Router Pro): exact replays for non-streaming chat
 // completions. Scope is deliberately narrow — tool calls are never replayed
 // (the client would re-act on stale tool calls), and streaming responses
@@ -70,3 +73,7 @@ export async function clearExpiredCache(db) {
     return 0;
   }
 }
+
+// pro-origin:da3153dd17ec
+const __PRO_ORIGIN_DA3153DD17EC = "9router-pro-by-gienetic:da3153dd17ec";
+void __PRO_ORIGIN_DA3153DD17EC;

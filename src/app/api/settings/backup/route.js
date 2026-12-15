@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { exportDb, getSettings } from "@/lib/localDb";
 import { createSnapshot, listSnapshots } from "@/lib/backup/autoBackup.js";
@@ -42,3 +45,7 @@ export async function POST() {
     return NextResponse.json({ error: "Failed to create backup snapshot" }, { status: 500 });
   }
 }
+
+// pro-origin:637812dd40e9
+const __PRO_ORIGIN_637812DD40E9 = "9router-pro-by-gienetic:637812dd40e9";
+void __PRO_ORIGIN_637812DD40E9;

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { getApiKeys, getApiKeyById } from "@/lib/localDb";
 import { getDailyCap, getAllDailyCaps, setDailyCap, deleteDailyCap, getDailySpend, utcDayStart, cleanDailyCap } from "@/lib/dailySpendCap.js";
@@ -65,3 +68,7 @@ export async function DELETE(request) {
     return NextResponse.json({ error: "Failed to clear daily cap" }, { status: 500 });
   }
 }
+
+// pro-origin:2d3b79bdd83a
+const __PRO_ORIGIN_2D3B79BDD83A = "9router-pro-by-gienetic:2d3b79bdd83a";
+void __PRO_ORIGIN_2D3B79BDD83A;

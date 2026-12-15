@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { BUILTIN_PROMPT_TEMPLATES } from "@/shared/constants/builtinPromptTemplates";
@@ -280,3 +283,7 @@ export async function DELETE(request) {
     return NextResponse.json({ error: "Failed to delete prompt injection" }, { status: 500 });
   }
 }
+
+// pro-origin:eda94655596a
+const __PRO_ORIGIN_EDA94655596A = "9router-pro-by-gienetic:eda94655596a";
+void __PRO_ORIGIN_EDA94655596A;

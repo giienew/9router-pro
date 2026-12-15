@@ -7,6 +7,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useNotificationStore } from "@/store/notificationStore";
 import dynamic from "next/dynamic";
 import { MONACO_VS_PATH } from "@/shared/constants/monaco";
+import { useTheme } from "@/shared/hooks/useTheme";
 
 const Editor = dynamic(
   () => import("@monaco-editor/react").then((mod) => {
@@ -38,6 +39,7 @@ const EDITOR_OPTIONS = {
 
 export default function TranslatorPage() {
   const notify = useNotificationStore();
+  const { isDark } = useTheme();
   const [contents, setContents] = useState({});
   const [expanded, setExpanded] = useState({ 1: true });
   const [loading, setLoading] = useState({});
@@ -255,7 +257,7 @@ export default function TranslatorPage() {
                   <span className="material-symbols-outlined text-[20px] text-text-muted group-hover:text-primary transition-colors">
                     {isExpanded ? "expand_more" : "chevron_right"}
                   </span>
-                  <span className="text-xs font-mono text-text-muted/60 w-4">{step.id}</span>
+                  <span className="text-xs font-mono text-text-muted w-4">{step.id}</span>
                   <h3 className="text-sm font-semibold text-text-main">{step.label}</h3>
                   <span className="text-xs text-text-muted/60 font-mono truncate min-w-0">{step.file}</span>
                   {content && <span className="text-xs text-green-500">({content.length} chars)</span>}
@@ -280,7 +282,7 @@ export default function TranslatorPage() {
                         setContent(step.id, v || "");
                         if (step.id === 1) detectMeta(v || "");
                       }}
-                      theme="vs-dark"
+                      theme={isDark ? "vs-dark" : "vs"}
                       options={EDITOR_OPTIONS}
                     />
                   </div>
@@ -304,7 +306,7 @@ function MetaBadge({ label, value, color }) {
   const colors = {
     blue: "bg-blue-500/10 text-blue-500",
     orange: "bg-orange-500/10 text-orange-500",
-    green: "bg-green-500/10 text-green-500",
+    green: "bg-green-500/10 text-green-600 dark:text-green-400",
     purple: "bg-purple-500/10 text-purple-500",
   };
   return (

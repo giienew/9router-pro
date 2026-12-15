@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Variant naming helpers (pure, no React/JSX) — shared by the Prompt
 // Injection form and its tests.
 
@@ -30,3 +33,7 @@ export function suggestVariantName(model, existingNames) {
     if (n > 999) return candidate;
   }
 }
+
+// pro-origin:3ec53397163b
+const __PRO_ORIGIN_3EC53397163B = "9router-pro-by-gienetic:3ec53397163b";
+void __PRO_ORIGIN_3EC53397163B;

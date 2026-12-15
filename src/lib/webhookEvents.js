@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Structured webhook events (9Router Pro, P3-30 webhooks).
 // Separate from the generic notification webhook in notify.js (which posts
 // a plain-text alert for silent jobs): these are typed JSON events a
@@ -139,3 +142,7 @@ export function emitQuotaWebhook(data, opts) {
 export function emitErrorWebhook(data, opts) {
   emitWebhookEvent("error", data, opts).catch(() => {});
 }
+
+// pro-origin:89924758af28
+const __PRO_ORIGIN_89924758AF28 = "9router-pro-by-gienetic:89924758af28";
+void __PRO_ORIGIN_89924758AF28;

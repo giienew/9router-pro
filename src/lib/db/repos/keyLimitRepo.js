@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Key Limits (9Router Pro) — per-API-key rate limits for reselling:
 // requests per minute/hour/day, tokens per minute and max concurrent
 // requests. Config lives in KV; RPM/RPH/RPD/concurrency are enforced by the
@@ -59,3 +62,7 @@ export async function setKeyLimits(keyId, limits) {
 export async function deleteKeyLimits(keyId) {
   await limitsKv.remove(keyId);
 }
+
+// pro-origin:30150a8e4be4
+const __PRO_ORIGIN_30150A8E4BE4 = "9router-pro-by-gienetic:30150a8e4be4";
+void __PRO_ORIGIN_30150A8E4BE4;

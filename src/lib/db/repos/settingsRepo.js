@@ -82,6 +82,11 @@ const DEFAULT_SETTINGS = {
   // REA (Ori Token Saver): strip built-in security-policy paragraphs from
   // CLI system prompts + append shared REA guidance. Off by default.
   reaEnabled: false,
+  customPromptEnabled: false,
+  customPrompt: "",
+  customPromptConfig: null,
+  // REA allow: replace built-in security-policy paragraphs with REA guidance.
+  reaAllowEnabled: false,
   pxpipeEnabled: false,
   pxpipeAutoInstall: true,
   pxpipeMinChars: 25000,
@@ -128,7 +133,19 @@ export function mergeWithDefaults(raw) {
       }
     }
   }
+  const config = merged.customPromptConfig;
+  if (!Array.isArray(config?.presets)) {
+    merged.customPromptConfig = legacyPromptConfig(merged.customPrompt);
+  } else {
+    merged.customPrompt = config.presets.find(p => p?.name === config.active)?.system ?? "";
+  }
   return merged;
+}
+
+function legacyPromptConfig(system) {
+  if (typeof system !== "string" || !system) return { active: "", presets: [] };
+  const name = "Default";
+  return { active: name, presets: [{ name, system, pairs: [] }] };
 }
 
 // Short settings cache (same 3s tolerance as the inject snapshot): one chat
@@ -176,6 +193,14 @@ export async function updateSettings(updates) {
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
     const current = row ? parseJson(row.data, {}) : {};
     next = { ...current, ...updates };
+    // Legacy clients edit only the active preset's system text, never its pairs.
+    if (typeof updates.customPrompt === "string" && !updates.customPromptConfig) {
+      const config = current.customPromptConfig;
+      const active = config?.presets?.find(p => p.name === config.active);
+      if (active) active.system = updates.customPrompt;
+      else next.customPromptConfig = legacyPromptConfig(updates.customPrompt);
+    }
+    if (next.customPromptConfig) delete next.customPrompt;
     db.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
       [stringifyJson(next)],

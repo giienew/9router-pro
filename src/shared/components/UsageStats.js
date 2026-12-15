@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { memo, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FREE_PROVIDERS, AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
 
@@ -29,15 +29,178 @@ function resolveRecentProvider(id, names) {
 }
 import Badge from "./Badge";
 import Card from "./Card";
-import OverviewCards from "@/app/(dashboard)/dashboard/usage/components/OverviewCards";
-import UsageTable from "@/app/(dashboard)/dashboard/usage/components/UsageTable";
+import { Skeleton } from "./Loading";
+import OverviewCardsBase from "@/app/(dashboard)/dashboard/usage/components/OverviewCards";
+import UsageTableBase from "@/app/(dashboard)/dashboard/usage/components/UsageTable";
 import { fmt, fmtTime, fmtMs } from "@/app/(dashboard)/dashboard/usage/components/format";
+import { buildUsageGroups } from "@/shared/utils/usageGrouping";
 import dynamic from "next/dynamic";
+const TOPOLOGY_SKELETON_NODES = [
+  { left: "24%", top: "24%" },
+  { left: "76%", top: "24%" },
+  { left: "24%", top: "76%" },
+  { left: "76%", top: "76%" },
+];
+
+function TopologySkeleton() {
+  return (
+    <div className="relative h-[320px] w-full min-w-0 overflow-hidden rounded-[14px] lg-surface lg-pane-flow sm:h-[480px]">
+      <Skeleton className="absolute left-1/2 top-1/2 h-14 w-32 -translate-x-1/2 -translate-y-1/2 rounded-[16px]" />
+      {TOPOLOGY_SKELETON_NODES.map((pos, i) => (
+        <Skeleton
+          key={i}
+          className="absolute h-11 w-24 -translate-x-1/2 -translate-y-1/2 rounded-[14px] sm:w-28"
+          style={{ left: pos.left, top: pos.top }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ChartBarsSkeleton({ height = "h-[180px]", bars = 8 }) {
+  const heights = [45, 72, 55, 88, 62, 78, 50, 68];
+  return (
+    <div className={`flex w-full items-end gap-2 px-2 pb-3 ${height}`}>
+      {Array.from({ length: bars }, (_, i) => (
+        <Skeleton
+          key={i}
+          className="flex-1 rounded-[6px]"
+          style={{ height: `${heights[i % heights.length]}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function UsageChartSkeleton() {
+  return (
+    <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
+      <Skeleton className="h-9 w-48 rounded-full" />
+      <ChartBarsSkeleton height="h-[220px]" bars={12} />
+    </Card>
+  );
+}
+
+function BreakdownChartSkeleton() {
+  return (
+    <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-2">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-7 w-24 rounded-full" />
+      </div>
+      <ChartBarsSkeleton height="h-[180px]" bars={7} />
+    </Card>
+  );
+}
+
+function OverviewCardsSkeleton() {
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
+      {Array.from({ length: 5 }, (_, i) => (
+        <Card key={i} className="flex min-w-0 flex-col items-center gap-2 px-3 py-4 text-center sm:px-4">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-6 w-20" />
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function RecentRequestsSkeleton() {
+  return (
+    <Card className="flex min-w-0 flex-col overflow-hidden" padding="sm" style={{ height: 480 }}>
+      <div className="shrink-0 border-b border-border px-1 py-2">
+        <Skeleton className="h-3 w-28" />
+      </div>
+      <div className="flex flex-1 flex-col gap-3 p-2">
+        {Array.from({ length: 7 }, (_, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Skeleton className="size-2 rounded-full" />
+            <Skeleton className="h-3 flex-1" />
+            <Skeleton className="h-3 w-14" />
+            <Skeleton className="h-3 w-10" />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function UsageTableSkeleton() {
+  return (
+    <Card className="overflow-hidden">
+      <div className="border-b border-border-subtle px-4 py-3">
+        <Skeleton className="h-4 w-44" />
+      </div>
+      <div className="px-4 py-3">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3 border-b border-border-subtle py-1.5 last:border-0">
+            <Skeleton className="size-6 rounded-full" />
+            <Skeleton className="h-3 flex-1" />
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-3 w-14" />
+            <Skeleton className="h-3 w-16" />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+export function UsageStatsSkeleton() {
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <OverviewCardsSkeleton />
+      <div className="grid min-w-0 grid-cols-1 items-stretch gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        <TopologySkeleton />
+        <RecentRequestsSkeleton />
+      </div>
+      <UsageChartSkeleton />
+      <div className="grid min-w-0 grid-cols-1 gap-2 lg:grid-cols-2">
+        <BreakdownChartSkeleton />
+        <BreakdownChartSkeleton />
+      </div>
+      <UsageTableSkeleton />
+    </div>
+  );
+}
+
+export function UsagePageSkeleton() {
+  return (
+    <div className="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <Skeleton className="h-9 w-40 rounded-full" />
+        <Skeleton className="h-9 w-56 rounded-full" />
+      </div>
+      <UsageStatsSkeleton />
+    </div>
+  );
+}
+
 // Lazy-load: keeps @xyflow/react and recharts out of the initial bundle
-const ProviderTopology = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderTopology"), { ssr: false });
-const UsageChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/UsageChart"), { ssr: false });
-const ProviderBarChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderBarChart"), { ssr: false });
-const TopModelsChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/TopModelsChart"), { ssr: false });
+const ProviderTopology = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderTopology"), {
+  ssr: false,
+  loading: () => <TopologySkeleton />,
+});
+const UsageChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/UsageChart"), {
+  ssr: false,
+  loading: () => <UsageChartSkeleton />,
+});
+const ProviderBarChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderBarChart"), {
+  ssr: false,
+  loading: () => <BreakdownChartSkeleton />,
+});
+const TopModelsChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/TopModelsChart"), {
+  ssr: false,
+  loading: () => <BreakdownChartSkeleton />,
+});
+
+const OverviewCards = memo(OverviewCardsBase);
+const UsageTable = memo(UsageTableBase);
+const MemoProviderTopology = memo(ProviderTopology);
+const MemoUsageChart = memo(UsageChart);
+const MemoProviderBarChart = memo(ProviderBarChart);
+const MemoTopModelsChart = memo(TopModelsChart);
 
 function timeAgo(timestamp) {
   const t = new Date(timestamp).getTime();
@@ -115,7 +278,7 @@ function RecentRequests({ requests = [], providerNames = {} }) {
                 // new column, so the opt35 spacing stays intact on phones.
                 const providerName = resolveRecentProvider(r.provider, providerNames);
                 return (
-                  <tr key={i} className="hover:bg-bg-subtle transition-colors">
+                  <tr key={i} className="hover:bg-surface-2 transition-colors">
                     <td className="py-1.5">
                       <span className={`block w-1.5 h-1.5 rounded-full ${ok ? "bg-success" : "bg-error"}`} />
                     </td>
@@ -215,7 +378,7 @@ const MODEL_COLUMNS = [
   { field: "rawModel", label: "Model" },
   { field: "provider", label: "Provider" },
   { field: "requests", label: "Requests", align: "right" },
-  { field: "lastUsed", label: "Last Used", align: "right" },
+  { field: "lastUsed", label: "Last", align: "right" },
 ];
 
 const ACCOUNT_COLUMNS = [
@@ -223,7 +386,7 @@ const ACCOUNT_COLUMNS = [
   { field: "rawModel", label: "Model" },
   { field: "provider", label: "Provider" },
   { field: "requests", label: "Requests", align: "right" },
-  { field: "lastUsed", label: "Last Used", align: "right" },
+  { field: "lastUsed", label: "Last", align: "right" },
 ];
 
 const API_KEY_COLUMNS = [
@@ -231,7 +394,7 @@ const API_KEY_COLUMNS = [
   { field: "rawModel", label: "Model" },
   { field: "provider", label: "Provider" },
   { field: "requests", label: "Requests", align: "right" },
-  { field: "lastUsed", label: "Last Used", align: "right" },
+  { field: "lastUsed", label: "Last", align: "right" },
 ];
 
 const ENDPOINT_COLUMNS = [
@@ -239,8 +402,10 @@ const ENDPOINT_COLUMNS = [
   { field: "rawModel", label: "Model" },
   { field: "provider", label: "Provider" },
   { field: "requests", label: "Requests", align: "right" },
-  { field: "lastUsed", label: "Last Used", align: "right" },
+  { field: "lastUsed", label: "Last", align: "right" },
 ];
+
+const MIN_ACTIVITY_FLASH_MS = 120;
 
 const TABLE_OPTIONS = [
   { value: "model", label: "Usage by Model" },
@@ -266,7 +431,11 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   const sortBy = searchParams.get("sortBy") || "rawModel";
   const sortOrder = searchParams.get("sortOrder") || "asc";
 
-  const [stats, setStats] = useState(null);
+  const [periodStats, setPeriodStats] = useState(null);
+  const [liveStats, setLiveStats] = useState(null);
+  const [activeProviders, setActiveProviders] = useState([]);
+  // Keep period data stable so live pending/recent updates do not recompute tables and charts.
+  const stats = periodStats;
   const [loading, setLoading] = useState(true);
   const [fetching, setFetching] = useState(false);
   const [tableView, setTableView] = useState("model");
@@ -366,7 +535,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       .then((data) => {
         if (data) {
           hasLoadedStats.current = true;
-          setStats((prev) => ({ ...prev, ...data }));
+          setPeriodStats((prev) => ({ ...prev, ...data }));
           setStatsError("");
         }
       })
@@ -422,15 +591,11 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         try {
           const data = JSON.parse(e.data);
           // Always merge only real-time fields, never overwrite full stats from REST
-          setStats((prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              activeRequests: data.activeRequests,
-              recentRequests: data.recentRequests,
-              errorProvider: data.errorProvider,
-              pending: data.pending,
-            };
+          setLiveStats({
+            activeRequests: data.activeRequests,
+            recentRequests: data.recentRequests,
+            errorProvider: data.errorProvider,
+            pending: data.pending,
           });
           if (hasLoadedStats.current) setLoading(false);
         } catch (err) {
@@ -465,10 +630,10 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     if (!stats) return null;
     switch (tableView) {
       case "model": {
-        const pendingMap = stats.pending?.byModel || {};
+        const pendingMap = liveStats?.pending?.byModel || stats.pending?.byModel || {};
         return {
           columns: MODEL_COLUMNS,
-          groupedData: groupDataByKey(sortData(stats.byModel, pendingMap, sortBy, sortOrder), "rawModel"),
+          groupedData: buildUsageGroups(stats.byModel, pendingMap, sortBy, sortOrder, "rawModel"),
           storageKey: "usage-stats:expanded-models",
           emptyMessage: "No usage recorded yet.",
           renderSummaryCells: (group) => (
@@ -490,9 +655,10 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       }
       case "account": {
         const pendingMap = {};
-        if (stats?.pending?.byAccount) {
+        const accountPending = liveStats?.pending?.byAccount || stats.pending?.byAccount;
+        if (accountPending) {
           Object.entries(stats.byAccount || {}).forEach(([accountKey, data]) => {
-            const connPending = stats.pending.byAccount[data.connectionId];
+            const connPending = accountPending[data.connectionId];
             if (connPending) {
               // Pending keys are built from the RAW provider token; the display
             // field is a node name for custom nodes and would never match.
@@ -504,7 +670,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         }
         return {
           columns: ACCOUNT_COLUMNS,
-          groupedData: groupDataByKey(sortData(stats.byAccount, pendingMap, sortBy, sortOrder), "accountName"),
+          groupedData: buildUsageGroups(stats.byAccount, pendingMap, sortBy, sortOrder, "accountName"),
           storageKey: "usage-stats:expanded-accounts",
           emptyMessage: "No account-specific usage recorded yet.",
           renderSummaryCells: (group) => (
@@ -529,7 +695,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       case "apiKey": {
         return {
           columns: API_KEY_COLUMNS,
-          groupedData: groupDataByKey(sortData(stats.byApiKey, {}, sortBy, sortOrder), "keyName"),
+          groupedData: buildUsageGroups(stats.byApiKey, {}, sortBy, sortOrder, "keyName"),
           storageKey: "usage-stats:expanded-apikeys",
           emptyMessage: "No API key usage recorded yet.",
           renderSummaryCells: (group) => (
@@ -555,7 +721,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       default: {
         return {
           columns: ENDPOINT_COLUMNS,
-          groupedData: groupDataByKey(sortData(stats.byEndpoint, {}, sortBy, sortOrder), "endpoint"),
+          groupedData: buildUsageGroups(stats.byEndpoint, {}, sortBy, sortOrder, "endpoint"),
           storageKey: "usage-stats:expanded-endpoints",
           emptyMessage: "No endpoint usage recorded yet.",
           renderSummaryCells: (group) => (
@@ -578,7 +744,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         };
       }
     }
-  }, [stats, tableView, sortBy, sortOrder]);
+  }, [stats, liveStats?.pending, tableView, sortBy, sortOrder]);
 
   // Client-side CSV of the currently loaded breakdown (no extra request).
   const exportCsv = () => {
@@ -639,13 +805,13 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       {/* Period selector (hidden when controlled by parent) */}
       {!hidePeriodSelector && (
         <div className="flex w-full items-center gap-2 sm:w-auto sm:self-end">
-          <div className="grid flex-1 grid-cols-6 items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1 sm:flex sm:flex-none">
+          <div className="grid flex-1 grid-cols-6 items-center gap-1 rounded-full lg-inset p-1 sm:flex sm:flex-none">
             {PERIODS.map((p) => (
               <button
                 key={p.value}
                 onClick={() => setPeriod(p.value)}
                 disabled={fetching}
-                className={`rounded-md px-3 py-1 text-sm font-medium transition-colors ${period === p.value ? "bg-primary text-white shadow-sm" : "text-text-muted hover:bg-bg-hover hover:text-text"}`}
+                className={`rounded-full px-3 py-1 text-sm font-medium transition-colors ${period === p.value ? "bg-[#e56a4a] text-white shadow-sm" : "text-text-muted hover:bg-surface-2 hover:text-text-main"}`}
               >
                 {p.label}
               </button>
@@ -686,12 +852,12 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         <div className="grid min-w-0 grid-cols-1 items-stretch gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
           <ProviderTopology
             providers={providers}
-            activeRequests={stats.activeRequests || []}
-            lastProvider={stats.recentRequests?.[0]?.provider || ""}
-            errorProvider={stats.errorProvider || ""}
+            activeRequests={liveStats?.activeRequests || stats.activeRequests || []}
+            lastProvider={liveStats?.recentRequests?.[0]?.provider || stats.recentRequests?.[0]?.provider || ""}
+            errorProvider={liveStats?.errorProvider || stats.errorProvider || ""}
             loadError={providersError}
           />
-          <RecentRequests requests={stats.recentRequests || []} providerNames={providerNames} />
+          <RecentRequests requests={liveStats?.recentRequests || stats.recentRequests || []} providerNames={providerNames} />
         </div>
       )}
 
@@ -737,13 +903,13 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           <div className="grid grid-cols-2 items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1 sm:flex">
             <button
               onClick={() => setViewMode("costs")}
-              className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${viewMode === "costs" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text hover:bg-bg-hover"}`}
+              className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${viewMode === "costs" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
             >
               Costs
             </button>
             <button
               onClick={() => setViewMode("tokens")}
-              className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${viewMode === "tokens" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text hover:bg-bg-hover"}`}
+              className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${viewMode === "tokens" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
             >
               Tokens
             </button>

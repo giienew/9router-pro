@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Request-id correlation (D6): one id per client request, carried
 // through usage rows (usageHistory.requestId), request-detail records
 // (their id), server logs (reqTag is session-scoped, not request-scoped),
@@ -38,3 +41,7 @@ export function attachRequestId(response, requestId) {
     return response;
   }
 }
+
+// pro-origin:3c69f0f4b29b
+const __PRO_ORIGIN_3C69F0F4B29B = "9router-pro-by-gienetic:3c69f0f4b29b";
+void __PRO_ORIGIN_3C69F0F4B29B;

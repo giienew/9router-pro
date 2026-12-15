@@ -1,4 +1,4 @@
-import { getUsageStats, statsEmitter, getActiveRequests } from "@/lib/usageDb";
+import { getUsageStats, statsEmitter, getActiveRequests, getActiveProviders } from "@/lib/db/index.js";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ async function getFullStatsCached() {
 // stats object is sent once on connect and refreshed on a slow interval.
 export async function GET() {
   const encoder = new TextEncoder();
-  const state = { closed: false, keepalive: null, refresh: null, cachedStats: null, cleanup: null };
+  const state = { closed: false, keepalive: null, refresh: null, cachedStats: null, cleanup: null, sendLight: null, sendActivity: null };
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -33,11 +33,30 @@ export async function GET() {
       state.cleanup = () => {
         if (state.closed) return;
         state.closed = true;
-        statsEmitter.off("update", sendLight);
-        statsEmitter.off("pending", sendLight);
+        if (state.sendLight) {
+          statsEmitter.off("update", state.sendLight);
+          statsEmitter.off("pending", state.sendLight);
+        }
+        if (state.sendActivity) statsEmitter.off("activity", state.sendActivity);
         clearInterval(state.keepalive);
         clearInterval(state.refresh);
       };
+      const fail = (error) => {
+        state.cleanup();
+        try { controller.error(error); } catch {}
+      };
+
+      // The small activity frame must not wait for batched usage totals.
+      state.sendActivity = () => {
+        if (state.closed) return;
+        try {
+          controller.enqueue(encoder.encode(`event: activity\ndata: ${JSON.stringify(getActiveProviders())}\n\n`));
+        } catch (error) {
+          fail(error);
+        }
+      };
+      statsEmitter.on("activity", state.sendActivity);
+      state.sendActivity();
 
       const sendFull = async () => {
         if (state.closed) return;
@@ -54,12 +73,14 @@ export async function GET() {
         try {
           const { activeRequests, recentRequests, errorProvider } = await getActiveRequests();
           enqueue({ activeRequests, recentRequests, errorProvider, pending: state.cachedStats.pending });
-        } catch {
-          state.cleanup();
+        } catch (error) {
+          fail(error);
         }
       };
+      state.sendLight = sendLight;
 
       await sendFull();
+      if (state.closed) return;
 
       statsEmitter.on("update", sendLight);
       statsEmitter.on("pending", sendLight);
@@ -70,8 +91,8 @@ export async function GET() {
         if (state.closed) { clearInterval(state.keepalive); return; }
         try {
           controller.enqueue(encoder.encode(": ping\n\n"));
-        } catch {
-          state.cleanup();
+        } catch (error) {
+          fail(error);
         }
       }, 25000);
     },

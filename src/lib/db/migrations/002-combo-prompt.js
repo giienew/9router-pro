@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Combo-level prompt injection (issue #2): `prompt` column on combos,
 // holding entry JSON { mode, content, turns, position, enabled } or NULL.
 // Idempotent: a fresh DB already gets the column from m001 (TABLES is the
@@ -17,3 +20,7 @@ export default {
     }
   },
 };
+
+// pro-origin:8453610a91b2
+const __PRO_ORIGIN_8453610A91B2 = "9router-pro-by-gienetic:8453610a91b2";
+void __PRO_ORIGIN_8453610A91B2;

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { deleteAllProxyPools } from "@/lib/db/repos/proxyPoolsRepo";
 import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_MAX_MUTATE } from "@/lib/auth/dashboardThrottle";
@@ -17,3 +20,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Failed to delete all proxy pools" }, { status: 500 });
   }
 }
+
+// pro-origin:4c3b71de4e3d
+const __PRO_ORIGIN_4C3B71DE4E3D = "9router-pro-by-gienetic:4c3b71de4e3d";
+void __PRO_ORIGIN_4C3B71DE4E3D;

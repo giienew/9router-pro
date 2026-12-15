@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Admin helpers (9Router Pro, pro.29) — pure, no Node imports, so both the
 // server routes and the Admin client can use them.
 export function formatBytes(n) {
@@ -35,3 +38,7 @@ export function resolvePm2Target(jlist) {
     candidates[0]
   );
 }
+
+// pro-origin:2d7442b374d3
+const __PRO_ORIGIN_2D7442B374D3 = "9router-pro-by-gienetic:2d7442b374d3";
+void __PRO_ORIGIN_2D7442B374D3;

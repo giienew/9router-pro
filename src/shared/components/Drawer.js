@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/shared/utils/cn";
-import { registerTopmostModal, isTopmostModal } from "./Modal";
+import { registerTopmostModal, isTopmostModal, useDialogBehavior } from "./Modal";
 
 export default function Drawer({
   isOpen,
@@ -13,6 +13,7 @@ export default function Drawer({
   width = "md",
   className
 }) {
+  const panelRef = useRef(null);
   const widths = {
     sm: "w-[400px]",
     md: "w-[500px]",
@@ -24,14 +25,7 @@ export default function Drawer({
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
 
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => { document.body.style.overflow = ""; };
-  }, [isOpen]);
+  useDialogBehavior({ isOpen, onClose, panelRef });
 
   // Same topmost rule as Modal: Escape closes this drawer only when no
   // modal is open above it.
@@ -57,13 +51,19 @@ export default function Drawer({
     <div className="fixed inset-0 z-50">
       {/* Overlay */}
       <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in cursor-pointer"
+        className="absolute inset-0 bg-black/40 fade-in cursor-pointer"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Drawer panel */}
-      <div className={cn(
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title || "Panel"}
+        tabIndex={-1}
+        className={cn(
         "absolute right-0 top-0 h-full bg-surface flex flex-col",
         "shadow-[var(--shadow-elev)]",
         "slide-in-right",
@@ -73,7 +73,7 @@ export default function Drawer({
         className
       )}>
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-border-subtle flex-shrink-0">
+        <div className="flex items-center justify-between p-6 border-b border-border flex-shrink-0">
           <div className="flex items-center gap-3">
             {title && (
               <h2 className="text-lg font-semibold text-text-main">{title}</h2>
@@ -82,7 +82,8 @@ export default function Drawer({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
+            aria-label="Close panel"
+            className="p-2.5 rounded-full text-text-muted hover:bg-white/45 dark:hover:bg-white/8 hover:text-text-main transition-colors"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>

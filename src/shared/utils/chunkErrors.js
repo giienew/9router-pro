@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Stale-chunk self-heal: after a deploy, a chunk URL from the previous
 // build 404s and the page would otherwise stay broken. Detecting the
 // chunk-load failure and reloading once fetches the fresh build instead.
@@ -9,7 +12,7 @@
 const CHUNK_ERROR_RE = /ChunkLoadError|Loading chunk \d+ failed|Failed to fetch dynamically imported module|Importing a module script failed/i;
 
 export const CHUNK_RELOAD_FLAG_KEY = "9rp-chunk-reloaded";
-export const CHUNK_RELOAD_GUARD_MS = 60_000;
+export const CHUNK_RELOAD_GUARD_MS = 600_000;
 
 export function isChunkLoadError(value) {
   if (!value) return false;
@@ -32,3 +35,7 @@ export function shouldHealChunkError(storage) {
     return true;
   }
 }
+
+// pro-origin:344484417b0c
+const __PRO_ORIGIN_344484417B0C = "9router-pro-by-gienetic:344484417b0c";
+void __PRO_ORIGIN_344484417B0C;

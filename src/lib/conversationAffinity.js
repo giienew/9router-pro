@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Cache-aware session affinity (pro.32 B6, 9Router Pro).
 //
 // Multi-turn chats keep hitting the same warm upstream account so the
@@ -183,3 +186,7 @@ export function getPreferredConnectionId(input, affinity = conversationAffinity)
 export function recordAffinity(input, affinity = conversationAffinity) {
   try { return affinity.recordAffinity(input); } catch { return false; }
 }
+
+// pro-origin:023209dd0167
+const __PRO_ORIGIN_023209DD0167 = "9router-pro-by-gienetic:023209dd0167";
+void __PRO_ORIGIN_023209DD0167;

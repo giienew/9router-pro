@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Server-side store for device-code PKCE verifiers (audit item 6b).
 // The verifier must never leave the server in a JSON response: the
 // device-code endpoint stores it keyed by device_code (MiniMax polls with
@@ -43,3 +46,7 @@ export function consumeDeviceCodeSession(deviceCode) {
 export function __clearDeviceCodeSessionsForTests() {
   sessions.clear();
 }
+
+// pro-origin:40d097ec5392
+const __PRO_ORIGIN_40D097EC5392 = "9router-pro-by-gienetic:40d097ec5392";
+void __PRO_ORIGIN_40D097EC5392;

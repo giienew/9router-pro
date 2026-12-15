@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Per-key DAILY spend cap (pro.32 B7, 9Router Pro).
 //
 // Distinct from the existing rolling-window costLimit in keyQuotas
@@ -106,3 +109,7 @@ export async function checkDailyCap(keyId, rawKey, now = new Date()) {
 export function dailyCapExceededMessage(spent, cap, day) {
   return `API key daily spend cap exceeded ($${Number(spent).toFixed(2)}/$${Number(cap).toFixed(2)} spent today${day ? ` (${day} UTC)` : ""})`;
 }
+
+// pro-origin:cb4e3ecc36ae
+const __PRO_ORIGIN_CB4E3ECC36AE = "9router-pro-by-gienetic:cb4e3ecc36ae";
+void __PRO_ORIGIN_CB4E3ECC36AE;

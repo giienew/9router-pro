@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // 9Router Pro — display-name styles for the personal name in the header.
 // The name is a small personal touch ("pemikat"): accent-colored text in
 // place of the old theme/accent icon buttons, click to customize.
@@ -47,3 +50,7 @@ export function isValidNameFont(id) {
 export function getNameFontStyle(id) {
   return (NAME_FONTS.find((f) => f.id === id) || NAME_FONTS[0]).style;
 }
+
+// pro-origin:2959df0a5aa9
+const __PRO_ORIGIN_2959DF0A5AA9 = "9router-pro-by-gienetic:2959df0a5aa9";
+void __PRO_ORIGIN_2959DF0A5AA9;

@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Golden-set eval runner (R14, 9Router Pro, original code).
 // NOT a side-by-side chat page and NOT Testing Studio: a saved prompt set
 // with expected outputs is run through the router and scored per model.
@@ -31,3 +34,7 @@ export function parsePromptLines(text) {
     return { prompt: line.slice(0, idx).trim(), expected: line.slice(idx + 2).trim() };
   }).filter((p) => p.prompt);
 }
+
+// pro-origin:c0646228d63f
+const __PRO_ORIGIN_C0646228D63F = "9router-pro-by-gienetic:c0646228d63f";
+void __PRO_ORIGIN_C0646228D63F;

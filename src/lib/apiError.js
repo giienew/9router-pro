@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 
 // Map an unknown error to a stable, client-safe error body (M-3).
@@ -22,3 +25,7 @@ export function apiErrorBody(
   console.error(`[api:${code}]`, error);
   return { error: { code, message } };
 }
+
+// pro-origin:32a158fde454
+const __PRO_ORIGIN_32A158FDE454 = "9router-pro-by-gienetic:32a158fde454";
+void __PRO_ORIGIN_32A158FDE454;

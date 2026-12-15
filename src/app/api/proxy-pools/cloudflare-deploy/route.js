@@ -3,6 +3,7 @@ import { apiErrorResponse } from "@/lib/apiError";
 import { createProxyPool } from "@/models";
 import { toPublicProxyPool } from "@/lib/db/repos/proxyPoolsRepo";
 import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_MAX_MUTATE } from "@/lib/auth/dashboardThrottle";
+import { buildCloudflareWorkerUploadRequest } from "@/lib/cloudflare-worker-upload";
 
 // Relay worker source code deployed to Cloudflare
 const RELAY_WORKER_CODE = `
@@ -68,22 +69,24 @@ export async function POST(request) {
 
     // 1. Upload Worker Script
     const workerScriptUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/workers/scripts/${encodeURIComponent(projectName)}`;
-    
-    // Cloudflare requires multipart/form-data for worker script upload
-    const formData = new FormData();
-    formData.append("index.js", new Blob([RELAY_WORKER_CODE], { type: "application/javascript+module" }), "index.js");
-    formData.append("metadata", new Blob([JSON.stringify({
-      main_module: "index.js",
-      compatibility_date: "2024-03-20",
-      observability: { enabled: true }
-    })], { type: "application/json" }), "metadata.json");
+
+    const { body: uploadBody, contentType: uploadContentType } = buildCloudflareWorkerUploadRequest({
+      scriptName: "index.js",
+      scriptContent: RELAY_WORKER_CODE,
+      bindings: [],
+      metadata: {
+        compatibility_date: "2024-03-20",
+        observability: { enabled: true },
+      },
+    });
 
     const uploadRes = await fetch(workerScriptUrl, {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${apiToken}`,
+        "Content-Type": uploadContentType,
       },
-      body: formData,
+      body: uploadBody,
       signal: AbortSignal.timeout(30000),
     });
 

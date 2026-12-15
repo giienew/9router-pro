@@ -105,7 +105,7 @@ export default function Features() {
       <div className="max-w-7xl mx-auto">
         <div className="mb-16">
           <h2 className="text-3xl md:text-4xl font-bold mb-4">Powerful Features</h2>
-          <p className="text-gray-400 max-w-xl text-lg">
+          <p className="text-white/60 max-w-xl text-lg">
             Everything you need to manage your AI infrastructure in one place, built for scale.
           </p>
         </div>
@@ -122,7 +122,7 @@ export default function Features() {
               <h3 className={`text-lg font-bold mb-2 ${feature.colors.titleHover} transition-colors`}>
                 {feature.title}
               </h3>
-              <p className="text-sm text-gray-400 leading-relaxed">{feature.desc}</p>
+              <p className="text-sm text-white/60 leading-relaxed">{feature.desc}</p>
             </div>
           ))}
         </div>

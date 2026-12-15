@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 "use client";
 
 // Token Saver Pro (9Router Pro): savings stats from real RTK traffic,
@@ -424,3 +427,7 @@ export default function TokenSaverPro() {
     </div>
   );
 }
+
+// pro-origin:080e73476926
+const __PRO_ORIGIN_080E73476926 = "9router-pro-by-gienetic:080e73476926";
+void __PRO_ORIGIN_080E73476926;

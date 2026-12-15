@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Parse one raw console line (as captured by consoleLogBuffer) into the
 // parts the Console Log panel renders MatLog-style (9Router Pro): time,
 // level badge, short tag, session dot, message. The logger's line shapes:
@@ -125,3 +128,7 @@ export function isProviderCallLine(raw) {
   if (NON_CALL_TAGS.has(p.tag)) return false;
   return true;
 }
+
+// pro-origin:f840e0c88363
+const __PRO_ORIGIN_F840E0C88363 = "9router-pro-by-gienetic:f840e0c88363";
+void __PRO_ORIGIN_F840E0C88363;

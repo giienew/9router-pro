@@ -2,8 +2,8 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { RequestLogger, CardSkeleton, SegmentedControl } from "@/shared/components";
-import UsageStats from "@/shared/components/UsageStats";
+import { RequestLogger, SegmentedControl } from "@/shared/components";
+import UsageStats, { UsagePageSkeleton, UsageStatsSkeleton } from "@/shared/components/UsageStats";
 import RequestDetailsTab from "./components/RequestDetailsTab";
 import LatencyCard from "./components/LatencyCard";
 import UsageProofSections from "./components/UsageProof";
@@ -25,7 +25,7 @@ function localDateKey(date) {
 
 export default function UsagePage() {
   return (
-    <Suspense fallback={<CardSkeleton />}>
+    <Suspense fallback={<UsagePageSkeleton />}>
       <UsageContent />
     </Suspense>
   );

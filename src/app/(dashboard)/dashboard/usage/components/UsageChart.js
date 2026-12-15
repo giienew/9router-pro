@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import Card from "@/shared/components/Card";
 import { fmtCompact, fmtCost, fmtCostAxis } from "./format";
+import { fmtCompactTokens } from "./tokenDisplay";
 
 const VIEW_MODES = [
   { value: "tokens", label: "Tokens" },
@@ -20,7 +21,7 @@ const VIEW_MODES = [
 ];
 
 const VIEW_CONFIG = {
-  tokens:   { dataKey: "tokens",   color: "#8B5CF6", gradId: "gradTokens",   formatter: fmtCompact,   label: "Tokens" },
+  tokens:   { dataKey: "tokens",   color: "#8B5CF6", gradId: "gradTokens",   formatter: fmtCompactTokens,   label: "Tokens" },
   requests: { dataKey: "requests", color: "#14b8a6", gradId: "gradRequests", formatter: fmtCompact, label: "Requests" },
   cost:     { dataKey: "cost",     color: "#f59e0b", gradId: "gradCost",     formatter: fmtCost,     axisFormatter: fmtCostAxis, label: "Cost (est.)" },
 };
@@ -72,14 +73,16 @@ export default function UsageChart({ period = "7d", buckets = null, bucketsState
   return (
     <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
       <div
-        className="grid w-full items-center gap-1 rounded-lg border border-border bg-bg-subtle p-1 sm:w-auto sm:self-start"
+        className="grid w-full items-center gap-1 rounded-full lg-inset p-1 sm:w-auto sm:self-start"
         style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}
       >
         {VIEW_MODES.map((m) => (
           <button
             key={m.value}
+            type="button"
+            aria-pressed={viewMode === m.value}
             onClick={() => setViewMode(m.value)}
-            className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${viewMode === m.value ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text hover:bg-bg-hover"}`}
+            className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${viewMode === m.value ? "bg-[#e56a4a] text-white shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
           >
             {m.label}
           </button>
@@ -140,6 +143,7 @@ export default function UsageChart({ period = "7d", buckets = null, bucketsState
                 border: "none",
                 borderRadius: "8px",
                 fontSize: "12px",
+                color: "var(--color-text-main)",
               }}
               formatter={(value) => [cfg.formatter(value), cfg.label]}
             />
@@ -151,6 +155,7 @@ export default function UsageChart({ period = "7d", buckets = null, bucketsState
               fill={`url(#${cfg.gradId})`}
               dot={false}
               activeDot={{ r: 4 }}
+              isAnimationActive={false}
             />
           </AreaChart>
         </ResponsiveContainer>

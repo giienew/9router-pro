@@ -17,6 +17,8 @@ const SECRET_PSD_FIELDS = [
   "secret",
   "password",
   "cookie",
+  "opendesignControlKey",
+  "dpopJwk",
 ];
 
 // Mask the password in a proxy URL (scheme://user:pass@host) while keeping

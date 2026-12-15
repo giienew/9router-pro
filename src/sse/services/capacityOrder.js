@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Capacity strategy (P3-28): order combo members by how much healthy
 // capacity stands behind each one — the count of active, unlocked
 // connections for the member's provider, with clean-tier (no recent
@@ -51,3 +54,7 @@ export function orderModelsByCapacity(models, connections = [], { resolveBacking
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .map((x) => x.m);
 }
+
+// pro-origin:9610d3aeb37e
+const __PRO_ORIGIN_9610D3AEB37E = "9router-pro-by-gienetic:9610d3aeb37e";
+void __PRO_ORIGIN_9610D3AEB37E;

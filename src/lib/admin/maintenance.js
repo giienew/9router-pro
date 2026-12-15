@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Admin maintenance helpers (9Router Pro, pro.29) — server-only filesystem
 // work behind POST /api/admin/maintenance. Every destructive action is
 // gated by dashboard auth + a security-log entry in the route; these
@@ -169,3 +172,7 @@ export async function flushPm2Logs() {
 }
 
 export function dataDir() { return DATA_DIR; }
+
+// pro-origin:e2cc5922f185
+const __PRO_ORIGIN_E2CC5922F185 = "9router-pro-by-gienetic:e2cc5922f185";
+void __PRO_ORIGIN_E2CC5922F185;

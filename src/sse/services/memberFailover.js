@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 
@@ -90,3 +93,7 @@ export function createAttemptLimiter(cap) {
     get exceeded() { return cap !== null && cap !== undefined && failures >= cap; },
   };
 }
+
+// pro-origin:a6542eb9e2e3
+const __PRO_ORIGIN_A6542EB9E2E3 = "9router-pro-by-gienetic:a6542eb9e2e3";
+void __PRO_ORIGIN_A6542EB9E2E3;

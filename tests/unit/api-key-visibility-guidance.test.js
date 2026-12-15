@@ -27,9 +27,14 @@ describe("API key visibility guidance source verification", () => {
   });
 
   it("retains the list's reveal and copy controls", () => {
-    expect(source).toContain("visibleKeys.has(key.id) ? key.key : maskKey(key.key)");
+    // List payloads are masked (no `key` field); show/copy must go through
+    // the dashboard-gated reveal route, never copy(key.key) = undefined.
+    expect(source).toContain("revealedKeys[key.id]");
+    expect(source).toContain("key.keyMasked");
     expect(source).toContain("onClick={() => toggleKeyVisibility(key.id)}");
-    expect(source).toContain("onClick={() => copy(key.key, key.id)}");
+    expect(source).toContain("onClick={() => copyKey(key.id)}");
+    expect(source).not.toContain("copy(key.key");
+    expect(source).not.toContain("copy(editTarget.key");
   });
 
   it.each(["fa", "id", "km", "pt-BR", "th", "zh-CN"])(

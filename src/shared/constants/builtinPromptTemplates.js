@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // 9Router Pro — built-in prompt templates (public defaults).
 // Library-only content: a template never runs by itself. Users pick a
 // template and apply it to their own target (variant, global, or key)
@@ -35,3 +38,7 @@ export const BUILTIN_PROMPT_TEMPLATES = [
     "builtin": true
   }
 ];
+
+// pro-origin:b1b812a9428b
+const __PRO_ORIGIN_B1B812A9428B = "9router-pro-by-gienetic:b1b812a9428b";
+void __PRO_ORIGIN_B1B812A9428B;

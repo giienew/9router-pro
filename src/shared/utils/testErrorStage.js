@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Shared classification for provider + model test results.
 //
 // One vocabulary everywhere, so a red X never again hides the real cause.
@@ -82,3 +85,7 @@ export function classifyTestError({ status, error } = {}) {
   }
   return { stage: "unknown" };
 }
+
+// pro-origin:e4fac23fdc25
+const __PRO_ORIGIN_E4FAC23FDC25 = "9router-pro-by-gienetic:e4fac23fdc25";
+void __PRO_ORIGIN_E4FAC23FDC25;

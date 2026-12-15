@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Brief Mode (9Router Pro) — per-scope output-terseness levels riding on
 // the Caveman injector. One level per target, resolved model → key →
 // global (first hit wins, NOT stacked like prompt injections):
@@ -109,3 +112,7 @@ export async function resolveBriefLevel(ctx = {}) {
     return null;
   }
 }
+
+// pro-origin:4d246cd3bbb4
+const __PRO_ORIGIN_4D246CD3BBB4 = "9router-pro-by-gienetic:4d246cd3bbb4";
+void __PRO_ORIGIN_4D246CD3BBB4;

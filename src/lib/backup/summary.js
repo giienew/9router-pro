@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // 9Router Pro — pure helpers for backup payloads: shape check, content
 // summary (counts), and snapshot retention. No I/O, no imports — the
 // Settings UI numbers, the import preview and the snapshot index all
@@ -149,3 +152,7 @@ export function pruneSnapshotList(entries, keep) {
   );
   return { keep: sorted.slice(0, limit), remove: sorted.slice(limit) };
 }
+
+// pro-origin:e41129fb1b46
+const __PRO_ORIGIN_E41129FB1B46 = "9router-pro-by-gienetic:e41129fb1b46";
+void __PRO_ORIGIN_E41129FB1B46;

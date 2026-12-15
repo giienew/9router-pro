@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { addCustomModel, deleteCustomModel } from "@/models";
 import { sanitizeModelCapsOverride } from "@/shared/constants/models";
@@ -73,3 +76,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Failed to bulk-update custom models" }, { status: 500 });
   }
 }
+
+// pro-origin:6e74ed1ff96c
+const __PRO_ORIGIN_6E74ED1FF96C = "9router-pro-by-gienetic:6e74ed1ff96c";
+void __PRO_ORIGIN_6E74ED1FF96C;

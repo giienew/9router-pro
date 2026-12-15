@@ -21,7 +21,7 @@ export default function GetStarted() {
             
             <div className="flex flex-col gap-6">
               <div className="flex gap-4">
-                <div className="flex-none w-8 h-8 rounded-full bg-[#f97815]/20 text-[#f97815] flex items-center justify-center font-bold">1</div>
+                <div className="flex-none w-8 h-8 rounded-full bg-[#e56a4a]/20 text-[#e56a4a] flex items-center justify-center font-bold">1</div>
                 <div>
                   <h3 className="font-bold text-lg">Install 9Router Pro</h3>
                   <p className="text-sm text-gray-400 mt-1">Run npx command to start the server instantly</p>
@@ -29,7 +29,7 @@ export default function GetStarted() {
               </div>
               
               <div className="flex gap-4">
-                <div className="flex-none w-8 h-8 rounded-full bg-[#f97815]/20 text-[#f97815] flex items-center justify-center font-bold">2</div>
+                <div className="flex-none w-8 h-8 rounded-full bg-[#e56a4a]/20 text-[#e56a4a] flex items-center justify-center font-bold">2</div>
                 <div>
                   <h3 className="font-bold text-lg">Open Dashboard</h3>
                   <p className="text-sm text-gray-400 mt-1">Configure providers and API keys via web interface</p>
@@ -37,7 +37,7 @@ export default function GetStarted() {
               </div>
               
               <div className="flex gap-4">
-                <div className="flex-none w-8 h-8 rounded-full bg-[#f97815]/20 text-[#f97815] flex items-center justify-center font-bold">3</div>
+                <div className="flex-none w-8 h-8 rounded-full bg-[#e56a4a]/20 text-[#e56a4a] flex items-center justify-center font-bold">3</div>
                 <div>
                   <h3 className="font-bold text-lg">Route Requests</h3>
                   <p className="text-sm text-gray-400 mt-1">Point your CLI tools to http://localhost:20127</p>
@@ -83,7 +83,7 @@ export default function GetStarted() {
                   Configure providers in dashboard or use environment variables
                 </div>
                 
-                <div className="text-gray-400 text-xs">
+                <div className="text-white/60 text-xs">
                   <span className="text-purple-400">Data Location:</span><br/>
                   <span className="text-gray-400">  macOS/Linux:</span> ~/.9router/db/data.sqlite<br/>
                   <span className="text-gray-400">  Windows:</span> %APPDATA%/9router/db/data.sqlite

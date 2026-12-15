@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession.js";
@@ -34,3 +37,7 @@ export async function GET(request) {
     return NextResponse.json({ error: e?.message || "failed" }, { status: 500 });
   }
 }
+
+// pro-origin:e499dc5a034f
+const __PRO_ORIGIN_E499DC5A034F = "9router-pro-by-gienetic:e499dc5a034f";
+void __PRO_ORIGIN_E499DC5A034F;

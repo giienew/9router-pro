@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 "use client";
 
 import { useState } from "react";
@@ -58,3 +61,7 @@ MinimaxLeaseButton.propTypes = {
   onConnected: PropTypes.func,
   size: PropTypes.oneOf(["sm", "md", "lg"]),
 };
+
+// pro-origin:436dfe32408a
+const __PRO_ORIGIN_436DFE32408A = "9router-pro-by-gienetic:436dfe32408a";
+void __PRO_ORIGIN_436DFE32408A;

@@ -18,7 +18,7 @@
   [![Node.js](https://img.shields.io/badge/node-%3E%3D20.18.1-brightgreen?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
   [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](https://github.com/giienew/9router-pro/pulls)
 
-  Based on [9Router](https://github.com/decolua/9router) by decolua (MIT) — rebuilt as a Pro edition for selling API access, serving AI agents, and managing large key fleets.
+  Based on [9Router](https://github.com/decolua/9router) by decolua (MIT), upstream base v0.6.3 — rebuilt as a Pro edition for selling API access, serving AI agents, and managing large key fleets.
 
   <img src="./images/pro-dashboard.png" alt="9Router Pro — Monitoring Dashboard" width="800"/>
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/apiError";
 import { CursorService } from "@/lib/oauth/services/cursor";
 import { createProviderConnection } from "@/models";
+import { isDpopPrivateJwk } from "open-sse/utils/dpop.js";
 
 /**
  * POST /api/oauth/cursor/import
@@ -13,7 +14,7 @@ import { createProviderConnection } from "@/models";
  */
 export async function POST(request) {
   try {
-    const { accessToken, machineId } = await request.json();
+    const { accessToken, machineId, refreshToken, dpopJwk } = await request.json();
 
     if (!accessToken || typeof accessToken !== "string") {
       return NextResponse.json(
@@ -25,6 +26,13 @@ export async function POST(request) {
     if (!machineId || typeof machineId !== "string") {
       return NextResponse.json(
         { error: "Machine ID is required" },
+        { status: 400 }
+      );
+    }
+
+    if (dpopJwk != null && !isDpopPrivateJwk(dpopJwk)) {
+      return NextResponse.json(
+        { error: "Cursor DPoP key must be a P-256 private JWK" },
         { status: 400 }
       );
     }
@@ -45,7 +53,7 @@ export async function POST(request) {
       provider: "cursor",
       authType: "oauth",
       accessToken: tokenData.accessToken,
-      refreshToken: null, // Cursor doesn't have public refresh endpoint
+      refreshToken: typeof refreshToken === "string" && refreshToken.startsWith("session_rt_") ? refreshToken : null,
       expiresAt: new Date(Date.now() + tokenData.expiresIn * 1000).toISOString(),
       email: userInfo?.email || null,
       providerSpecificData: {
@@ -53,6 +61,7 @@ export async function POST(request) {
         authMethod: "imported",
         provider: "Imported",
         userId: userInfo?.userId,
+        ...(isDpopPrivateJwk(dpopJwk) ? { dpopJwk, tokenType: "DPoP" } : {}),
       },
       testStatus: "active",
     });

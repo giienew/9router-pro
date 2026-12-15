@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 // Shared number/date formatters for the Usage + Quota surfaces.
 // One copy: OverviewCards, UsageTable, the charts, UsageStats,
 // RequestDetailsTab and LatencyCard used to each carry their own variant
@@ -69,3 +72,7 @@ export function fmtDateTime(iso) {
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleString();
 }
+
+// pro-origin:2e3cc61b1c96
+const __PRO_ORIGIN_2E3CC61B1C96 = "9router-pro-by-gienetic:2e3cc61b1c96";
+void __PRO_ORIGIN_2E3CC61B1C96;

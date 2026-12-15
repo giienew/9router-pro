@@ -6,6 +6,7 @@ import { encryptValue, decryptValue, isKeyConfigured } from "@/lib/atRestCrypto.
 import { KEY_ACCESS_UNRESTRICTED } from "@/shared/constants/keyAccess.js";
 import { invalidateModelsListCache } from "@/sse/services/modelsListCache.js";
 import { isInternalApiToken } from "@/lib/auth/internalToken.js";
+import { limitPeriodBounds } from "@/shared/utils/keyLimits.js";
 
 // keyEnc column (reveal envelopes) is declared in src/lib/db/schema.js in
 // the live tree, but pro.31's schema does not have it yet — and schema.js
@@ -53,12 +54,22 @@ function migrateStoredKeyToHash(db, row) {
   return null;
 }
 
+function limitFromColumns(row) {
+  if (!row.limitType || !(row.limitValue > 0)) return null;
+  return { type: row.limitType, value: row.limitValue, reset: row.limitReset || "never" };
+}
+
+function limitToColumns(limit) {
+  return limit ? [limit.type, limit.value, limit.reset] : [null, null, null];
+}
+
 function rowToKey(row) {
   if (!row) return null;
   return {
     id: row.id,
     key: row.key,
     name: row.name,
+    note: row.note || null,
     machineId: row.machineId,
     isActive: row.isActive === 1 || row.isActive === true,
     createdAt: row.createdAt,
@@ -66,6 +77,7 @@ function rowToKey(row) {
     access: keyAccessFromColumns(row.accessRestricted, row.accessAllow),
     // Reveal: boolean only — the envelope itself never leaves the repo.
     hasReveal: !!row.keyEnc,
+    limit: limitFromColumns(row),
   };
 }
 
@@ -164,12 +176,14 @@ export async function createApiKey(name, machineId, opts = {}) {
   const apiKey = {
     id: uuidv4(),
     name,
+    note: typeof opts.note === "string" && opts.note.trim() ? opts.note.trim() : null,
     key,
     machineId,
     isActive: true,
     createdAt: new Date().toISOString(),
     expiresAt,
     access: { restricted: false, allow: [] },
+    limit: opts.limit || null,
   };
   const cols = keyAccessToColumns(KEY_ACCESS_UNRESTRICTED);
   // Reveal (Appsheet complaint 2026-11-21): store an encrypted copy of
@@ -180,13 +194,13 @@ export async function createApiKey(name, machineId, opts = {}) {
   const keyEnc = hasKeyEnc && isKeyConfigured() ? encryptValue(key) : null;
   if (hasKeyEnc) {
     db.run(
-      `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, accessRestricted, accessAllow, keyEnc) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [apiKey.id, storedKey, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, expiresAt, cols.accessRestricted, cols.accessAllow, keyEnc]
+      `INSERT INTO apiKeys(id, key, name, note, machineId, isActive, createdAt, expiresAt, accessRestricted, accessAllow, keyEnc, limitType, limitValue, limitReset) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [apiKey.id, storedKey, apiKey.name, apiKey.note, apiKey.machineId, 1, apiKey.createdAt, expiresAt, cols.accessRestricted, cols.accessAllow, keyEnc, ...limitToColumns(apiKey.limit)]
     );
   } else {
     db.run(
-      `INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt, expiresAt, accessRestricted, accessAllow) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [apiKey.id, storedKey, apiKey.name, apiKey.machineId, 1, apiKey.createdAt, expiresAt, cols.accessRestricted, cols.accessAllow]
+      `INSERT INTO apiKeys(id, key, name, note, machineId, isActive, createdAt, expiresAt, accessRestricted, accessAllow, limitType, limitValue, limitReset) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [apiKey.id, storedKey, apiKey.name, apiKey.note, apiKey.machineId, 1, apiKey.createdAt, expiresAt, cols.accessRestricted, cols.accessAllow, ...limitToColumns(apiKey.limit)]
     );
   }
   invalidateModelsListCache();
@@ -222,13 +236,13 @@ export async function updateApiKey(id, data) {
     const cols = keyAccessToColumns(merged.access);
     if (hasKeyEnc) {
       db.run(
-        `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, expiresAt = ?, accessRestricted = ?, accessAllow = ?, keyEnc = ? WHERE id = ?`,
-        [storedKey, merged.name, merged.machineId, merged.isActive ? 1 : 0, merged.expiresAt || null, cols.accessRestricted, cols.accessAllow, nextKeyEnc, id]
+        `UPDATE apiKeys SET key = ?, name = ?, note = ?, machineId = ?, isActive = ?, expiresAt = ?, accessRestricted = ?, accessAllow = ?, keyEnc = ?, limitType = ?, limitValue = ?, limitReset = ? WHERE id = ?`,
+        [storedKey, merged.name, merged.note || null, merged.machineId, merged.isActive ? 1 : 0, merged.expiresAt || null, cols.accessRestricted, cols.accessAllow, nextKeyEnc, ...limitToColumns(merged.limit), id]
       );
     } else {
       db.run(
-        `UPDATE apiKeys SET key = ?, name = ?, machineId = ?, isActive = ?, expiresAt = ?, accessRestricted = ?, accessAllow = ? WHERE id = ?`,
-        [storedKey, merged.name, merged.machineId, merged.isActive ? 1 : 0, merged.expiresAt || null, cols.accessRestricted, cols.accessAllow, id]
+        `UPDATE apiKeys SET key = ?, name = ?, note = ?, machineId = ?, isActive = ?, expiresAt = ?, accessRestricted = ?, accessAllow = ?, limitType = ?, limitValue = ?, limitReset = ? WHERE id = ?`,
+        [storedKey, merged.name, merged.note || null, merged.machineId, merged.isActive ? 1 : 0, merged.expiresAt || null, cols.accessRestricted, cols.accessAllow, ...limitToColumns(merged.limit), id]
       );
     }
     result = rowToKey(db.get(`SELECT * FROM apiKeys WHERE id = ?`, [id]));
@@ -269,4 +283,34 @@ export async function validateApiKey(key) {
   migrateStoredKeyToHash(db, row);
   if (!(row.isActive === 1 || row.isActive === true)) return false;
   return !isKeyExpired(row.expiresAt);
+}
+
+/** Spend of `key` in its limit's current reset period: { cost, tokens }. */
+export async function getApiKeyPeriodUsage(key, reset, now = new Date()) {
+  const db = await getAdapter();
+  const { start } = limitPeriodBounds(reset, now);
+  if (!isHashedApiKey(key)) {
+    const row = db.get(
+      `SELECT COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(promptTokens + completionTokens), 0) AS tokens
+       FROM usageHistory WHERE apiKey = ?${start ? " AND timestamp >= ?" : ""}`,
+      start ? [key, start.toISOString()] : [key]
+    );
+    return { cost: row?.cost || 0, tokens: row?.tokens || 0 };
+  }
+  // Pro: apiKeys.key is hashed at rest, usageHistory.apiKey holds the
+  // presented plaintext — exact match would always read 0 and the ori
+  // limit gate would never block. Group the period by presented key and
+  // match by hash (same rule as getKeysUsageBatch).
+  const rows = db.all(
+    `SELECT apiKey, COALESCE(SUM(cost), 0) AS cost,
+            COALESCE(SUM(promptTokens + completionTokens), 0) AS tokens
+     FROM usageHistory${start ? " WHERE timestamp >= ?" : ""} GROUP BY apiKey`,
+    start ? [start.toISOString()] : []
+  );
+  for (const row of rows) {
+    if (row.apiKey === key || (row.apiKey && hashApiKey(row.apiKey) === key)) {
+      return { cost: row.cost || 0, tokens: row.tokens || 0 };
+    }
+  }
+  return { cost: 0, tokens: 0 };
 }

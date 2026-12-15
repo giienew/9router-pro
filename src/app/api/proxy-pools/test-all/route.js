@@ -1,3 +1,6 @@
+// 9Router Pro — Copyright (c) 2026 Gienetic (giienew/9router-pro)
+// Original 9Router Pro code, released under the MIT License.
+// This notice must be retained in copies or substantial portions (MIT terms).
 import { NextResponse } from "next/server";
 import { getProxyHealthJobState, startProxyHealthJob } from "@/lib/network/proxyHealthJob";
 import { checkDashboardThrottle, dashboardThrottleResponse, DASHBOARD_THROTTLE_MAX_TEST } from "@/lib/auth/dashboardThrottle";
@@ -31,3 +34,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Failed to start health check" }, { status: 500 });
   }
 }
+
+// pro-origin:867748ad0407
+const __PRO_ORIGIN_867748AD0407 = "9router-pro-by-gienetic:867748ad0407";
+void __PRO_ORIGIN_867748AD0407;
