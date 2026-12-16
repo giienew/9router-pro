@@ -1,10 +1,10 @@
 import { v4 as uuidv4 } from "uuid";
 import { getAdapter } from "../driver.js";
-import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
+import { parseJsonObject, stringifyJson } from "../helpers/jsonCol.js";
 
 function rowToNode(row) {
   if (!row) return null;
-  const extra = parseJson(row.data, {});
+  const extra = parseJsonObject(row.data);
   return {
     ...extra,
     id: row.id,

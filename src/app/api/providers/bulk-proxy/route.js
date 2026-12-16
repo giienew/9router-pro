@@ -19,6 +19,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "provider is required" }, { status: 400 });
   }
 
+  try {
   if (mode === "none") {
     const updated = await bulkAssignProxyPool(provider, null);
     return NextResponse.json({ updated });
@@ -44,4 +45,8 @@ export async function POST(request) {
     return NextResponse.json({ updated });
   }
   return NextResponse.json({ error: "mode must be single, rotate or none" }, { status: 400 });
+  } catch (error) {
+    console.log("Error bulk-assigning proxy pool:", error);
+    return NextResponse.json({ error: "Failed to assign proxy pool" }, { status: 500 });
+  }
 }

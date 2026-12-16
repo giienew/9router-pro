@@ -1,5 +1,5 @@
 import { getAdapter } from "../driver.js";
-import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
+import { isPlainObject, parseJsonObject, stringifyJson } from "../helpers/jsonCol.js";
 
 const DEFAULT_MITM_ROUTER_BASE = "http://localhost:20127";
 const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787";
@@ -99,12 +99,21 @@ const DEFAULT_SETTINGS = {
 async function readRaw() {
   const db = await getAdapter();
   const row = db.get(`SELECT data FROM settings WHERE id = 1`);
-  return row ? parseJson(row.data, {}) : {};
+  return row ? parseJsonObject(row.data) : {};
 }
 
 // Merge raw settings with defaults; backward-compat for missing keys
 export function mergeWithDefaults(raw) {
-  const merged = { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  const merged = { ...DEFAULT_SETTINGS, ...(isPlainObject(raw) ? raw : {}) };
+  // Legacy rows may hold a known key with the wrong type (object key as
+  // string/array/null, boolean as string, ...). Consumers read these
+  // unconditionally, so fall back to the default instead of propagating
+  // a shape that crashes a dashboard page. Unknown keys pass through.
+  for (const [key, defVal] of Object.entries(DEFAULT_SETTINGS)) {
+    if (defVal === null || merged[key] === undefined) continue;
+    const ok = isPlainObject(defVal) ? isPlainObject(merged[key]) : typeof merged[key] === typeof defVal;
+    if (!ok) merged[key] = structuredClone(defVal);
+  }
   for (const [key, defVal] of Object.entries(DEFAULT_SETTINGS)) {
     if (merged[key] === undefined) {
       if (
@@ -174,7 +183,7 @@ export async function updateSettings(updates) {
   let next;
   db.transaction(function () {
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
-    const current = row ? parseJson(row.data, {}) : {};
+    const current = row ? parseJsonObject(row.data) : {};
     next = { ...current, ...updates };
     db.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,

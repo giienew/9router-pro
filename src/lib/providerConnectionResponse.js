@@ -39,6 +39,9 @@ export function toProviderConnectionResponse(connection) {
   if (!connection.providerSpecificData) {
     return safe;
   }
+  if (typeof connection.providerSpecificData !== "object" || Array.isArray(connection.providerSpecificData)) {
+    return { ...safe, providerSpecificData: {} };
+  }
 
   const providerSpecificData = { ...connection.providerSpecificData };
   for (const field of SECRET_PSD_FIELDS) {

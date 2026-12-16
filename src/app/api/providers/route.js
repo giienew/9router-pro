@@ -78,7 +78,8 @@ async function normalizeProxyPoolId(proxyPoolId) {
 // Edit-modal-only psd (azure/cloudflare/aws/region) is NOT in lite;
 // fetch GET /api/providers/<id> for the one row being edited.
 function liteConnection(c, { card = false } = {}) {
-  const psd = c.providerSpecificData || {};
+  const psd = c.providerSpecificData && typeof c.providerSpecificData === "object" && !Array.isArray(c.providerSpecificData)
+    ? c.providerSpecificData : {};
   const trimmedPsd = {};
   // Identity/picker fields only — but keep the small scalars a few
   // consumers legitimately read (custom model lists for CLI-tool

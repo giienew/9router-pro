@@ -86,7 +86,7 @@ export async function GET(request) {
     const activeCount = proxyPools.filter((pool) => pool.isActive === true).length;
     const failedCount = proxyPools.filter((pool) => pool.testStatus === "error").length;
     if (search) {
-      proxyPools = proxyPools.filter((pool) => (pool.name || "").toLowerCase().includes(search));
+      proxyPools = proxyPools.filter((pool) => String(pool.name ?? "").toLowerCase().includes(search));
     }
     if (status === "active") {
       proxyPools = proxyPools.filter((pool) => pool.isActive === true);
