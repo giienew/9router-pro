@@ -1,5 +1,5 @@
 // P1-17 (part 1): upstream 0.5.111/0.5.112 safe ports — Codex image shim,
-// new catalog rows, capability entries, CommandCode 1.88.5 headers data,
+// new catalog rows, capability entries, CommandCode headers data,
 // and reasoning_effort max on OpenAI-compatible nodes.
 // Run from tests/:
 //   bun x vitest run unit/upstream-port-p1-17a.test.js
@@ -8,7 +8,7 @@ import { resolveCodexImageModels } from "../../open-sse/handlers/imageProviders/
 import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "../../open-sse/providers/thinkingLevels.js";
 import codexRegistry from "../../open-sse/providers/registry/codex.js";
-import commandcodeRegistry from "../../open-sse/providers/registry/commandcode.js";
+import commandcodeRegistry, { COMMAND_CODE_VERSION } from "../../open-sse/providers/registry/commandcode.js";
 
 describe("Codex image shim (upstream dropped gpt-5.6-*-image)", () => {
   it("maps dropped ids to the gpt-6-sol host, keeps tool models on it", () => {
@@ -39,8 +39,8 @@ describe("upstream catalog / caps ports", () => {
     expect(getCapabilitiesForModel("opencode", "deepseek-v4.1-flash-free").contextWindow).toBe(330000);
   });
 
-  it("CommandCode registry carries 1.88.5 headers and Kimi K3.1 Pro", () => {
-    expect(commandcodeRegistry.transport.headers["x-command-code-version"]).toBe("1.88.5");
+  it("CommandCode registry carries the shared version header and Kimi K3.1 Pro", () => {
+    expect(commandcodeRegistry.transport.headers["x-command-code-version"]).toBe(COMMAND_CODE_VERSION);
     expect(commandcodeRegistry.models.some((m) => m.id === "moonshotai/Kimi-K3.1-Pro")).toBe(true);
   });
 

@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { AntigravityExecutor } from "../../open-sse/executors/antigravity.js";
 import antigravity from "../../open-sse/providers/registry/antigravity.js";
+import { ANTIGRAVITY_IDE_USER_AGENT } from "../../open-sse/providers/shared.js";
 
 const MAX = 10000;
 function res(status, headers = {}, body = null) {
@@ -69,18 +70,22 @@ describe("antigravity computeRetryDelay hook (D3)", () => {
 
   it("registry uses the daily IDE cloudcode host and user agent", () => {
     expect(antigravity.transport.baseUrls).toEqual(["https://daily-cloudcode-pa.googleapis.com"]);
-    expect(antigravity.transport.headers["User-Agent"]).toBe("antigravity/hub/2.24.0 darwin/arm64");
+    expect(ANTIGRAVITY_IDE_USER_AGENT).toMatch(/^antigravity\/hub\/\d+\.\d+\.\d+ darwin\/arm64$/);
+    expect(antigravity.transport.headers["User-Agent"]).toBe(ANTIGRAVITY_IDE_USER_AGENT);
   });
 
   it("buildHeaders matches official IDE stream headers", () => {
     ag._lastSessionId = "sess-123";
     const h = ag.buildHeaders({ accessToken: "tok" }, true);
-    expect(h["User-Agent"]).toBe("antigravity/hub/2.24.0 darwin/arm64");
+    expect(h["User-Agent"]).toBe(ANTIGRAVITY_IDE_USER_AGENT);
     expect(h["Content-Type"]).toBe("application/json");
     expect(h["Authorization"]).toBe("Bearer tok");
     expect(h).not.toHaveProperty("X-Machine-Session-Id");
     expect(h).not.toHaveProperty("x-request-source");
-    expect(h).not.toHaveProperty("Accept");
+    // Streaming only (ori 6b8b7ceb): the override returns early, so it
+    // must re-add Accept: text/event-stream that BaseExecutor would add.
+    expect(h["Accept"]).toBe("text/event-stream");
+    expect(ag.buildHeaders({ accessToken: "tok" }, false)).not.toHaveProperty("Accept");
   });
 
   it("transforms chat requests with official IDE requestId shape and 64000 token cap", () => {

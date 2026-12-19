@@ -72,7 +72,10 @@ describe("Codex GPT-5.6 image models", () => {
     const [url, options] = fetchMock.mock.calls[0];
     expect(url).toBe("https://chatgpt.com/backend-api/codex/responses");
     const upstreamBody = JSON.parse(options.body);
-    expect(upstreamBody.model).toBe(model);
+    // Compatibility shim (upstream 0.5.111): the dropped gpt-5.6-*-image ids
+    // stay resolvable but their image_generation host is gpt-6-sol, not the
+    // 5.6 base (open-sse/handlers/imageProviders/codex.js CODEX_IMAGE_SHIM_HOST).
+    expect(upstreamBody.model).toBe("gpt-6-sol");
     expect(upstreamBody.tools).toEqual([{
       type: "image_generation", output_format: "webp", size: "1024x1024",
       quality: "high", background: "transparent",

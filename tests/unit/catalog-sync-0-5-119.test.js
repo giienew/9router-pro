@@ -4,6 +4,8 @@ import { PROVIDER_MODELS } from "../../open-sse/config/providerModels.js";
 import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.js";
 import { getPricingForModel } from "../../open-sse/providers/pricing.js";
 import { CLAUDE_CLI_VERSION } from "../../open-sse/providers/shared.js";
+import { CODEX_CLI_VERSION } from "../../open-sse/config/appConstants.js";
+import { COMMAND_CODE_VERSION } from "../../open-sse/providers/registry/commandcode.js";
 
 // Catalog sync — upstream decolua/9router v0.5.109 → v0.5.119 (2026-11-16
 // sweep, item 1). Providers/models already present in Pro at 0.5.109+
@@ -78,7 +80,9 @@ describe("catalog sync 0.5.109 → 0.5.119 — model additions", () => {
     // upstream in every form and were removed from the registry.
     const ids = modelIds("ag");
     expect(ids).toContain("gemini-4-hydrogen-sonar");
-    for (const id of ["gemini-4-carbon-high", "gemini-4-carbon-medium", "gemini-4-carbon-low", "gemini-4-carbon"]) {
+    for (const id of ["gemini-4-carbon-high", "gemini-4-carbon-medium", "gemini-4-carbon-low", "gemini-4-carbon",
+      "gemini-4-argon-high", "gemini-4-argon", "gemini-4-neon-high", "gemini-4-neon",
+      "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-high", "gemini-4-hydrogen"]) {
       expect(ids).not.toContain(id);
     }
   });
@@ -89,11 +93,14 @@ describe("catalog sync 0.5.109 → 0.5.119 — model additions", () => {
     expect(ids).toContain("claude-fable-5-2");
   });
 
-  it("adds GPT Image 2.6 models to Codex and advertises CLI 0.167.1", () => {
+  it("adds GPT Image 2.6 models to Codex and advertises the shared CLI version", () => {
     const ids = modelIds("cx");
     expect(ids).toContain("gpt-image-2.6-flare");
     expect(ids).toContain("gpt-image-2.6-sunburst");
-    expect(entry("codex").transport.cliVersion).toBe("0.167.1");
+    // Shared pin (ori 07f4f3ac: backend serves GPT 6.3 Astra only from
+    // client >= 0.177.0, older identities get model_not_found).
+    expect(CODEX_CLI_VERSION).toMatch(/^0\.(1[7-9]\d|[2-9]\d\d)\.\d+$/);
+    expect(entry("codex").transport.cliVersion).toBe(CODEX_CLI_VERSION);
   });
 
   it("adds SenseNova 6.8 Flash + GLM-5.3 to the China entry", () => {
@@ -199,9 +206,10 @@ describe("catalog sync 0.5.109 → 0.5.119 — round 2 (late catalog report)", (
     expect(responses.baseUrl).toBe("https://opencode.ai/inference/go/openai/v1/responses");
   });
 
-  it("bumps CommandCode to 1.88.5 and marks it passthrough", () => {
+  it("carries the shared CommandCode version and marks it passthrough", () => {
     const cc = entry("commandcode");
-    expect(cc.transport.headers["x-command-code-version"]).toBe("1.88.5");
+    expect(COMMAND_CODE_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(cc.transport.headers["x-command-code-version"]).toBe(COMMAND_CODE_VERSION);
     expect(cc.passthroughModels).toBe(true);
   });
 

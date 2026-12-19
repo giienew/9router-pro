@@ -34,6 +34,7 @@ vi.mock("@/lib/usageDb.js", () => ({
 }));
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
+const { autoDetectFilter, detectFilter } = await import("../../open-sse/rtk/autodetect.js");
 
 function makeLongDiff() {
   const lines = ["diff --git a/foo.js b/foo.js", "index abc..def 100644", "--- a/foo.js", "+++ b/foo.js", "@@ -1,3 +1,200 @@"];
@@ -68,8 +69,16 @@ describe("token savers on Cursor (pre-translate RTK)", () => {
     });
   });
 
-  it("compresses role:tool git diffs before openai→cursor rewrite, then injects Headroom/Caveman/Ponytail", async () => {
+  it("compresses role:tool results before openai→cursor rewrite (git-diff disabled, dedup-log active), then injects Headroom/Caveman/Ponytail", async () => {
     const diff = makeLongDiff();
+    // git-diff is in DISABLED_FILTERS (deliberate: lossy): shape detection /
+    // priority intact via detectFilter, but autoDetectFilter returns null so
+    // the diff passes through untouched. Compression proof rides an enabled
+    // filter (dedup-log) instead.
+    expect(detectFilter(diff).filterName).toBe("git-diff");
+    expect(autoDetectFilter(diff)).toBeNull();
+    const dupLog = Array.from({ length: 200 }, () => `worker heartbeat ok UNIQUE_DEDUP_PADDING ${"x".repeat(20)}`).join("\n");
+    expect(autoDetectFilter(dupLog).filterName).toBe("dedup-log");
     const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), line: vi.fn() };
 
     await handleChatCore({
@@ -82,9 +91,13 @@ describe("token savers on Cursor (pre-translate RTK)", () => {
           {
             role: "assistant",
             content: null,
-            tool_calls: [{ id: "call_1", type: "function", function: { name: "Bash", arguments: JSON.stringify({ command: "git diff" }) } }],
+            tool_calls: [
+              { id: "call_1", type: "function", function: { name: "Bash", arguments: JSON.stringify({ command: "git diff" }) } },
+              { id: "call_2", type: "function", function: { name: "Bash", arguments: JSON.stringify({ command: "tail worker.log" }) } },
+            ],
           },
           { role: "tool", tool_call_id: "call_1", content: diff },
+          { role: "tool", tool_call_id: "call_2", content: dupLog },
           { role: "user", content: "summarize" },
         ],
       },
@@ -112,8 +125,12 @@ describe("token savers on Cursor (pre-translate RTK)", () => {
 
     expect(dispatched.messages.some((m) => m.role === "tool")).toBe(false);
     expect(blob).toContain("<tool_result>");
-    expect(blob).toContain("lines truncated");
-    expect(blob).not.toContain("UNIQUE_PADDING_150");
+    // Disabled git-diff: diff untouched, no truncation, tail lines survive.
+    expect(blob).not.toContain("lines truncated");
+    expect(blob).toContain("UNIQUE_PADDING_150");
+    // Enabled dedup-log: 200 identical lines collapse pre-translate.
+    expect(blob).toContain("duplicate lines");
+    expect(blob.split("UNIQUE_DEDUP_PADDING").length - 1).toBe(1);
     expect(blob).toContain("lazy senior developer");
     expect(blob).toMatch(/Respond like a caveman|drop filler|ACTIVE EVERY RESPONSE/i);
 

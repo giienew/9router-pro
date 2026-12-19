@@ -18,7 +18,7 @@
 //
 // NOT pinned (unstated or implementation-only): goAway/reconnect semantics,
 // timeout clamp ceilings, specific status codes, byte-exact WS URLs (only
-// wss:// + bidiGenerateContent + model-id substrings), exact frame JSON paths.
+// wss:// + BidiGenerateContent substring; model id in setup frame), exact frame JSON paths.
 import { describe, it, expect, afterEach, vi, beforeEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -39,8 +39,30 @@ const CRED = { apiKey: "AIza-TEST" };
 
 const LIVE_ID = "probe-live-capability-1";
 
+// Valid WAV PCM16 16kHz mono, 0.2s silence — decodePcmAudio/ffmpeg rejects
+// non-audio bytes before the socket opens, so the fixture must be real audio.
 function mkFile() {
-  return new File([new Uint8Array([1, 2, 3, 4])], "a.wav", { type: "audio/wav" });
+  const sampleRate = 16000;
+  const samples = Math.floor(sampleRate * 0.2);
+  const dataBytes = samples * 2; // 16-bit mono
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const v = new DataView(buf);
+  const tag = (off, s) => { for (let i = 0; i < 4; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  tag(0, "RIFF");
+  v.setUint32(4, 36 + dataBytes, true);
+  tag(8, "WAVE");
+  tag(12, "fmt ");
+  v.setUint32(16, 16, true); // fmt chunk size
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true); // byte rate
+  v.setUint16(32, 2, true); // block align
+  v.setUint16(34, 16, true); // bits per sample
+  tag(36, "data");
+  v.setUint32(40, dataBytes, true);
+  // samples stay zero (silence)
+  return new File([new Uint8Array(buf)], "a.wav", { type: "audio/wav" });
 }
 
 function mkFormData(extra = {}) {
@@ -123,7 +145,7 @@ function stubFetch(handler = () => { throw new Error("REST must not be used for 
 
 // Server drives a completed session: setup ack → transcription deltas → turn done.
 function serverScript(instance, texts) {
-  instance.emit({ serverContent: { setupComplete: true } });
+  instance.emit({ setupComplete: {} });
   for (const t of texts) instance.emit({ serverContent: { inputTranscription: { text: t } } });
   instance.emit({ serverContent: { turnComplete: true } });
 }
@@ -212,15 +234,15 @@ describe("Live transport dispatch via caller marker", () => {
 
     const audioIdx = ws.sent.findIndex((f) => f.realtimeInput);
     expect(audioIdx).toBeGreaterThanOrEqual(1);
-    const media = ws.sent[audioIdx].realtimeInput.mediaChunks;
-    expect(Array.isArray(media)).toBe(true);
-    expect(typeof media[0].data).toBe("string");
-    expect(media[0].data.length).toBeGreaterThan(0);
-    expect(Buffer.from(media[0].data, "base64").length).toBeGreaterThan(0);
+    const media = ws.sent[audioIdx].realtimeInput.audio;
+    expect(media.mimeType).toContain("audio/pcm");
+    expect(typeof media.data).toBe("string");
+    expect(media.data.length).toBeGreaterThan(0);
+    expect(Buffer.from(media.data, "base64").length).toBeGreaterThan(0);
 
     expect(ws.url).toContain("wss://");
-    expect(ws.url).toContain("bidiGenerateContent");
-    expect(ws.url).toContain(LIVE_ID);
+    expect(ws.url).toContain("BidiGenerateContent");
+    // model id rides the setup frame (asserted above), not the WS URL
 
     // REST contrast (folded from T2): an ordinary gemini model still transcribes
     // over REST generateContent — the live path is opt-in, never the default.
@@ -491,14 +513,14 @@ describe("Lifecycle gates", () => {
     const audioFrames = ws.sent.filter((f) => f.realtimeInput);
     expect(audioFrames).toHaveLength(0);
     // clean up: let the pending promise settle so afterEach unstub works cleanly
-    ws.emit({ serverContent: { setupComplete: true } });
+    ws.emit({ setupComplete: {} });
     ws.emit({ serverContent: { turnComplete: true } });
     await pending;
   });
 
   it("T17: tiny turn_timeout_ms with setup-complete but no turn-complete errors out", async () => {
     const { pending, ws } = await liveSession({ formData: mkFormData({ turn_timeout_ms: "5" }) });
-    ws.emit({ serverContent: { setupComplete: true } });
+    ws.emit({ setupComplete: {} });
     // deliberately do NOT emit turnComplete
     const result = await pending;
     expect(result.success).toBe(false);
@@ -517,7 +539,7 @@ describe("Lifecycle gates", () => {
 
   it("T19: whitespace-only transcription frames are not appended to the transcript", async () => {
     const { pending, ws } = await liveSession();
-    ws.emit({ serverContent: { setupComplete: true } });
+    ws.emit({ setupComplete: {} });
     // a padding-only frame must contribute nothing to the transcript
     ws.emit({ serverContent: { inputTranscription: { text: "   " } } });
     ws.emit({ serverContent: { inputTranscription: { text: "done" } } });
@@ -529,7 +551,7 @@ describe("Lifecycle gates", () => {
 
   it("T20: a run that receives only whitespace frames errors instead of returning a blank transcript", async () => {
     const { pending, ws } = await liveSession();
-    ws.emit({ serverContent: { setupComplete: true } });
+    ws.emit({ setupComplete: {} });
     ws.emit({ serverContent: { inputTranscription: { text: "   " } } });
     // server closes before any real transcript arrived: a partial success would
     // hand the client a whitespace-only transcript

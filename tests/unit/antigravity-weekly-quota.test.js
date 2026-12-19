@@ -11,6 +11,7 @@ import {
   fetchAntigravityWeeklyQuota,
   _clearWeeklyCache,
 } from "../../open-sse/services/usage/antigravity-weekly.js";
+import { ANTIGRAVITY_IDE_USER_AGENT, ANTIGRAVITY_IDE_VERSION } from "../../open-sse/providers/shared.js";
 
 // — Fixtures ——————————————————————————————————————————————
 const GEMINI_GROUP = {
@@ -276,13 +277,15 @@ describe("fetchAntigravityWeeklyQuota", () => {
         method: "POST",
         headers: expect.objectContaining({
           "Authorization": "Bearer token",
-          "User-Agent": "antigravity/hub/2.24.0 darwin/arm64",
+          "User-Agent": ANTIGRAVITY_IDE_USER_AGENT,
+          "X-Client-Version": ANTIGRAVITY_IDE_VERSION,
           "Content-Type": "application/json",
           "X-Client-Name": "antigravity",
         }),
         body: JSON.stringify({ project: "project-1" }),
       }),
-      expect.any(Object),
+      // proxyOptions defaults to null and is forwarded as-is
+      null,
     );
   });
 });

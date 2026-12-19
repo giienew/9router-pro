@@ -1,7 +1,7 @@
 // Adversarial / edge-case tests for PR #1175
 // Goals: find corruption, boundary bugs, false positives, integration regressions
 import { describe, it, expect } from "vitest";
-import { autoDetectFilter } from "../../open-sse/rtk/autodetect.js";
+import { autoDetectFilter, detectFilter } from "../../open-sse/rtk/autodetect.js";
 import { buildOutput } from "../../open-sse/rtk/filters/buildOutput.js";
 import { gitDiff } from "../../open-sse/rtk/filters/gitDiff.js";
 import { gitLog } from "../../open-sse/rtk/filters/gitLog.js";
@@ -14,7 +14,7 @@ import { DETECT_WINDOW, MIN_COMPRESS_SIZE } from "../../open-sse/rtk/constants.j
 // 1. PRIORITY / OVERLAPPING PATTERNS
 // ============================================================
 describe("PR #1175 - priority with overlapping patterns", () => {
-  it("git-diff wins over buildOutput when both present", () => {
+  it("git-diff wins over buildOutput in detection, but disabled filter leaves text untouched", () => {
     const input = [
       "diff --git a/Cargo.toml b/Cargo.toml",
       "index abc..def 100644",
@@ -25,7 +25,8 @@ describe("PR #1175 - priority with overlapping patterns", () => {
       "+version = \"0.2.0\"",
       "   Compiling foo v0.1.0"
     ].join("\n");
-    expect(autoDetectFilter(input)).toBe(gitDiff);
+    expect(detectFilter(input)).toBe(gitDiff);
+    expect(autoDetectFilter(input)).toBeNull();
   });
 
   it("git-status (long form) wins over buildOutput", () => {
@@ -284,7 +285,7 @@ describe("PR #1175 - integration with compressMessages", () => {
 // 6.5. GIT-LOG PRIORITY
 // ============================================================
 describe("git-log priority", () => {
-  it("git-log chosen over build-output when commit header present in first window", () => {
+  it("git-log chosen over build-output in detection, but disabled filter leaves text untouched", () => {
     const input = [
       "commit abc1234def5678abc1234def5678abc1234def5",
       "Author: Dev One <dev1@example.com>",
@@ -299,10 +300,11 @@ describe("git-log priority", () => {
       "@@ -1 +1 @@",
       "+new line"
     ].join("\n");
-    expect(autoDetectFilter(input)).toBe(gitLog);
+    expect(detectFilter(input)).toBe(gitLog);
+    expect(autoDetectFilter(input)).toBeNull();
   });
 
-  it("pure git diff still stays git-diff", () => {
+  it("pure git diff still detects as git-diff, but disabled filter leaves text untouched", () => {
     const input = [
       "diff --git a/src/auth.js b/src/auth.js",
       "index abc..def 100644",
@@ -311,7 +313,8 @@ describe("git-log priority", () => {
       "@@ -1 +1 @@",
       "+new line"
     ].join("\n");
-    expect(autoDetectFilter(input)).toBe(gitDiff);
+    expect(detectFilter(input)).toBe(gitDiff);
+    expect(autoDetectFilter(input)).toBeNull();
   });
 });
 

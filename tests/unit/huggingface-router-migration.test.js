@@ -224,11 +224,13 @@ describe("HuggingFace registry model table", () => {
   });
 });
 
-// The router is a switchboard in front of many providers; every Hub model that is
-// `pipeline_tag: image-to-image` needs a source image, and the request shape differs
-// from text-to-image: `inputs` carries the base64 source image and the prompt moves
-// under `parameters.prompt`. Verified against
-// https://huggingface.co/docs/inference-providers/tasks/image-to-image
+// The router is a switchboard in front of many providers and forwards the body
+// as-is. Every modelMap entry is fal-ai, which speaks its own JSON — `prompt`,
+// `sync_mode`, and the source image as `image_urls` (or a single `image_url`
+// where imageField says so) — not the legacy Inference API `{ inputs }` shape,
+// which fal-ai rejects with 422 "body.prompt: Field required". The legacy shape
+// survives only for self-hosted (custom baseUrl) endpoints. See
+// open-sse/handlers/imageProviders/huggingface.js.
 describe("HuggingFace image-to-image models", () => {
   const IMAGE_TO_IMAGE = [
     "black-forest-labs/FLUX.2-dev",
@@ -255,14 +257,17 @@ describe("HuggingFace image-to-image models", () => {
     }
   });
 
-  it("sends the source image as inputs and the prompt under parameters", async () => {
+  it("sends the fal-ai shape: prompt, sync_mode and image_urls", async () => {
     const body = await imageAdapter.buildBody("Qwen/Qwen-Image-Edit", {
       prompt: "make it snow",
       image: "data:image/png;base64,AAAA",
     });
 
-    expect(body.inputs).toBe("AAAA");
-    expect(body.parameters).toEqual({ prompt: "make it snow" });
+    expect(body).toEqual({
+      prompt: "make it snow",
+      sync_mode: true,
+      image_urls: ["data:image/png;base64,AAAA"],
+    });
   });
 
   it("accepts a source image given as a bare base64 payload", async () => {
@@ -271,7 +276,8 @@ describe("HuggingFace image-to-image models", () => {
       image: "AAAA",
     });
 
-    expect(body.inputs).toBe("AAAA");
+    // fal takes a URL or data URI, so bare base64 is wrapped, not forwarded raw.
+    expect(body.image_urls).toEqual(["data:image/png;base64,AAAA"]);
   });
 
   it("accepts a source image given as an array", async () => {
@@ -280,7 +286,7 @@ describe("HuggingFace image-to-image models", () => {
       images: ["data:image/png;base64,BBBB"],
     });
 
-    expect(body.inputs).toBe("BBBB");
+    expect(body.image_urls).toEqual(["data:image/png;base64,BBBB"]);
   });
 
   it("throws a descriptive error when an image-to-image model gets no source image", async () => {
@@ -295,7 +301,7 @@ describe("HuggingFace image-to-image models", () => {
       image: "data:image/png;base64,AAAA",
     });
 
-    expect(body).toEqual({ inputs: "a lighthouse" });
+    expect(body).toEqual({ prompt: "a lighthouse", sync_mode: true });
   });
 
   it("still throws for a model with no router mapping", () => {

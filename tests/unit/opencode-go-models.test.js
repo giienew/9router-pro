@@ -38,7 +38,10 @@ describe("OpenCode Go model catalog", () => {
       "grok-4.7", "grok-4.6", "grok-4.5", "gpt-5.6-luna", "gpt-6-luna",
       "muse-spark-1.2-contributor", "muse-spark-1.3-contributor",
       "claude-haiku-5-5",
+      // System One decision model (ori 78b84935): kind systemone, /v1/systemone
+      "jev-1.14",
     ]);
+    expect((PROVIDER_MODELS["opencode-go"] || []).find((m) => m.id === "jev-1.14")?.kind).toBe("systemone");
   });
 });
 

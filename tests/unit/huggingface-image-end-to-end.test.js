@@ -58,7 +58,8 @@ describe("HuggingFace image generation — end to end", () => {
     const [url, init] = global.fetch.mock.calls[0];
     expect(url).toBe("https://router.huggingface.co/fal-ai/fal-ai/flux/schnell");
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body)).toEqual({ inputs: "a lighthouse at dusk" });
+    // fal-ai JSON shape — the legacy { inputs } payload gets 422 from fal-ai.
+    expect(JSON.parse(init.body)).toEqual({ prompt: "a lighthouse at dusk", sync_mode: true });
   });
 
   it("authenticates with the connection's API key", async () => {
@@ -74,7 +75,7 @@ describe("HuggingFace image generation — end to end", () => {
     expect(global.fetch.mock.calls[0][0]).not.toContain("api-inference.huggingface.co");
   });
 
-  it("posts an image-to-image request with the source image in inputs", async () => {
+  it("posts an image-to-image request with the source image in image_urls", async () => {
     const result = await generate(
       { prompt: "make it snow", image: "data:image/png;base64,AAAB" },
       "Qwen/Qwen-Image-Edit"
@@ -84,11 +85,12 @@ describe("HuggingFace image generation — end to end", () => {
 
     const [url, init] = global.fetch.mock.calls[0];
     expect(url).toBe("https://router.huggingface.co/fal-ai/fal-ai/qwen-image-edit");
-    // The router takes raw base64 in inputs and the prompt under parameters —
-    // the data-URL prefix must be stripped, not forwarded.
+    // fal-ai takes the prompt top-level and the source image as a data URI in
+    // image_urls — the data-URL prefix is forwarded, not stripped.
     expect(JSON.parse(init.body)).toEqual({
-      inputs: "AAAB",
-      parameters: { prompt: "make it snow" },
+      prompt: "make it snow",
+      sync_mode: true,
+      image_urls: ["data:image/png;base64,AAAB"],
     });
   });
 

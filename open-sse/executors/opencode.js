@@ -25,7 +25,7 @@ import {
 // 403, and v1 no longer serves free models. Paths stay the catalog-advertised
 // Pro paths (/inference/openai/v1/...) until a fresh-IP probe decides the
 // endpoint question; only the wire identity changes here.
-const OPENCODE_UA = "opencode/latest/2.2.5/cli";
+export const OPENCODE_UA = "opencode/latest/2.2.5/cli";
 const OPENCODE_CLIENT = "cli";
 const MAX_SESSION_LENGTH = 256;
 const MAX_TOOL_NAME_LEN = 128;

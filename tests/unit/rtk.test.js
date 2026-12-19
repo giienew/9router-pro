@@ -11,13 +11,19 @@ import { smartTruncate } from "../../open-sse/rtk/filters/smartTruncate.js";
 import { readNumbered } from "../../open-sse/rtk/filters/readNumbered.js";
 import { searchList } from "../../open-sse/rtk/filters/searchList.js";
 import { gitLog } from "../../open-sse/rtk/filters/gitLog.js";
-import { autoDetectFilter } from "../../open-sse/rtk/autodetect.js";
+import { autoDetectFilter, detectFilter } from "../../open-sse/rtk/autodetect.js";
 import { safeApply } from "../../open-sse/rtk/applyFilter.js";
 
 function makeLongDiff() {
   const lines = ["diff --git a/foo.js b/foo.js", "index abc..def 100644", "--- a/foo.js", "+++ b/foo.js", "@@ -1,3 +1,200 @@"];
   for (let i = 0; i < 200; i++) lines.push(`+added line ${i} ${"x".repeat(20)}`);
   return lines.join("\n");
+}
+
+// Enabled-filter fixture (dedup-log): git-diff/grep/git-log/read-numbered/
+// smart-truncate are in DISABLED_FILTERS, so they no longer compress.
+function makeCompressible() {
+  return Array(60).fill("repeated log line with padding padding padding").join("\n");
 }
 
 function makeGitStatus() {
@@ -271,19 +277,26 @@ describe("RTK filters", () => {
 });
 
 describe("autoDetectFilter", () => {
-  it("detects git diff", () => {
-    expect(autoDetectFilter("diff --git a/x b/x\n@@ -1 +1 @@\n+a").filterName).toBe("git-diff");
+  // git-diff/git-log/grep/read-numbered/smart-truncate are deliberately in
+  // DISABLED_FILTERS: detectFilter still identifies the shape (priority
+  // intact), but autoDetectFilter returns null so the text stays untouched.
+  it("detects git diff shape but leaves it untouched (disabled)", () => {
+    const input = "diff --git a/x b/x\n@@ -1 +1 @@\n+a";
+    expect(detectFilter(input).filterName).toBe("git-diff");
+    expect(autoDetectFilter(input)).toBeNull();
   });
   it("detects git status", () => {
     expect(autoDetectFilter("On branch main\n  modified:   x.js\n").filterName).toBe("git-status");
   });
-  it("detects grep", () => {
-    expect(autoDetectFilter("a.js:1:hello\nb.js:2:world\nc.js:3:foo").filterName).toBe("grep");
+  it("detects grep shape but leaves it untouched (disabled)", () => {
+    const input = "a.js:1:hello\nb.js:2:world\nc.js:3:foo";
+    expect(detectFilter(input).filterName).toBe("grep");
+    expect(autoDetectFilter(input)).toBeNull();
   });
   it("detects find", () => {
     expect(autoDetectFilter("./a/b.js\n./a/c.js\n./a/d.js").filterName).toBe("find");
   });
-  it("detects git log via commit header", () => {
+  it("detects git log shape via commit header but leaves it untouched (disabled)", () => {
     const input = [
       "commit abc1234def5678abc1234def5678abc1234def5",
       "Author: Dev One <dev1@example.com>",
@@ -291,7 +304,21 @@ describe("autoDetectFilter", () => {
       "",
       "    Add auth middleware"
     ].join("\n");
-    expect(autoDetectFilter(input).filterName).toBe("git-log");
+    expect(detectFilter(input).filterName).toBe("git-log");
+    expect(autoDetectFilter(input)).toBeNull();
+  });
+  it("detects read-numbered shape but leaves it untouched (disabled)", () => {
+    // Detection needs >=250 lines inside the 1024-char DETECT_WINDOW, so only
+    // very short numbered lines reach this branch.
+    const input = Array(300).fill("1|a").join("\n");
+    expect(detectFilter(input).filterName).toBe("read-numbered");
+    expect(autoDetectFilter(input)).toBeNull();
+  });
+  it("detects smart-truncate shape but leaves it untouched (disabled)", () => {
+    // Few non-empty lines (below the dedup-log fallback) but a huge line count.
+    const input = ["alpha", "beta", "gamma", "delta", ...Array(300).fill("")].join("\n");
+    expect(detectFilter(input).filterName).toBe("smart-truncate");
+    expect(autoDetectFilter(input)).toBeNull();
   });
   it("falls back to dedupLog for generic text", () => {
     const txt = "line1\nline2\nline3\nline4\nline5\nline6\n";
@@ -318,7 +345,7 @@ describe("RTK filters (extras)", () => {
     expect(out).toContain("Summary: 2 files, 1 dirs");
   });
 
-  it("ls: filters noise dirs", () => {
+  it("ls: keeps noise dirs visible by name (upstream compact_ls parity)", () => {
     const input = [
       "total 8",
       "drwxr-xr-x  2 user staff 64 Jan  1 12:00 node_modules",
@@ -327,8 +354,8 @@ describe("RTK filters (extras)", () => {
       "-rw-r--r--  1 user staff 100 Jan  1 12:00 main.js"
     ].join("\n");
     const out = ls(input);
-    expect(out).not.toContain("node_modules");
-    expect(out).not.toContain(".git");
+    expect(out).toContain("node_modules/");
+    expect(out).toContain(".git/");
     expect(out).toContain("src/");
     expect(out).toContain("main.js");
   });
@@ -423,7 +450,7 @@ describe("compressMessages (disabled)", () => {
 
 describe("compressMessages (enabled)", () => {
   it("compresses OpenAI tool message (string content)", () => {
-    const big = makeLongDiff();
+    const big = makeCompressible();
     const body = { messages: [{ role: "tool", tool_call_id: "call_1", content: big }] };
     const stats = compressMessages(body, true);
     expect(stats.hits.length).toBeGreaterThan(0);
@@ -432,7 +459,7 @@ describe("compressMessages (enabled)", () => {
   });
 
   it("compresses Claude string-form tool_result", () => {
-    const big = makeLongDiff();
+    const big = makeCompressible();
     const body = {
       messages: [{
         role: "user",
@@ -445,7 +472,7 @@ describe("compressMessages (enabled)", () => {
   });
 
   it("compresses Claude array-form tool_result text parts", () => {
-    const big = makeLongDiff();
+    const big = makeCompressible();
     const body = {
       messages: [{
         role: "user",
@@ -463,8 +490,16 @@ describe("compressMessages (enabled)", () => {
     expect(body.messages[0].content[0].content[1].text).toBe("unchanged short");
   });
 
-  it("skips is_error tool_result", () => {
+  it("leaves disabled-filter content (git diff) untouched", () => {
     const big = makeLongDiff();
+    const body = { messages: [{ role: "tool", tool_call_id: "call_1", content: big }] };
+    const stats = compressMessages(body, true);
+    expect(stats.hits.length).toBe(0);
+    expect(body.messages[0].content).toBe(big);
+  });
+
+  it("skips is_error tool_result", () => {
+    const big = makeCompressible();
     const body = {
       messages: [{
         role: "user",
@@ -502,7 +537,7 @@ describe("compressMessages (enabled)", () => {
         { role: "system", content: "you are" },
         { role: "user", content: "hi" },
         { role: "assistant", content: null, tool_calls: [{ id: "c1", function: { name: "x", arguments: "{}" } }] },
-        { role: "tool", tool_call_id: "c1", content: makeGrepOutput() },
+        { role: "tool", tool_call_id: "c1", content: makeCompressible() },
         { role: "user", content: [{ type: "text", text: "next" }] }
       ]
     };

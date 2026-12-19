@@ -4,6 +4,15 @@ Pro releases are tagged `v<upstream>-pro.<n>` (e.g. `v0.5.104-pro.2`) and
 published as GitHub releases in this repo. The dashboard's update checker
 follows these releases.
 
+## v0.5.109-pro.39
+
+- **Image generation no longer 500s on success**: the image handler referenced an undefined `clientMeta`, so any image request that succeeded without reported token usage (sdwebui/comfyui and friends) threw after upstream had already generated — client got a 500 and the usage row was lost. Fixed at the signature and both call sites; usage recording hardened.
+- **Combos page crash fixed**: the router-not-ready fallback used `<Link>` without importing it.
+- **No source-tree secret defaults**: `API_KEY_SECRET` and `MACHINE_ID_SALT` no longer fall back to constants in the source. They come from the environment or a generated file in the data dir (mode 0600), same pattern as the dashboard JWT secret. Existing API keys keep working — legacy keys still parse and validate.
+- **Combo advisor restored**: the missing `comboAdvisor` module is implemented again (chat-model detection, dedupe, free stack, tiered draft, dry-run).
+- **Catalog/pricing drift audited file by file** (499/499 tests in the drift group green): three upstream-port regressions reverted — Antigravity tier rows that return 404 are gone again, Cloudflare Workers AI registry is back to the live-verified model set, and a duplicate gemini-4 pricing pattern that shadowed the Pro row was removed. Version/UA pins are now shared constants so bumps stop drifting tests.
+- Dead `REQUIRE_API_KEY` line and default secret scrubbed from `.env.example` (the real switch is the dashboard setting). Gemini Live STT test fixture/protocol and several stale test assertions corrected; rtk lossy filters stay disabled by design, tests now assert that.
+
 ## v0.5.109-pro.34
 
 - **Container login fixed (issue #6)**: the dashboard session cookie was always flagged `Secure`, so on plain-HTTP deployments (Docker/Easypanel reached by IP:port) browsers silently dropped it and login bounced straight back to the login page with no error. The cookie now follows the transport — `Secure` on HTTPS, not on plain HTTP — and `AUTH_COOKIE_SECURE=true/false` still forces it either way. OIDC/SAML state cookies follow the same policy. `INITIAL_PASSWORD` also works as a recovery path again: it replaces a pending reset-default password on restart (never a password you set yourself), with a one-time log warning when a stored password takes precedence.

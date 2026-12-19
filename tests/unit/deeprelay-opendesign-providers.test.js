@@ -2,8 +2,8 @@
 // Registry entries, live-model seeds, quota parsers (mocked HTTP).
 // Verification evidence for the seeds lives in the registry files:
 //   DeepRelay: live GET /v1/models 200 on 2026-12-02 (20 chat models);
-//   OpenDesign Go: live GET /v1/models 401 (auth enforced) + the
-//   @magpie-community/opencode-opendesign-auth v0.1.17 seed (models.mjs).
+//   OpenDesign Go: catalogue read from the Go model table on 2026-11-11
+//   (34 models, ori v0.6.3 registry) — supersedes the pro.32 magpie seed.
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 import REGISTRY from "../../open-sse/providers/registry/index.js";
@@ -24,7 +24,14 @@ const { proxyAwareFetch } = vi.hoisted(() => ({ proxyAwareFetch: vi.fn() }));
 vi.mock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch }));
 
 function jsonResponse(status, data) {
-  return { ok: status >= 200 && status < 300, status, json: async () => data };
+  // text() included: the usage parsers read the error body via response.text()
+  // on non-2xx, exactly like a real fetch Response.
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => data,
+    text: async () => JSON.stringify(data),
+  };
 }
 
 describe("DeepRelay provider", () => {
@@ -115,23 +122,45 @@ describe("OpenDesign Go provider", () => {
     expect(USAGE_APIKEY_PROVIDERS).toContain("opendesign-go");
   });
 
-  it("seeds the 12 models from the amr-link catalogue seed", () => {
+  it("seeds the 34 models from the Go catalogue table", () => {
     const models = PROVIDER_MODELS.opendesign;
-    expect(models).toHaveLength(12);
+    expect(models).toHaveLength(34);
     const ids = models.map((m) => m.id);
     for (const id of [
+      "claude-fable-5",
+      "claude-fable-5.1",
       "claude-haiku-5.5",
+      "claude-opus-4.8",
+      "claude-opus-5",
+      "claude-opus-5.5",
+      "claude-sonnet-5",
+      "claude-sonnet-5.5",
       "deepseek-v4-flash",
       "deepseek-v4-flash-vision-exp",
       "deepseek-v4-pro",
       "deepseek-v4.1-flash",
       "deepseek-v4.1-flash-eco",
+      "gemini-3.7-flash",
+      "gemini-3.8-flash",
+      "glm-5.2",
       "glm-5.3-flash",
       "glm-5.3-flashx",
+      "gpt-5.6-luna",
+      "gpt-5.6-sol",
+      "gpt-5.6-terra",
+      "gpt-6-astra",
       "gpt-6-luna",
+      "gpt-6-sol",
+      "gpt-6.1-sol",
+      "grok-4.5",
+      "grok-4.6",
+      "grok-4.7",
+      "hy4-preview",
       "kimi-k2.7-code",
+      "kimi-k3",
       "mimo-v2.6-flash",
       "mimo-v2.6-pro",
+      "qwen3.7-max",
     ]) {
       expect(ids).toContain(id);
     }
@@ -254,36 +283,46 @@ describe("getOpenDesignUsage", () => {
   beforeEach(() => proxyAwareFetch.mockReset());
   afterEach(() => proxyAwareFetch.mockReset());
 
-  const workspace = { activeWorkspaceId: "ws-1", personalMembershipTier: "go" };
+  // Ori control-plane shape, live-probed 2026-11-12 (see usage/opendesign.js):
+  // GET /workspaces → { items: [{ workspaceId }] }; preflight + wallet echo the
+  // workspaceId (mismatch = another account's spend, rejected) and balanceUsd
+  // is a decimal string.
+  const workspaces = { items: [{ workspaceId: "ws-1" }] };
   const preflight = {
-    balanceUsd: 4.5,
+    workspaceId: "ws-1",
+    balanceUsd: "4.5000",
     codingPlan: {
       eligible: true,
+      tier: "go",
       windows: [
         { usedCredits: "2500", limitCredits: "10000", durationSeconds: 5 * 3600, resetsAt: "2026-12-02T17:00:00Z" },
         { usedCredits: 7000, limitCredits: 10000, durationSeconds: 7 * 24 * 3600, resetsAt: "2026-12-09T00:00:00Z" },
       ],
     },
   };
-  const summary = { membershipTier: "go", balanceUsd: 4.5 };
+  const wallet = { workspaceId: "ws-1", balanceUsd: "4.5000" };
 
   function route(url) {
     const u = String(url);
-    if (u.includes("/workspaces/current")) return jsonResponse(200, workspace);
     if (u.includes("/billing/preflight")) return jsonResponse(200, preflight);
-    if (u.includes("/billing/summary")) return jsonResponse(200, summary);
+    if (u.includes("/wallet/balance")) return jsonResponse(200, wallet);
+    if (u.endsWith("/workspaces")) return jsonResponse(200, workspaces);
     return jsonResponse(404, {});
   }
 
   it("maps 5h + 7d windows (BigInt credits) and the wallet balance", async () => {
     proxyAwareFetch.mockImplementation(async (url) => route(url));
     const out = await getOpenDesignUsage("vela_ctrl_x");
-    expect(out.plan).toBe("Design Plan Go");
-    expect(out.quotas["5 hours"].used).toBe(25);
-    expect(out.quotas["5 hours"].message).toBe("2500 / 10k credits");
-    expect(out.quotas["7 days"].used).toBe(70);
-    expect(out.quotas["Wallet balance"].total).toBe(4.5);
-    expect(out.quotas["Wallet balance"].isCreditBalance).toBe(true);
+    expect(out.plan).toBe("OpenDesign Go");
+    expect(out.quotas["Session (5h)"].used).toBe(2500);
+    expect(out.quotas["Session (5h)"].total).toBe(10000);
+    expect(out.quotas["Session (5h)"].remainingPercentage).toBe(75);
+    expect(out.quotas["Weekly (7d)"].used).toBe(7000);
+    expect(out.quotas["Weekly (7d)"].remainingPercentage).toBe(30);
+    expect(out.quotas["Balance ($)"].total).toBe(4.5);
+    expect(out.quotas["Balance ($)"].used).toBe(0);
+    expect(out.quotas["Balance ($)"].remainingPercentage).toBe(100);
+    expect(out.quotas["Balance ($)"].unit).toBe("USD");
   });
 
   it("sk-amr model key → honest control-key message, not a fake allowance", async () => {
@@ -293,21 +332,28 @@ describe("getOpenDesignUsage", () => {
     expect(out.quotas).toBeUndefined();
   });
 
-  it("ineligible plan → wallet-only message", async () => {
+  it("ineligible plan → wallet-only quotas, no window rows", async () => {
     proxyAwareFetch.mockImplementation(async (url) => {
       if (String(url).includes("/billing/preflight")) {
-        return jsonResponse(200, { balanceUsd: 1, codingPlan: { eligible: false, windows: [] } });
+        return jsonResponse(200, {
+          workspaceId: "ws-1",
+          balanceUsd: "4.5000",
+          codingPlan: { eligible: false, windows: [] },
+        });
       }
       return route(url);
     });
     const out = await getOpenDesignUsage("vela_ctrl_x");
-    expect(out.message).toMatch(/no Design Plan allowance/);
+    expect(out.plan).toBe("OpenDesign Go");
+    expect(out.quotas["Session (5h)"]).toBeUndefined();
+    expect(out.quotas["Weekly (7d)"]).toBeUndefined();
+    expect(out.quotas["Balance ($)"].total).toBe(4.5);
   });
 
   it("is reachable through getUsageForProvider", async () => {
     proxyAwareFetch.mockImplementation(async (url) => route(url));
     const out = await getUsageForProvider({ provider: "opendesign-go", apiKey: "vela_ctrl_x" });
-    expect(out.plan).toBe("Design Plan Go");
-    expect(out.quotas["5 hours"].used).toBe(25);
+    expect(out.plan).toBe("OpenDesign Go");
+    expect(out.quotas["Session (5h)"].used).toBe(2500);
   });
 });

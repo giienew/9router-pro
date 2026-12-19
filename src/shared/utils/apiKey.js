@@ -1,6 +1,43 @@
 import crypto from "crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { DATA_DIR } from "@/lib/dataDir.js";
 
-const API_KEY_SECRET = process.env.API_KEY_SECRET || "endpoint-proxy-api-key-secret";
+// CRC secret: env API_KEY_SECRET, else a generated file in DATA_DIR
+// (api-key-secret, mode 0600 — same pattern as jwt-secret/credential-key).
+// No source-tree constant: with a known secret anyone could forge a CRC.
+// Keys issued before this change carry a CRC made with the old constant;
+// parseApiKey still accepts that legacy CRC so existing keys keep parsing
+// (and hashApiKey keeps deriving the same stored hash). Authentication
+// never rested on the CRC — it is the DB hash lookup — so accepting the
+// legacy CRC for parsing does not authenticate a forged key.
+const LEGACY_API_KEY_SECRET = "endpoint-proxy-api-key-secret";
+let cachedSecret = null;
+function loadApiKeySecret() {
+  if (cachedSecret) return cachedSecret;
+  const env = (process.env.API_KEY_SECRET || "").trim();
+  if (env) return (cachedSecret = env);
+  const file = path.join(DATA_DIR, "api-key-secret");
+  try {
+    const existing = fs.readFileSync(file, "utf8").trim();
+    if (existing) return (cachedSecret = existing);
+  } catch {}
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const generated = crypto.randomBytes(32).toString("hex");
+    fs.writeFileSync(file, generated, { mode: 0o600, flag: "wx" });
+    return (cachedSecret = generated);
+  } catch {
+    try {
+      const existing = fs.readFileSync(file, "utf8").trim();
+      if (existing) return (cachedSecret = existing);
+    } catch {}
+  }
+  // DATA_DIR unwritable: DB writes fail there too, but auth reads must not
+  // throw. Last resort is the legacy constant, loudly.
+  console.warn("[apiKey] DATA_DIR unwritable; falling back to legacy CRC secret. Set API_KEY_SECRET.");
+  return (cachedSecret = LEGACY_API_KEY_SECRET);
+}
 
 /**
  * Generate the random keyId segment of an API key: 24 bytes from the
@@ -16,12 +53,16 @@ function generateKeyId() {
 /**
  * Generate CRC (8-char HMAC)
  */
-function generateCrc(machineId, keyId) {
+function crcWith(secret, machineId, keyId) {
   return crypto
-    .createHmac("sha256", API_KEY_SECRET)
+    .createHmac("sha256", secret)
     .update(machineId + keyId)
     .digest("hex")
     .slice(0, 8);
+}
+
+function generateCrc(machineId, keyId) {
+  return crcWith(loadApiKeySecret(), machineId, keyId);
 }
 
 /**
@@ -181,9 +222,10 @@ export function parseApiKey(apiKey) {
     const crc = parts[parts.length - 1];
     if (!/^[A-Za-z0-9_-]+$/.test(prefix) || !machineId || !keyId || !crc) return null;
 
-    // Validate CRC
-    const expectedCrc = generateCrc(machineId, keyId);
-    if (crc !== expectedCrc) return null;
+    // Validate CRC: current secret, or the pre-fix legacy constant so
+    // keys issued before the generated-secret change keep parsing.
+    if (crc !== generateCrc(machineId, keyId)
+      && crc !== crcWith(LEGACY_API_KEY_SECRET, machineId, keyId)) return null;
 
     return { machineId, keyId, isNewFormat: true };
   }

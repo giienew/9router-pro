@@ -29,6 +29,11 @@ const VOLATILE_HEADERS = new Set(["x-msh-device-name", "x-mavis-session-id"]);
 // normalizing the UUID shape keeps the snapshot stable across runs while
 // still asserting the header NAMES are present.
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+// Our own release version (cline/clinepass/kimi identity headers) changes
+// every pro.N bump; locking the literal made the snapshot drift each release
+// (pro.32 → pro.38) without any header-shape change. Normalize it like the
+// UUIDs above — header presence/shape stays asserted, the bump does not.
+const APP_VERSION_RE = /\b\d+\.\d+\.\d+-pro\.\d+\b/g;
 
 // Sanitize header: khử token + field thời gian động (kimi X-Msh-Device-Id) để snapshot ổn định.
 function sanitize(headers) {
@@ -40,6 +45,7 @@ function sanitize(headers) {
           .replace(/sk-test-APIKEY|tok-test-ACCESS/g, "<CRED>")
           .replace(/kimi-\d{10,}/g, "kimi-<TS>")
           .replace(UUID_RE, "<UUID>")
+          .replace(APP_VERSION_RE, "<VERSION>")
       : v;
   }
   return out;

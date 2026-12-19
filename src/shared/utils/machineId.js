@@ -10,6 +10,7 @@ const CLI_SECRET_FILE = path.join(AUTH_DIR, 'cli-secret');
 const CLI_AUTH_SALT = '9r-cli-auth';
 let cachedRawId = null;
 let cachedCliSecret = null;
+let cachedSalt = null;
 
 // Persist raw machine ID to file → guarantees CLI/server/middleware see same value
 // even when machineIdSync fails or returns inconsistent values across runtimes.
@@ -46,8 +47,36 @@ function loadCliSecret() {
   return cachedCliSecret;
 }
 
+// Default salt: env MACHINE_ID_SALT, else a generated file in DATA_DIR
+// (machine-id-salt, mode 0600). No source-tree constant. Rotating the salt
+// changes the machineId segment of NEW keys only; existing keys still
+// authenticate via the DB hash lookup and keep their stored machineId.
+function loadMachineIdSalt() {
+  if (cachedSalt) return cachedSalt;
+  const env = (process.env.MACHINE_ID_SALT || '').trim();
+  if (env) return (cachedSalt = env);
+  const file = path.join(DATA_DIR, 'machine-id-salt');
+  try {
+    const existing = fs.readFileSync(file, 'utf8').trim();
+    if (existing) return (cachedSalt = existing);
+  } catch {}
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(file, generated, { mode: 0o600, flag: 'wx' });
+    return (cachedSalt = generated);
+  } catch {
+    try {
+      const existing = fs.readFileSync(file, 'utf8').trim();
+      if (existing) return (cachedSalt = existing);
+    } catch {}
+  }
+  console.warn('[machineId] DATA_DIR unwritable; using legacy salt. Set MACHINE_ID_SALT.');
+  return (cachedSalt = 'endpoint-proxy-salt');
+}
+
 export async function getConsistentMachineId(salt = null) {
-  const saltValue = salt || process.env.MACHINE_ID_SALT || 'endpoint-proxy-salt';
+  const saltValue = salt || loadMachineIdSalt();
   const raw = loadRawMachineId();
   const extra = saltValue === CLI_AUTH_SALT ? loadCliSecret() : '';
   return crypto.createHash('sha256').update(raw + saltValue + extra).digest('hex').substring(0, 16);

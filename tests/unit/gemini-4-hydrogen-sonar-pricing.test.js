@@ -2,13 +2,15 @@ import { describe, it, expect } from "vitest";
 import { getPricingForModel, MODEL_PRICING, PATTERN_PRICING } from "../../open-sse/providers/pricing.js";
 
 describe("gemini-4-hydrogen-sonar pricing (audit F-5)", () => {
-  it("is priced via the gemini-4-* pattern (2.00/10.00)", () => {
+  it("is priced via the gemini-4-hydrogen* pattern (1.50/7.50, ori v0.6.3)", () => {
+    // Hydrogen is flat $1.50/$7.50 across the 1M window; implicit caching
+    // only (95% off input), cache_creation bills as plain input.
     expect(getPricingForModel("antigravity", "gemini-4-hydrogen-sonar")).toEqual({
-      input: 2.00,
-      output: 10.00,
-      cached: 0.10,
-      reasoning: 10.00,
-      cache_creation: 2.00,
+      input: 1.50,
+      output: 7.50,
+      cached: 0.075,
+      reasoning: 7.50,
+      cache_creation: 1.50,
     });
   });
 

@@ -20,7 +20,10 @@ describe("Gemini 4 Hydrogen (Sonar) capabilities", () => {
     expect(caps.thinkingCanDisable).toBe(false);
     expect(caps.contextWindow).toBe(1048576);
     expect(caps.maxOutput).toBe(65536);
-    expect(getThinkingLevels(provider, model)).toEqual(["low", "medium", "high"]);
+    // Hydrogen also supports xhigh (ori v0.6.3 thinkingLevels); argon does not.
+    expect(getThinkingLevels(provider, model)).toEqual(
+      provider === "antigravity" ? ["low", "medium", "high", "xhigh"] : ["low", "medium", "high"],
+    );
   });
 });
 

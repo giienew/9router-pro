@@ -2,7 +2,8 @@
 // dashboard wiring behind them. Dummy strings only — no real prompts.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 vi.mock("@/shared/constants/builtinPromptTemplates", () => ({
   BUILTIN_PROMPT_TEMPLATES: [
@@ -138,12 +139,14 @@ describe("GET template dedupe", () => {
 });
 
 describe("dashboard wiring (source guards)", () => {
+  // Resolve from this file (tests/unit/) so the guards hold from any cwd.
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const client = readFileSync(
-    resolve(process.cwd(), "src/app/(dashboard)/dashboard/prompt-injection/PromptInjectionClient.js"),
+    resolve(repoRoot, "src/app/(dashboard)/dashboard/prompt-injection/PromptInjectionClient.js"),
     "utf8"
   );
   const extras = readFileSync(
-    resolve(process.cwd(), "src/app/(dashboard)/dashboard/prompt-injection/InjectExtras.js"),
+    resolve(repoRoot, "src/app/(dashboard)/dashboard/prompt-injection/InjectExtras.js"),
     "utf8"
   );
 

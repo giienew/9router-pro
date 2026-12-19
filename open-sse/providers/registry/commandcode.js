@@ -1,3 +1,7 @@
+// Shared identity pin: bump here only; tests import this instead of
+// hardcoding the version (drifted twice: 1.88.5 -> 1.96.1).
+export const COMMAND_CODE_VERSION = "1.96.1";
+
 export default {
   id: "commandcode",
   priority: 100,
@@ -22,11 +26,11 @@ export default {
     baseUrl: "https://api.commandcode.ai/alpha/generate",
     format: "commandcode",
     forceStream: true,
-    // Static identity headers of command-code@1.96.1 buildCommandAuthHeaders().
+    // Static identity headers of command-code@<COMMAND_CODE_VERSION> buildCommandAuthHeaders().
     // x-project-slug and x-session-id are dynamic — see shared/commandCodeHeaders.js.
     headers: {
       "User-Agent": "cli",
-      "x-command-code-version": "1.96.1",
+      "x-command-code-version": COMMAND_CODE_VERSION,
       "x-cli-environment": "production",
       "x-cli-surface": "cli",
       "x-taste-learning": "false",

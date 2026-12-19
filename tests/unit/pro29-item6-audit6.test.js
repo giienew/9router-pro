@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
+import crypto from "node:crypto";
 import path from "node:path";
 import { generateApiKeyWithMachine, parseApiKey, verifyApiKeyCrc } from "../../src/shared/utils/apiKey.js";
 import { encryptProxyUrl, decryptProxyUrl } from "../../src/lib/db/repos/proxyPoolsRepo.js";
@@ -34,6 +35,16 @@ describe("(d) API key generation uses crypto.randomBytes", () => {
     const ids = new Set();
     for (let i = 0; i < 500; i++) ids.add(generateApiKeyWithMachine("0123456789abcdef").keyId);
     expect(ids.size).toBe(500);
+  });
+
+  it("keys minted with the legacy CRC secret still parse (generated-secret migration)", () => {
+    const machineId = "0123456789abcdef";
+    const keyId = "a".repeat(48);
+    const crc = crypto.createHmac("sha256", "endpoint-proxy-api-key-secret")
+      .update(machineId + keyId).digest("hex").slice(0, 8);
+    const legacyKey = `sk-${machineId}-${keyId}-${crc}`;
+    expect(parseApiKey(legacyKey)).toEqual({ machineId, keyId, isNewFormat: true });
+    expect(verifyApiKeyCrc(legacyKey)).toBe(true);
   });
 
   it("old 6-char-format keys still parse (back-compat for existing keys)", () => {

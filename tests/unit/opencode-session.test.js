@@ -11,6 +11,7 @@ vi.mock("../../open-sse/utils/proxyFetch.js", () => ({
 import { getExecutor } from "../../open-sse/executors/index.js";
 import {
   OPENCODE_SESSION_RE,
+  OPENCODE_UA,
   generateSessionId,
   translateSessionId,
   stableSessionId,
@@ -179,39 +180,56 @@ describe("OpenCode Free Executor Session Resolution", () => {
   });
 });
 
+// v2 wire (pro.23 cccbaec7, matching ori origin/master): UA is the channel
+// form "opencode/<channel>/<version>/cli"; the v1 form
+// ("opencode/1.19.4 ai-sdk/... runtime/bun/...") is retired and upstream
+// rejects the v1-only x-opencode-request header with 403. These tests
+// previously pinned the v1 identity from bcf918e7 and were never updated
+// when the executor moved to v2 — the code is right, the pin was stale.
 describe("OpenCode Free User-Agent Validation", () => {
   it("defaults User-Agent to the current CLI form for non-opencode downstream clients", () => {
+    expect(OPENCODE_UA).toMatch(/^opencode\/[a-z0-9-]+\/2\.\d+\.\d+\/cli$/);
     const executor = getExecutor("opencode");
     const headersNoUa = executor.buildHeaders({});
-    expect(headersNoUa["User-Agent"]).toBe("opencode/1.19.4 ai-sdk/provider-utils/4.0.23 runtime/bun/1.4.4");
+    expect(headersNoUa["User-Agent"]).toBe(OPENCODE_UA);
 
     const headersClaude = executor.buildHeaders({ rawHeaders: { "user-agent": "Claude-Code/1.0" } });
-    expect(headersClaude["User-Agent"]).toBe("opencode/1.19.4 ai-sdk/provider-utils/4.0.23 runtime/bun/1.4.4");
+    expect(headersClaude["User-Agent"]).toBe(OPENCODE_UA);
   });
 
   it("replaces stale opencode User-Agents, which upstream now rejects with 403", () => {
     const executor = getExecutor("opencode");
-    for (const ua of ["opencode", "opencode/1.15.0", "opencode/latest/2.0.26/cli", "opencode/latest/2.0.29/desktop"]) {
-      expect(executor.buildHeaders({ rawHeaders: { "user-agent": ua } })["User-Agent"]).toBe("opencode/1.19.4 ai-sdk/provider-utils/4.0.23 runtime/bun/1.4.4");
+    for (const ua of [
+      "opencode",
+      "opencode/1.15.0",
+      // retired v1 form, however current its version number looks
+      "opencode/1.19.4 ai-sdk/provider-utils/4.0.23 runtime/bun/1.4.4",
+      "opencode/latest/1.19.4/cli",
+    ]) {
+      expect(executor.buildHeaders({ rawHeaders: { "user-agent": ua } })["User-Agent"]).toBe(OPENCODE_UA);
     }
   });
 
   it("preserves a current opencode downstream User-Agent", () => {
     const executor = getExecutor("opencode");
-    const headers = executor.buildHeaders({ rawHeaders: { "user-agent": "opencode/1.19.4 ai-sdk/provider-utils/4.0.23 runtime/bun/1.4.4" } });
-    expect(headers["User-Agent"]).toBe("opencode/1.19.4 ai-sdk/provider-utils/4.0.23 runtime/bun/1.4.4");
+    // A v2 channel UA distinct from our own pin must pass through untouched,
+    // not be overwritten with OPENCODE_UA.
+    const downstream = "opencode/stable/2.3.0/desktop";
+    const headers = executor.buildHeaders({ rawHeaders: { "user-agent": downstream } });
+    expect(headers["User-Agent"]).toBe(downstream);
   });
 
-  it("sends the current CLI headers including x-opencode-request and session id", () => {
+  it("sends the current CLI headers including session id, without x-opencode-request", () => {
     const executor = getExecutor("opencode");
     const headers = executor.buildHeaders({});
     const session = headers["x-opencode-session"];
     expect(session).toMatch(OPENCODE_SESSION_RE);
     expect(headers["x-opencode-session-id"]).toBe(session);
     expect(headers["x-opencode-client"]).toBe("cli");
-    expect(headers["x-opencode-request"]).toMatch(/^msg_[0-9a-f]{12}[0-9A-Za-z]{14}$/);
-    expect("x-session-affinity" in headers).toBe(false);
-    expect("x-session-id" in headers).toBe(false);
+    // v1-only: upstream rejects any x-opencode-request with 403.
+    expect("x-opencode-request" in headers).toBe(false);
+    expect(headers["x-session-affinity"]).toBe(session);
+    expect(headers["x-session-id"]).toBe(session);
   });
 });
 

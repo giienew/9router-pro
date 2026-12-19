@@ -72,9 +72,9 @@ describe("/api/models — editor override publishing", () => {
     const models = await fetchModels();
     const kept = models.find((m) => m.fullModel === "cmc/some-totally-custom-model");
     expect(kept).toBeDefined();
-    // cmc = commandcode branch: 1M/384k for unlisted models.
+    // cmc = commandcode branch: 1M/200k for unlisted models (gateway cap, #5268).
     expect(kept.caps.contextWindow).toBe(1000000);
-    expect(kept.caps.maxOutput).toBe(384000);
+    expect(kept.caps.maxOutput).toBe(200000);
     expect(kept.caps.bogusKey).toBeUndefined();
   });
 });

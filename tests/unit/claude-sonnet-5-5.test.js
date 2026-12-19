@@ -8,7 +8,8 @@ import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import "../translator/registerAll.js";
 
-// Sonnet 5.5 keeps Sonnet 5's API price ($2 / $10 per 1M) and the 5.x
+// Sonnet 5.5 keeps Sonnet 5's $2 / $10 per 1M input/output (cache reads
+// drop to $0.10, 5% of input, per ori v0.6.3) and the 5.x
 // adaptive-thinking family. Without explicit rows both fell through to the
 // generic claude-sonnet-* pattern: $3 / $15 and budget thinking.
 describe("Claude Sonnet 5.5", () => {
@@ -25,8 +26,12 @@ describe("Claude Sonnet 5.5", () => {
     });
   });
 
-  it.each(["claude-sonnet-5-5", "claude-sonnet-5"])("prices %s at Sonnet 5 rates", (model) => {
-    expect(getPricingForModel("claude", model)).toEqual({ input: 2, output: 10, cached: 0.2, reasoning: 10, cache_creation: 2.5 });
+  it("prices claude-sonnet-5-5 at $2/$10 with $0.10 cache reads", () => {
+    expect(getPricingForModel("claude", "claude-sonnet-5-5")).toEqual({ input: 2, output: 10, cached: 0.1, reasoning: 10, cache_creation: 2.5 });
+  });
+
+  it("prices claude-sonnet-5 at Sonnet 5 rates ($0.20 cache reads)", () => {
+    expect(getPricingForModel("claude", "claude-sonnet-5")).toEqual({ input: 2, output: 10, cached: 0.2, reasoning: 10, cache_creation: 2.5 });
   });
 });
 

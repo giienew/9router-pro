@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OpenCodeZenExecutor } from "../../open-sse/executors/opencode-zen.js";
-import { OPENCODE_SESSION_RE } from "../../open-sse/executors/opencode-zen.js";
+import { OPENCODE_SESSION_RE, OPENCODE_UA } from "../../open-sse/executors/opencode-zen.js";
 import { isOpencodeFreeTierModel } from "../../open-sse/providers/models/helpers.js";
 
 // Upstream 403s free-tier models on the keyed lane when the request carries a
@@ -59,13 +59,16 @@ describe("isOpencodeFreeTierModel", () => {
 });
 
 describe("OpenCodeZenExecutor free-tier auth", () => {
-  it("sends Bearer public + session + request ids for free-tier models", () => {
+  // Pro aligns zen to the v2 wire (pro.23 cccbaec7 "zen aligned"), unlike
+  // ori whose zen lane still sends the v1 x-opencode-request: the v2 gate
+  // rejects that header with 403, so it must be absent here too.
+  it("sends the public bearer + session id, no x-opencode-request, for free-tier models", () => {
     const headers = headersFor("mimo-v2.6-flash-free");
     expect(headers["Authorization"]).toBe("Bearer public");
     expect(headers["x-opencode-session"]).toMatch(OPENCODE_SESSION_RE);
-    expect(headers["x-opencode-request"]).toMatch(/^msg_[0-9a-f]{12}[0-9A-Za-z]{14}$/);
+    expect(headers["x-opencode-request"]).toBeUndefined();
     expect(headers["x-opencode-client"]).toBe("desktop");
-    expect(headers["User-Agent"]).toMatch(/opencode\/\d+\.\d+/i);
+    expect(headers["User-Agent"]).toBe(OPENCODE_UA);
   });
 
   it("does the same for responses-endpoint free models", () => {
@@ -74,7 +77,8 @@ describe("OpenCodeZenExecutor free-tier auth", () => {
       {},
     );
     expect(headers["Authorization"]).toBe("Bearer public");
-    expect(headers["x-opencode-request"]).toMatch(/^msg_/);
+    expect(headers["x-opencode-request"]).toBeUndefined();
+    expect(headers["x-opencode-session"]).toMatch(OPENCODE_SESSION_RE);
   });
 
   it("keeps the connection key for paid models", () => {

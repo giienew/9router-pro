@@ -274,7 +274,7 @@ describe("getCapabilitiesForModel — codebuddy-cn provider overrides", () => {
   });
 
   it("commandcode claude-haiku-5-5 is pinned to the catalog limits, not the fallback", () => {
-    // The commandcode branch returns 1M/384k for every unlisted model — for this id
+    // The commandcode branch returns 1M/200k for every unlisted model (gateway rejects max_tokens >200k, #5268) — for this id
     // that fallback happened to guess the context right, but only by accident: the
     // provider catalog (GET api.commandcode.ai/provider/v1/models) reports
     // context_length 1000000 with maxOutput 128000 (claude-haiku-4-5 stays 200000).
@@ -287,7 +287,7 @@ describe("getCapabilitiesForModel — codebuddy-cn provider overrides", () => {
     // the generic fallback still governs unlisted commandcode models
     expect(getCapabilitiesForModel("commandcode", "deepseek/deepseek-v4.1-flash")).toMatchObject({
       contextWindow: 1000000,
-      maxOutput: 384000,
+      maxOutput: 200000,
     });
   });
 });

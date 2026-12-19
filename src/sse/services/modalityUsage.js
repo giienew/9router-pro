@@ -41,7 +41,7 @@ export function recordModalityUsage({
   // request ({ clientIp, country }) — forwarded into usageHistory.meta.
   clientMeta,
 }) {
-  saveRequestUsage({
+  Promise.resolve().then(() => saveRequestUsage({
     provider,
     model,
     connectionId: connectionId || undefined,
@@ -54,5 +54,5 @@ export function recordModalityUsage({
     ...(meta ? { meta } : {}),
     ...(clientMeta?.clientIp ? { clientIp: clientMeta.clientIp } : {}),
     ...(clientMeta?.country ? { country: clientMeta.country } : {}),
-  }).catch(() => {});
+  })).catch(() => {});
 }
