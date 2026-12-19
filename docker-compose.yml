@@ -1,8 +1,17 @@
+# 9Router Pro — build the image from THIS repo.
+# There is no Pro image on Docker Hub: decolua/9router is the upstream
+# original and does NOT contain Pro features (Prompt Injection, key
+# quotas/limits, Admin, spam ranking). Deploying it silently downgrades.
 services:
-  9router:
-    image: decolua/9router:latest
-    container_name: 9router
-    restart: always
+  9router-pro:
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-0.5.109-pro.39}
+    image: 9router-pro:local
+    container_name: 9router-pro
+    restart: unless-stopped
+    stop_grace_period: 30s
     ports:
       - "20127:20127"
     volumes:
@@ -14,16 +23,34 @@ services:
       PORT: "20127"
       HOSTNAME: "0.0.0.0"
       NODE_ENV: production
-      HEADROOM_URL: http://headroom:8787
-    depends_on:
-      - headroom
+      # Optional Headroom sidecar (see below). Leave unset unless you run it.
+      # HEADROOM_URL: http://headroom:8787
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:20127/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
-  headroom:
-    image: ghcr.io/chopratejas/headroom:latest
-    container_name: headroom
-    restart: always
-    ports:
-      - "127.0.0.1:8787:8787"
+  # Optional: Headroom token-saver sidecar (third-party image, not required
+  # for routing). Uncomment this service AND the HEADROOM_URL line above,
+  # then enable Headroom in the dashboard (Endpoint -> Token Saver).
+  # headroom:
+  #   image: ghcr.io/chopratejas/headroom:latest
+  #   container_name: headroom
+  #   restart: unless-stopped
+  #   ports:
+  #     - "127.0.0.1:8787:8787"
+  #   logging:
+  #     driver: json-file
+  #     options:
+  #       max-size: "10m"
+  #       max-file: "3"
 
 volumes:
   9router-data:

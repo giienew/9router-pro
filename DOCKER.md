@@ -1,187 +1,98 @@
-# Docker
+# Docker — 9Router Pro
 
-Run 9Router in a container. Published image: [`decolua/9router`](https://hub.docker.com/r/decolua/9router) — multi-platform `linux/amd64` + `linux/arm64`.
+There is **no Pro image on Docker Hub**. `decolua/9router` is the upstream
+original and does **not** contain Pro features (Prompt Injection, per-key
+quotas/limits, Admin, spam ranking) — deploying it silently downgrades you.
+Build the image from this repo instead; it takes one command.
 
----
-
-# 👤 For Users
-
-## Quick start
+## Quick start (compose, recommended)
 
 ```bash
-docker run -d \
-  -p 20127:20127 \
-  -v "$HOME/.9router:/app/data" \
-  -e DATA_DIR=/app/data \
-  --name 9router \
-  decolua/9router:latest
+git clone https://github.com/giienew/9router-pro.git
+cd 9router-pro
+cp .env.example .env   # set INITIAL_PASSWORD for the first login
+docker compose up -d --build
 ```
 
 App listens on port `20127`. Open: http://localhost:20127
 
+The compose file builds locally (`9router-pro:local`), health-checks
+`/api/health`, caps log rotation (10 MB × 3), and stores data in the
+`9router-data` volume (`DATA_DIR=/app/data`).
+
+## Quick start (plain docker)
+
+```bash
+docker build -t 9router-pro .
+docker run -d \
+  -p 20127:20127 \
+  -v 9router-data:/app/data \
+  -e DATA_DIR=/app/data \
+  -e INITIAL_PASSWORD=change-me \
+  --name 9router-pro \
+  9router-pro
+```
+
 ## Manage container
 
 ```bash
-docker logs -f 9router        # view logs
-docker stop 9router           # stop
-docker start 9router          # start again
-docker rm -f 9router          # remove
+docker logs -f 9router-pro    # view logs
+docker stop 9router-pro       # stop
+docker start 9router-pro      # start again
+docker rm -f 9router-pro      # remove (data volume survives)
 ```
 
 ## Data persistence
 
-```bash
--v "$HOME/.9router:/app/data" \
--e DATA_DIR=/app/data
-```
-
-Without `DATA_DIR`, the app falls back to `~/.9router/` (macOS/Linux) or `%APPDATA%\9router\` (Windows). In the container, `DATA_DIR=/app/data` makes the bind mount work.
-
-Data layout under `$DATA_DIR/`:
+Data lives under `$DATA_DIR/` (`/app/data` in the container):
 
 ```text
 $DATA_DIR/
-├── db/
-│   ├── data.sqlite       # main SQLite database
-│   └── backups/          # auto backups
-└── ...                   # certs, logs, runtime configs
+├── db/data.sqlite   # main SQLite database
+└── ...              # generated secret files (0600), certs, logs
 ```
 
-Host path: `$HOME/.9router/db/data.sqlite`
-Container path: `/app/data/db/data.sqlite`
+Back up the volume (or use the dashboard backup) before upgrading. The
+generated secret files in the data dir (`credential-key`, `jwt-secret`,
+`api-key-secret`, `machine-id-salt`) are part of your install — losing them
+means encrypted credentials and existing API keys stop validating.
 
 ## Optional env vars
 
-```bash
-docker run -d \
-  -p 20127:20127 \
-  -v "$HOME/.9router:/app/data" \
-  -e DATA_DIR=/app/data \
-  -e PORT=20127 \
-  -e HOSTNAME=0.0.0.0 \
-  -e DEBUG=true \
-  --name 9router \
-  decolua/9router:latest
-```
+- `INITIAL_PASSWORD` — first-login password on a fresh install (change it
+  in the dashboard after logging in). Also a recovery path for a pending
+  reset-default password.
+- `PRO_CREDENTIAL_KEY` — 32-byte hex/base64 key for at-rest credential
+  encryption. If unset, one is auto-generated into `$DATA_DIR/credential-key`
+  (mode 0600). Setting it explicitly is recommended if you move data dirs.
+- `PORT`, `HOSTNAME`, `DATA_DIR` — as usual.
+- `HEADROOM_URL` — only if you run the optional Headroom sidecar below.
 
 ## Optional Headroom sidecar
 
-The 9Router image does not bundle Python or Headroom. To use Headroom in Docker, run it as a separate service and point 9Router at that proxy:
+Headroom is a third-party token-saver proxy; it is not required for
+routing and is **not** in the default compose stack. To use it, uncomment
+the `headroom` service and the `HEADROOM_URL` line in `docker-compose.yml`,
+then enable it in the dashboard (`Endpoint` → `Token Saver` → `Headroom`).
 
-```yaml
-services:
-  9router:
-    image: decolua/9router:latest
-    ports:
-      - "20127:20127"
-    volumes:
-      - "$HOME/.9router:/app/data"
-    environment:
-      DATA_DIR: /app/data
-      HEADROOM_URL: http://headroom:8787
-    depends_on:
-      - headroom
-
-  headroom:
-    image: ghcr.io/chopratejas/headroom:latest
-    ports:
-      - "8787:8787"
-```
-
-In the dashboard, open `Endpoint` → `Token Saver` → `Headroom`, confirm the URL is `http://headroom:8787`, recheck status, then enable Headroom.
-
-If Headroom runs on the Docker host instead of as a sidecar, use `http://host.docker.internal:8787` on macOS/Windows. On Linux, add `--add-host=host.docker.internal:host-gateway` or the equivalent compose `extra_hosts` entry.
-
-## Update to latest
+## Update
 
 ```bash
-docker pull decolua/9router:latest
-docker rm -f 9router
-# re-run the quick start command
+git pull
+docker compose up -d --build
 ```
 
-To pin a specific version instead of following `latest`, use a numbered image tag:
+Your data volume is untouched. Check the dashboard update banner / GitHub
+releases for the latest `v0.5.109-pro.N` version.
 
-```bash
-docker pull decolua/9router:0.5.81
-```
+## Build notes
 
----
-
-# 🛠 For Developers
-
-## Build image locally (test)
-
-```bash
-docker build -t 9router .
-
-docker run --rm -p 20127:20127 \
-  -v "$HOME/.9router:/app/data" \
-  -e DATA_DIR=/app/data \
-  9router
-```
-
-The Dockerfile uses the official Alpine and npm registries by default. Regional mirrors can be supplied when needed:
-
-```bash
-docker build \
-  --build-arg ALPINE_MIRROR=mirrors.aliyun.com \
-  --build-arg NPM_REGISTRY=https://registry.npmmirror.com/ \
-  -t 9router .
-```
-
-## Publish (automatic via CI)
-
-Push a Docker-safe semver git tag `vX.Y.Z` (or a prerelease such as `vX.Y.Z-rc.1`) → GitHub Actions builds `linux/amd64` and `linux/arm64` on native runners, health-checks each platform image, verifies the resulting manifest and `/api/health`, then publishes:
-
-- `ghcr.io/decolua/9router:X.Y.Z` + `:latest`
-- `decolua/9router:X.Y.Z` + `:latest`
-
-The `v` prefix is used only for the git tag; image tags omit it. A stable tag push promotes `latest`, but a prerelease tag such as `vX.Y.Z-rc.1` publishes only its numbered image by default. Prereleases require an explicit manual `promote_latest` opt-in. Promotion happens only after both native platform builds, both platform health checks, manifest inspection, and the resolved-manifest smoke test succeed. A failed or timed-out platform build therefore cannot move `latest`.
-
-The workflow rejects SemVer build metadata such as `v1.2.3+build.7` because the `+` form is not a valid Docker image tag. The git tag and both `package.json` versions must match exactly.
-
-```bash
-# Use scripts/release.js (recommended)
-node scripts/release.js "Release title" "Notes"
-
-# Or manually
-git tag v0.5.81 && git push origin v0.5.81
-```
-
-To republish an existing tag, run the `Build and Push Docker Image` workflow manually and provide the exact tag, for example `v0.5.81`, in the `release_tag` input. Manual runs publish the numbered tag but leave `latest` unchanged by default:
-
-```text
-release_tag:     v0.5.81
-promote_latest:  false
-```
-
-The `promote_latest` checkbox is an explicit opt-in for changing `latest`. Use it when a deliberate rollback or recovery should make that version the current default:
-
-```text
-release_tag:     v0.5.75
-promote_latest:  true
-```
-
-Numbered image tags are mutable because a republish can replace their manifest. For a deployment that must be immutable, pin the image digest instead:
-
-```bash
-docker pull decolua/9router@sha256:<verified-digest>
-```
-
-The release workflow runs `/api/health` on each native `amd64` and `arm64` platform image before it uploads the digest artifact or assembles the multi-platform manifest. It then runs a second health check against the resolved version manifest before any requested `latest` promotion.
-
-During recovery, the selected tag remains the application source while the Dockerfile from the workflow revision is used, so an older tag can be rebuilt with the current publishing fixes.
-
-The workflow is tag-driven. Creating a git tag does not automatically create a GitHub Release, so the Releases page and the published package/image tags can be at different versions unless a maintainer creates a release separately.
-
-The upstream repository needs these repository secrets for Docker Hub publishing:
-
-- `DOCKERHUB_USERNAME`
-- `DOCKERHUB_TOKEN`
-
-GHCR publishing uses the workflow's `GITHUB_TOKEN` with package write permission. Forks can publish to their own GHCR namespace, but Docker Hub publication is restricted to the upstream `decolua/9router` repository.
-
-The optional repository variables `ALPINE_MIRROR` and `NPM_REGISTRY` can override the default package mirrors used by the CI Docker build.
-
-Workflow: `.github/workflows/docker-publish.yml`
+- Node `>=22.23.4` (`.nvmrc`, Dockerfile base `node:22.23.4-alpine`,
+  `engines` in both package.json files — `node:sqlite` needs ≥22.6).
+- Dependencies install with `npm ci` from the committed `package-lock.json`
+  (falls back to `npm install` if the lockfile is absent).
+- `APP_VERSION` build arg stamps the image label:
+  `docker build --build-arg APP_VERSION=0.5.109-pro.39 -t 9router-pro .`
+- Regional mirrors: `--build-arg ALPINE_MIRROR=... --build-arg NPM_REGISTRY=...`
+- The image carries a `HEALTHCHECK` against `/api/health` (503 when the DB
+  is down or a provider breaker is open).

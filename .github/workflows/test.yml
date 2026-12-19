@@ -1,0 +1,24 @@
+name: test
+
+on:
+  push:
+    branches: [master, "pro*-release"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies (lockfile)
+        run: npm ci
+      - name: Install test dependencies
+        run: npm --prefix tests ci || npm --prefix tests install
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test

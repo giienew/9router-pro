@@ -15,7 +15,7 @@
   [![License: MIT](https://img.shields.io/github/license/giienew/9router-pro?style=flat-square)](./LICENSE)
   [![Open issues](https://img.shields.io/github/issues/giienew/9router-pro?style=flat-square&logo=github)](https://github.com/giienew/9router-pro/issues)
   [![Last commit](https://img.shields.io/github/last-commit/giienew/9router-pro?style=flat-square&logo=github)](https://github.com/giienew/9router-pro/commits)
-  [![Node.js](https://img.shields.io/badge/node-%3E%3D20.18.1-brightgreen?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+  [![Node.js](https://img.shields.io/badge/node-%3E%3D22.23.4-brightgreen?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
   [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](https://github.com/giienew/9router-pro/pulls)
 
   Based on [9Router](https://github.com/decolua/9router) by decolua (MIT) — rebuilt as a Pro edition for selling API access, serving AI agents, and managing large key fleets.
@@ -23,6 +23,24 @@
   <img src="./images/pro-dashboard.png" alt="9Router Pro — Monitoring Dashboard" width="800"/>
 
 </div>
+
+## ⚖️ Pro vs the Go port (9router-go) — measured, honestly
+
+People ask if the Go rewrite ([9router-go](https://github.com/luqman-v1/9router-go) by luqman-v1) is simply "better". We benchmarked Pro (pro.33) against 9router-go v1.9.18 on the same box, against a copy of the same live database, in December 2026. Neither wins everything:
+
+| What was measured | 9router-go | 9Router Pro | Winner |
+|---|---|---|---|
+| Cold startup to healthy | ~104 ms | ~1,300 ms | **Go, ~12x** |
+| Idle memory | ~115 MB | ~147 MB bench / ~290 MB live with traffic | **Go** |
+| Real chat p50 (same upstream model) | 233–244 ms | 289–396 ms | **Go, ~20–40%** — but most of that time is the upstream provider, not the router |
+| `GET /v1/models` | 5.2 req/s, p50 876 ms | 129 req/s, p50 29 ms | **Pro, ~25x** (60 s model-list cache; Go refetches catalogs per request) |
+| Best trivial-endpoint throughput | ~2,450 req/s, RSS grew to ~357 MB after load | — | The "32K RPS / 42 MB" Go claim did **not** reproduce on our box |
+| Prompt Injection, per-key quotas/limits, Admin/spam ranking, encrypted-at-rest credentials | ❌ | ✅ | **Pro** (feature set, not speed) |
+| Single static binary, no Node runtime | ✅ | ❌ needs Node ≥22.23.4 | **Go** |
+
+**So which should you pick?** Pick **Go** if you want the smallest footprint, instant startup, and a single binary, and you don't need Pro's selling/agent features. Pick **Pro** if you sell API access or run agents: Prompt Injection, per-key quotas and rate limits, fleet fallback, Admin monitoring, and a much faster `/v1/models` for clients that poll it. For actual AI answer speed, the upstream provider dominates — the router language is a small part of the total either way.
+
+One migration warning: Go cannot use a Pro database as-is (different API-key hash columns, different credential vault key), so switching is a migration, not a binary swap. Full notes further down: [Pro vs the Go port — what we measured](#pro-nodejs-vs-the-go-port--what-we-measured).
 
 ## ✨ What's Pro
 
