@@ -126,6 +126,11 @@ A key that crosses a limit gets **HTTP 429 with a `Retry-After` header** and a m
 </p>
 
 <p align="center">
+  <img src="./images/pro-endpoint.png" alt="Endpoint and API keys" width="800"/>
+  <br/><em>Endpoint &amp; Key — local/tunnel/Tailscale endpoints, a copy-paste first request, and per-key quotas, limits, and live usage.</em>
+</p>
+
+<p align="center">
   <img src="./images/pro-usage.png" alt="Usage dashboard" width="800"/>
   <br/><em>Usage — request totals, latency, cached vs output tokens, and a live topology map of providers flowing through the router.</em>
 </p>
@@ -136,6 +141,11 @@ A key that crosses a limit gets **HTTP 429 with a `Retry-After` header** and a m
 </p>
 
 <p align="center">
+  <img src="./images/pro-combos.png" alt="Model combos with fallback" width="800"/>
+  <br/><em>Combos — group models under one name with a fallback strategy per combo, plus the Vision Adapter pool.</em>
+</p>
+
+<p align="center">
   <img src="./images/pro-prompt-injection.png" alt="Prompt Injection templates" width="800"/>
   <br/><em>Prompt Injection — built-in templates (Bawaan) as a compact mini grid; apply one to your own target yourself.</em>
 </p>
@@ -143,6 +153,11 @@ A key that crosses a limit gets **HTTP 429 with a `Retry-After` header** and a m
 <p align="center">
   <img src="./images/pro-chat-script.png" alt="Chat script injection editor" width="800"/>
   <br/><em>Chat script mode — scripted user/bot turns injected as a conversation that already happened.</em>
+</p>
+
+<p align="center">
+  <img src="./images/pro-admin.png" alt="Admin overview" width="800"/>
+  <br/><em>Admin — system status, request traffic, provider health, and per-key monitoring in one place.</em>
 </p>
 
 <p align="center">
