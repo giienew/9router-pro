@@ -21,7 +21,11 @@ describe("Antigravity strips the Claude Code billing header from system prompts"
   it("removes the header line prepended by Claude Code", () => {
     const text = systemTextSentToAntigravity(`${HEADER}\n\nYou are Claude Code, Anthropic's official CLI for Claude.`);
     expect(text).not.toContain("x-anthropic-billing-header");
-    expect(text).toContain("You are Claude Code, Anthropic's official CLI for Claude.");
+    // The Claude Code identity line is itself a fake-429 trigger upstream, so
+    // ANTIGRAVITY_PROMPT_REWRITES strips it and the executor prepends the
+    // official Antigravity identity instead.
+    expect(text).not.toContain("You are Claude Code");
+    expect(text).toContain("You are Antigravity Agent");
   });
 
   it("removes the header when it is not the first line", () => {

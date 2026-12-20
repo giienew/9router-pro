@@ -45,10 +45,22 @@ describe("resolveAwsRegion", () => {
 describe("KiroExecutor region guard", () => {
   const executor = new KiroExecutor();
 
-  it("keeps a valid non-default region spliced", () => {
+  // Since 6cbc8d2e (ori v0.6.3 port) only regions a service actually serves
+  // are spliced: q serves us-east-1/eu-central-1, codewhisperer us-east-1
+  // only. A valid-but-uncovered AWS region (eu-west-1) must not be spliced
+  // into a hostname that receives the bearer token.
+  it("splices a covered non-default region only into services that serve it", () => {
+    expect(executor.getOrderedBaseUrls({ providerSpecificData: { authMethod: "idc", region: "eu-central-1" } })).toEqual([
+      "https://q.eu-central-1.amazonaws.com/generateAssistantResponse",
+      CODEWHISPERER,
+      RUNTIME,
+    ]);
+  });
+
+  it("never splices a valid but uncovered region", () => {
     expect(executor.getOrderedBaseUrls({ providerSpecificData: { authMethod: "idc", region: "eu-west-1" } })).toEqual([
-      "https://q.eu-west-1.amazonaws.com/generateAssistantResponse",
-      "https://codewhisperer.eu-west-1.amazonaws.com/generateAssistantResponse",
+      Q,
+      CODEWHISPERER,
       RUNTIME,
     ]);
   });

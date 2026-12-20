@@ -37,9 +37,11 @@ describe("Kiro auth-aware endpoint routing", () => {
   });
 
   it("regionalizes AWS endpoints for IDC with Q first", () => {
-    expect(executor.getOrderedBaseUrls(credentials("idc", "eu-west-1"))).toEqual([
-      "https://q.eu-west-1.amazonaws.com/generateAssistantResponse",
-      "https://codewhisperer.eu-west-1.amazonaws.com/generateAssistantResponse",
+    // Only covered regions splice (6cbc8d2e): q serves eu-central-1,
+    // codewhisperer is us-east-1 only, so it stays on the default host.
+    expect(executor.getOrderedBaseUrls(credentials("idc", "eu-central-1"))).toEqual([
+      "https://q.eu-central-1.amazonaws.com/generateAssistantResponse",
+      CODEWHISPERER,
       RUNTIME,
     ]);
   });

@@ -154,7 +154,9 @@ describe("claude -> openai leg — markers reach cache-capable providers only", 
   });
 
   it("preserves markers end-to-end when the provider opts into preserveCacheControl", () => {
-    const openai = claudeToOpenAIRequest("m", claudeBody(), false);
+    // translator/index.js forwards the provider quirk as translationOptions;
+    // the leg only carries markers when that opt-in reaches it.
+    const openai = claudeToOpenAIRequest("m", claudeBody(), false, null, { preserveCacheControl: true });
     filterToOpenAIFormat(openai, { preserveCacheControl: true });
     const system = openai.messages.find((m) => m.role === "system");
     expect(system.content[0].cache_control).toEqual(CC);
@@ -173,7 +175,7 @@ describe("claude -> openai leg — markers reach cache-capable providers only", 
     const body = claudeBody();
     delete body.system[0].cache_control;
     delete body.messages[0].content[0].cache_control;
-    const openai = claudeToOpenAIRequest("m", body, false);
+    const openai = claudeToOpenAIRequest("m", body, false, null, { preserveCacheControl: true });
     filterToOpenAIFormat(openai, { preserveCacheControl: true });
     expect(JSON.stringify(openai)).not.toContain("cache_control");
   });

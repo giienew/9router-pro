@@ -200,6 +200,8 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
   // combo / client layers are the proper fallback. So the fresh-socket
   // retry is verified on the 502 path and on a non-timeout network error,
   // and a connect timeout is verified to fail fast instead of retrying.
+  // Explicit 20s timeouts: the dynamic base.js import alone takes >1.5s and
+  // exceeded the 5s default under parallel load, cascading into the next mock.
   it("BaseExecutor.execute sets forceFreshSocket=true when retrying after a 502", async () => {
     const fetchMock = vi.fn();
     vi.doMock("../../open-sse/utils/proxyFetch.js", () => ({ proxyAwareFetch: (...args) => fetchMock(...args) }));
@@ -226,7 +228,7 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][2]).toBeNull();
     expect(fetchMock.mock.calls[1][2]).toEqual({ forceFreshSocket: true });
-  });
+  }, 20_000);
 
   it("BaseExecutor.execute sets forceFreshSocket=true when retrying after a non-timeout network error", async () => {
     const fetchMock = vi.fn();
@@ -253,7 +255,7 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
     expect(out.response.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][2]).toEqual({ forceFreshSocket: true });
-  });
+  }, 20_000);
 
   it("BaseExecutor.execute fails fast on a connect timeout instead of retrying the same url", async () => {
     const fetchMock = vi.fn();
@@ -279,9 +281,9 @@ describe("undici keep-alive dead-socket protection & fresh-socket retry", () => 
       body: { messages: [] },
       stream: true,
       credentials: { apiKey: "nvapi-key" },
-    })).rejects.toThrow("fetch connect timeout");
+    })).rejects.toThrow("Upstream did not send response headers within 15 ms");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
+  }, 20_000);
 
   it("DefaultExecutor.transformRequest strips stream_options on non-streaming calls without mutating input body", async () => {
     const { DefaultExecutor } = await import("../../open-sse/executors/default.js");

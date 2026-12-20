@@ -1,7 +1,8 @@
 /**
  * Unit tests for open-sse/shared/commandCodeHeaders.js and its consumers.
  *
- * Target header set = command-code@1.88.5 buildCommandAuthHeaders():
+ * Target header set = command-code buildCommandAuthHeaders() (version pinned
+ * by the shared COMMAND_CODE_VERSION constant in the provider registry):
  * User-Agent "cli", x-command-code-version, x-cli-environment "production",
  * x-cli-surface "cli", x-taste-learning, x-project-slug = slugify(cwd), x-session-id.
  */
@@ -15,6 +16,7 @@ import {
   COMMAND_CODE_PROJECT_SLUG,
 } from "../../open-sse/shared/commandCodeHeaders.js";
 import { CommandCodeExecutor } from "../../open-sse/executors/commandcode.js";
+import { COMMAND_CODE_VERSION } from "../../open-sse/providers/registry/commandcode.js";
 import { openaiToCommandCodeRequest } from "../../open-sse/translator/request/openai-to-commandcode.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -61,7 +63,7 @@ describe("buildCommandCodeHeaders", () => {
     expect(h).toEqual({
       "Content-Type": "application/json",
       "User-Agent": "cli",
-      "x-command-code-version": "1.88.5",
+      "x-command-code-version": COMMAND_CODE_VERSION,
       "x-cli-environment": "production",
       "x-cli-surface": "cli",
       "x-taste-learning": "false",

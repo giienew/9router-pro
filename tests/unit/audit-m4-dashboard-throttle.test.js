@@ -1,15 +1,23 @@
 // Guards the M-4 dashboard throttle: a session gets its budgeted calls
 // per window, the next one is refused with a retry-after, and buckets are
 // isolated per IP + route.
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import {
   checkDashboardThrottle,
   dashboardThrottleResponse,
   __resetDashboardThrottle,
 } from "../../src/lib/auth/dashboardThrottle.js";
 
+// cf-connecting-ip counts only with custom-server peer proof (audit 6g);
+// without the token every request lands in the single "unknown" bucket.
+const OLD_PEER_TOKEN = process.env.NINEROUTER_PEER_TOKEN;
+process.env.NINEROUTER_PEER_TOKEN = "throttle-test-peer";
+afterAll(() => {
+  if (OLD_PEER_TOKEN === undefined) delete process.env.NINEROUTER_PEER_TOKEN;
+  else process.env.NINEROUTER_PEER_TOKEN = OLD_PEER_TOKEN;
+});
 function fakeRequest(ip) {
-  return { headers: new Headers({ "cf-connecting-ip": ip }) };
+  return { headers: new Headers({ "cf-connecting-ip": ip, "x-9r-peer-token": "throttle-test-peer" }) };
 }
 
 describe("checkDashboardThrottle", () => {
@@ -35,8 +43,10 @@ describe("checkDashboardThrottle", () => {
   });
 
   it("never throws on a malformed request", () => {
-    expect(checkDashboardThrottle(null, "models/test", 1)).toEqual({ allowed: true });
-    expect(checkDashboardThrottle({}, "models/test", 1)).toEqual({ allowed: true });
+    // Distinct routes: both malformed requests share the "unknown" IP
+    // bucket, so the same route at max 1 would legitimately block the 2nd.
+    expect(checkDashboardThrottle(null, "models/test-null", 1)).toEqual({ allowed: true });
+    expect(checkDashboardThrottle({}, "models/test-empty", 1)).toEqual({ allowed: true });
   });
 });
 

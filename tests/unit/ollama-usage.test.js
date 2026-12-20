@@ -202,7 +202,7 @@ describe("getUsageForProvider(ollama)", () => {
     });
   });
 
-  it("reports no limits when no known window is present", async () => {
+  it("reports missing quota data when no known window is present", async () => {
     proxyAwareFetch
       .mockResolvedValueOnce(jsonResponse({ activity: {}, limits: {} }))
       .mockResolvedValueOnce(jsonResponse({ Plan: "free" }));
@@ -213,7 +213,7 @@ describe("getUsageForProvider(ollama)", () => {
       providerSpecificData: {},
     });
 
-    expect(usage.message).toMatch(/no usage limits/i);
+    expect(usage.message).toMatch(/did not report quota data/i);
     expect(usage.quotas).toEqual({});
   });
 

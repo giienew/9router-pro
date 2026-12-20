@@ -266,7 +266,9 @@ describe("GET /api/admin/security — encryption counts come from raw rows", () 
     });
     const res = await securityGET();
     expect(res.status).toBe(200);
-    expect(res.body.encryption.configured).toBe(false);
+    // Since 32d62b93 an unset PRO_CREDENTIAL_KEY falls back to an
+    // auto-generated DATA_DIR credential-key, so encryption is configured.
+    expect(res.body.encryption.configured).toBe(true);
     expect(res.body.encryption.plaintext).toBe(1);
     expect(res.body.encryption.encrypted).toBe(1);
     expect(res.body.lockouts).toHaveLength(1);

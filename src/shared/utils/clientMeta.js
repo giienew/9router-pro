@@ -125,7 +125,11 @@ export function buildClientMeta(headers, apiKey) {
   return {
     clientIp: clientIpFromHeaders(headers),
     country: countryFromHeaders(headers),
-    apiKeyMasked: maskApiKey(apiKey),
+    // No key -> null, not maskApiKey's "********" placeholder (mask-never-empty
+    // is for key-record display): aggregateSpamRanking groups null under
+    // "local-no-key", and "********" would also collide with a hashed key
+    // whose mask has no last4.
+    apiKeyMasked: apiKey ? maskApiKey(apiKey) : null,
   };
 }
 

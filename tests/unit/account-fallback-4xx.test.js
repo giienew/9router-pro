@@ -63,11 +63,13 @@ describe("checkFallbackError — request-scoped vs account-scoped failures", () 
     // no credit wording, so the 402 status rule fires. Billing exhaustion
     // is account-wide and does not self-heal in minutes — a 2-minute lock
     // meant the router kept re-picking exhausted accounts.
+    // modelScoped: false since 6cbc8d2e (non-backoff rules always carry it;
+    // only the nvidia "degraded" rule sets it true).
     expect(checkFallbackError(402, "You need a subscription to access this API.")).toEqual({
-      shouldFallback: true, cooldownMs: 24 * 60 * 60 * 1000,
+      shouldFallback: true, cooldownMs: 24 * 60 * 60 * 1000, modelScoped: false,
     });
     expect(checkFallbackError(402, "Payment Required")).toEqual({
-      shouldFallback: true, cooldownMs: 24 * 60 * 60 * 1000,
+      shouldFallback: true, cooldownMs: 24 * 60 * 60 * 1000, modelScoped: false,
     });
   });
 

@@ -89,10 +89,17 @@ describe("(c) proxy-pool credential encryption", () => {
     expect(decryptProxyUrl("http://user:plain@h:8080")).toBe("http://user:plain@h:8080");
   });
 
-  it("without a key configured, storage stays plaintext (documented legacy fallback)", () => {
+  it("without an env key, the auto-generated file key still encrypts (32d62b93)", () => {
+    // PRO_CREDENTIAL_KEY unset no longer means plaintext: atRestCrypto
+    // auto-generates a DATA_DIR credential-key so fresh installs seal
+    // envelopes (copy/reveal used to 410). Legacy plaintext still decrypts
+    // as itself.
     delete process.env.PRO_CREDENTIAL_KEY;
     const url = "http://user:s3cret@h:8080";
-    expect(encryptProxyUrl(url)).toBe(url);
+    const enc = encryptProxyUrl(url);
+    expect(enc).not.toBe(url);
+    expect(enc).not.toContain("s3cret");
+    expect(decryptProxyUrl(enc)).toBe(url);
     expect(decryptProxyUrl(url)).toBe(url);
   });
 });
@@ -161,13 +168,12 @@ describe("(f) login lockout persists in the DB", () => {
     const ip = "203.0.113.7";
     for (let i = 0; i < 5; i++) m1.recordFail(ip);
     expect(m1.checkLock(ip).locked).toBe(true);
-    // Let the background DB init finish, then re-check so the memory entry
-    // is seeded into the DB before the simulated restart.
-    await new Promise((r) => setTimeout(r, 500));
-    expect(m1.checkLock(ip).locked).toBe(true);
-
+    // Await DB init (a fixed sleep raced it under parallel load), then
+    // re-check so the pre-init memory entry is seeded into the DB before
+    // the simulated restart.
     const driver = await import("../../src/lib/db/driver.js");
     const db = await driver.getAdapter();
+    expect(m1.checkLock(ip).locked).toBe(true);
     const row = db.get(`SELECT fails, lockUntil, lockLevel FROM loginLockouts WHERE ip = ?`, [ip]);
     expect(row).toBeTruthy();
     expect(row.lockLevel).toBe(1);

@@ -12,6 +12,7 @@
 import { describe, it, expect } from "vitest";
 import { injectReasoningContent } from "../../open-sse/utils/reasoningContentInjector.js";
 import { OpenCodeExecutor } from "../../open-sse/executors/opencode.js";
+import { DefaultExecutor } from "../../open-sse/executors/default.js";
 
 const assistantWithToolCall = {
   role: "assistant",
@@ -135,7 +136,8 @@ describe("injectReasoningContent — MiniMax thinking round-trip", () => {
   });
 
   it("DefaultExecutor transformRequest runs the injector for minimax", () => {
-    const { DefaultExecutor } = require("../../open-sse/executors/default.js");
+    // ESM import (top of file), not bare require: require bypasses the vitest
+    // "open-sse" alias, so the oauth constants chain fails to resolve.
     const executor = new DefaultExecutor("minimax");
     const out = executor.transformRequest(
       "MiniMax-M2.7",

@@ -17,7 +17,14 @@ jobs:
       - name: Install dependencies (lockfile)
         run: npm ci
       - name: Install test dependencies
-        run: npm --prefix tests ci || npm --prefix tests install
+        run: npm --prefix tests ci --legacy-peer-deps
+      # pro29 font-subset coverage check needs fontTools (+brotli for woff2);
+      # without it that test would silently skip in CI.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install fontTools (font subset test)
+        run: pip install fonttools brotli
       - name: Build
         run: npm run build
       - name: Test

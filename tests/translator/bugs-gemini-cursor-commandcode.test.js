@@ -45,9 +45,9 @@ describe("OpenAI → Cursor", () => {
 });
 
 describe("OpenAI → CommandCode", () => {
-  // openai-to-commandcode.js:53-57 — safeParseJson returns {} on bad JSON (args silently lost)
-  // KNOWN BUG
-  it.fails("malformed tool arguments are not silently emptied", () => {
+  // safeParseJson returns { raw } on bad JSON since 6cbc8d2e (was {} —
+  // args silently lost), so this is a plain regression test now.
+  it("malformed tool arguments are not silently emptied", () => {
     const out = O2CC({
       messages: [
         { role: "user", content: "go" },
@@ -59,7 +59,7 @@ describe("OpenAI → CommandCode", () => {
     });
     const asst = out.params.messages.find((m) => m.role === "assistant");
     const call = asst.content.find((b) => b.type === "tool-call");
-    expect(Object.keys(call.input).length, "arguments silently dropped to {}").toBeGreaterThan(0);
+    expect(call.input, "arguments silently dropped to {}").toEqual({ raw: "{bad" });
   });
 
   it("image content is preserved as native CommandCode image blocks", () => {

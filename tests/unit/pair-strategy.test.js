@@ -37,9 +37,12 @@ describe("resolveComboStrategy", () => {
     expect(await resolveComboStrategy("dpsk_un", TWO, { comboStrategy: "fusion" }, null)).toBe("fusion");
   });
 
-  it("rotates a pair despite the ambient global 'fallback' default", async () => {
+  it("rotates a pair under the ambient global 'auto' default, explicit 'fallback' pins it", async () => {
+    // P1-15 (7b9610ae): default is "auto" (pair rotates); an explicit
+    // global "fallback" means fallback everywhere, pairs included.
     state.modelPrompts = { dpsk_un: { enabled: true } };
-    expect(await resolveComboStrategy("dpsk_un", TWO, { comboStrategy: "fallback" }, null)).toBe("round-robin");
+    expect(await resolveComboStrategy("dpsk_un", TWO, { comboStrategy: "auto" }, null)).toBe("round-robin");
+    expect(await resolveComboStrategy("dpsk_un", TWO, { comboStrategy: "fallback" }, null)).toBe("fallback");
   });
 
   it("honors a per-combo 'fallback' pin over the pair default", async () => {

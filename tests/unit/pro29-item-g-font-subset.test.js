@@ -53,6 +53,10 @@ describe("font subset", () => {
       hasFontTools = false;
     }
     if (!hasFontTools) {
+      // Locally this is a soft skip (pip install fonttools brotli to run it);
+      // in CI the workflow installs fontTools, so a miss there is a real
+      // failure — never let the coverage check silently vanish from CI.
+      if (process.env.CI) throw new Error("fontTools missing in CI — subset coverage check cannot run");
       console.warn("fontTools not installed — skipping subset coverage check");
       return;
     }
