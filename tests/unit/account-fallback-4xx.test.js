@@ -51,10 +51,33 @@ describe("checkFallbackError — request-scoped vs account-scoped failures", () 
     });
   });
 
-  it("still falls back with backoff for a 402 credit error", () => {
-    // The credit text rule fires before the 402 status rule, as before.
+  it("parks a 402 credit error for the billing day, not 2s backoff", () => {
+    // Credit exhaustion does not refill in seconds; the generic text rule
+    // used to win over the 402 status rule and hand back rate-limit
+    // backoff, so the router kept re-picking a broke account.
     expect(checkFallbackError(402, "insufficient credits")).toEqual({
+      shouldFallback: true, cooldownMs: 24 * 60 * 60 * 1000, modelScoped: false,
+    });
+    expect(checkFallbackError(402, "Your credit balance is too low to access the API")).toEqual({
+      shouldFallback: true, cooldownMs: 24 * 60 * 60 * 1000, modelScoped: false,
+    });
+    // Same wording on a 429 is a throttle, not billing.
+    expect(checkFallbackError(429, "insufficient credit")).toEqual({
       shouldFallback: true, cooldownMs: 2000, newBackoffLevel: 1,
+    });
+  });
+
+  it("groq 413 rate_limit_exceeded earns backoff despite the 4xx short-circuit", () => {
+    // Groq TPM quota arrives as 413; 413 has no status rule, so generic
+    // text rules were dead behind the request-scoped short-circuit.
+    const body = JSON.stringify({ error: { code: "rate_limit_exceeded", message: "Request too large for model: tokens per minute (TPM) limit" } });
+    expect(checkFallbackError(413, body, 0, "groq")).toEqual({
+      shouldFallback: true, cooldownMs: 2000, newBackoffLevel: 1,
+    });
+    expect(checkFallbackError(413, "tokens per minute exceeded", 0, "groq").shouldFallback).toBe(true);
+    // Another provider's 413 stays request-scoped.
+    expect(checkFallbackError(413, body, 0, "dahl")).toEqual({
+      shouldFallback: false, cooldownMs: 0, requestScoped: true,
     });
   });
 

@@ -47,7 +47,8 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
   // blocks (e.g. an intl gateway block), not request problems.
   for (const rule of ERROR_RULES) {
     if (!rule.provider || rule.provider !== provider) continue;
-    if (rule.text && lowerError && lowerError.includes(rule.text)) return applyRule(rule, backoffLevel);
+    if (rule.text && lowerError && lowerError.includes(rule.text)
+        && (!rule.status || rule.status === status)) return applyRule(rule, backoffLevel);
   }
 
   // Request-scoped 4xx short-circuit BEFORE generic text rules: a 400
@@ -61,13 +62,12 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
 
   for (const rule of ERROR_RULES) {
     if (rule.provider && rule.provider !== provider) continue;
-    // Text-based rule: match substring in error message
-    if (rule.text && lowerError && lowerError.includes(rule.text)) {
-      return applyRule(rule, backoffLevel);
-    }
-
-    // Status-based rule: match HTTP status code
-    if (rule.status && rule.status === status) {
+    const textMatch = Boolean(rule.text && lowerError && lowerError.includes(rule.text));
+    const statusMatch = Boolean(rule.status && rule.status === status);
+    // A rule carrying both text and status requires both (e.g. 402 +
+    // "insufficient credit" is billing; the wording alone on a 429 is a
+    // throttle). Single-condition rules match on that condition.
+    if (rule.text && rule.status ? (textMatch && statusMatch) : (textMatch || statusMatch)) {
       return applyRule(rule, backoffLevel);
     }
   }
@@ -131,6 +131,7 @@ export function getEarliestRateLimitedUntil(accounts) {
 export function formatRetryAfter(rateLimitedUntil) {
   if (!rateLimitedUntil) return "";
   const diffMs = new Date(rateLimitedUntil).getTime() - Date.now();
+  if (!Number.isFinite(diffMs)) return "";
   if (diffMs <= 0) return "reset after 0s";
   const totalSec = Math.ceil(diffMs / 1000);
   const h = Math.floor(totalSec / 3600);
