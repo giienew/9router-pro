@@ -452,13 +452,13 @@ export class OpenCodeExecutor extends BaseExecutor {
   }
 
   // Hook called by BaseExecutor.tryRetry: classify a 429 before retrying.
-  // Quota 429s (a reset time is present) are NEVER retried — retrying
-  // burns the quota window and grows the reset delay. Only a 429 whose
-  // message says "overloaded" and carries no reset is a transient
-  // capacity blip: retry it with exponential backoff (registry base
-  // 800ms, doubling, capped at 4000ms, up to 8 attempts). Any other 429
-  // is vetoed (current behavior). Non-429 statuses defer to the
-  // configured delay (return null).
+  // Dormant while the registry sets 429 attempts: 0 (the outer
+  // account/combo loop owns 429 retries; an inner loop multiplied POSTs).
+  // Kept so re-enabling inner retries stays quota-safe: quota 429s (a
+  // reset time is present) are NEVER retried — retrying burns the quota
+  // window and grows the reset delay. Only a 429 whose message says
+  // "overloaded" and carries no reset is a transient capacity blip.
+  // Non-429 statuses defer to the configured delay (return null).
   async computeRetryDelay(response, attempt, delayMs) {
     if (!response || response.status !== 429) return null;
     let bodyText = "";

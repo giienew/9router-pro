@@ -155,3 +155,14 @@ describe("BaseExecutor.execute — retry sleep is cancellable on client abort", 
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("BaseExecutor.execute — opencode 429 single retry layer", () => {
+  it("registry attempts:0 means one POST for an overloaded 429, no inner loop", async () => {
+    const opencode = (await import("../../open-sse/providers/registry/opencode.js")).default;
+    const ex = makeExec({ baseUrl: "https://x/api", retry: opencode.transport.retry });
+    fetchMock.mockResolvedValue(res(429));
+    const out = await ex.execute({ model: "m", body: {}, stream: false, credentials: creds });
+    expect(out.response.status).toBe(429);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

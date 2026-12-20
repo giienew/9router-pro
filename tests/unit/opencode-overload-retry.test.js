@@ -1,6 +1,8 @@
-// OpenCode free-lane 429 classification (rival sweep 2026-11-12, upstream
-// 0.5.119 + XRouter): quota 429s are never retried, overloaded 429s retry
-// with exponential backoff (800ms base, doubling, capped 4000ms, 8 attempts).
+// OpenCode free-lane 429 classification: quota 429s are never retried.
+// The executor-level retry layer is OFF (registry attempts: 0) — the outer
+// account/combo loop already retries, and stacking an inner 8-attempt loop
+// multiplied into up to 72 POSTs per client request. The classification
+// hook stays quota-safe if inner retries are ever re-enabled.
 import { describe, it, expect } from "vitest";
 import { OpenCodeExecutor } from "../../open-sse/executors/opencode.js";
 import opencode from "../../open-sse/providers/registry/opencode.js";
@@ -16,8 +18,8 @@ function res(status, headers = {}, body = null) {
 describe("opencode computeRetryDelay hook (overload classification)", () => {
   const oc = new OpenCodeExecutor();
 
-  it("registry gives 429 eight attempts at 800ms base", () => {
-    expect(opencode.transport.retry["429"]).toEqual({ attempts: 8, delayMs: 800 });
+  it("registry disables executor-level 429 retry (outer loop owns it)", () => {
+    expect(opencode.transport.retry["429"].attempts).toBe(0);
   });
 
   it("vetoes quota 429s (resets_at present) — never retried", async () => {
