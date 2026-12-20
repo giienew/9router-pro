@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { EventEmitter } from "node:events";
 import os from "node:os";
 
@@ -131,6 +131,18 @@ async function runExecute(credentials = {}) {
 }
 
 describe("DevinCliExecutor ACP session/new", () => {
+  // The executor spreads process.env into the child; a runner-set
+  // XDG_CONFIG_HOME would leak in and break the "does not set
+  // XDG_CONFIG_HOME" assertion (the executor only sets it for MCP config).
+  const origXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  beforeEach(() => {
+    delete process.env.XDG_CONFIG_HOME;
+  });
+  afterEach(() => {
+    if (origXdgConfigHome === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = origXdgConfigHome;
+  });
+
   it("sends session/new with mcpServers as an array", async () => {
     const { child } = await runExecute();
     const writes = child.writes.map((w) => JSON.parse(w.trim()));

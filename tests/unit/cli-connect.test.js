@@ -195,9 +195,13 @@ describe("connect run()", () => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "9r-connect-run-"));
     vi.spyOn(os, "homedir").mockReturnValue(home);
     vi.spyOn(console, "log").mockImplementation(() => {});
+    // crushPath() honors XDG_CONFIG_HOME (set on the CI runner); without this
+    // crush writes outside the temp home and the ~/.config assertions miss.
+    vi.stubEnv("XDG_CONFIG_HOME", "");
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     fs.rmSync(home, { recursive: true, force: true });
   });
 

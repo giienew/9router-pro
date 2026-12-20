@@ -463,7 +463,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "X-CORE-VERSION": "<VERSION>",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
-    "X-PLATFORM-VERSION": "v24.22.1",
+    "X-PLATFORM-VERSION": "<VERSION>",
     "X-Title": "Cline",
   },
   "nonStream": {
@@ -476,7 +476,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "X-CORE-VERSION": "<VERSION>",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
-    "X-PLATFORM-VERSION": "v24.22.1",
+    "X-PLATFORM-VERSION": "<VERSION>",
     "X-Title": "Cline",
   },
   "oauth": {
@@ -490,7 +490,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "X-CORE-VERSION": "<VERSION>",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
-    "X-PLATFORM-VERSION": "v24.22.1",
+    "X-PLATFORM-VERSION": "<VERSION>",
     "X-Title": "Cline",
   },
 }
@@ -509,7 +509,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "X-CORE-VERSION": "<VERSION>",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
-    "X-PLATFORM-VERSION": "v24.22.1",
+    "X-PLATFORM-VERSION": "<VERSION>",
     "X-Title": "Cline",
   },
   "nonStream": {
@@ -522,7 +522,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "X-CORE-VERSION": "<VERSION>",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
-    "X-PLATFORM-VERSION": "v24.22.1",
+    "X-PLATFORM-VERSION": "<VERSION>",
     "X-Title": "Cline",
   },
   "oauth": {
@@ -536,7 +536,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "X-CORE-VERSION": "<VERSION>",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "linux",
-    "X-PLATFORM-VERSION": "v24.22.1",
+    "X-PLATFORM-VERSION": "<VERSION>",
     "X-Title": "Cline",
   },
 }

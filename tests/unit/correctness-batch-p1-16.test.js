@@ -60,15 +60,21 @@ describe("small-fleet rescue waits for lock expiry", () => {
       provider: "dahl", authType: "apiKey", name: "dahl-rescue",
       apiKey: "k-rescue",
     });
+    // Lock long enough that DB reads under CI load cannot consume it before
+    // the availability check (a 150ms lock expired mid-setup there, so the
+    // pick returned instantly and the elapsed assertion flaked). With a 2s
+    // lock, elapsed from t0 is ~2s whether the rescue waits the remainder
+    // or slow reads outlast the lock — either way the account is served
+    // only after the lock lifts, which is the behavior under test.
     await db.updateProviderConnection(conn.id, {
-      "modelLock_probe-model": new Date(Date.now() + 150).toISOString(),
+      "modelLock_probe-model": new Date(Date.now() + 2000).toISOString(),
     });
     const t0 = Date.now();
     const picked = await auth.getProviderCredentials("dahl", null, "probe-model");
     const elapsed = Date.now() - t0;
     expect(picked?.connectionId).toBe(conn.id);
-    expect(elapsed).toBeGreaterThanOrEqual(120);
-  });
+    expect(elapsed).toBeGreaterThanOrEqual(1000);
+  }, 15_000);
 
   it("does not wait out a lock beyond the rescue gate", async () => {
     const conns = await db.getProviderConnections({ provider: "dahl" });
@@ -80,8 +86,10 @@ describe("small-fleet rescue waits for lock expiry", () => {
     const picked = await auth.getProviderCredentials("dahl", null, "probe-model");
     const elapsed = Date.now() - t0;
     expect(picked?.allRateLimited).toBe(true);
-    expect(elapsed).toBeLessThan(5000);
-  });
+    // Well under the 60s lock (and the 45s rescue gate): proves it did not
+    // wait the lock out, with headroom for slow DB reads under CI load.
+    expect(elapsed).toBeLessThan(20_000);
+  }, 30_000);
 });
 
 describe("variant migration skips leftovers-only remainders", () => {

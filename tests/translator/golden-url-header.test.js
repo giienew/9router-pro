@@ -34,6 +34,10 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 // (pro.32 → pro.38) without any header-shape change. Normalize it like the
 // UUIDs above — header presence/shape stays asserted, the bump does not.
 const APP_VERSION_RE = /\b\d+\.\d+\.\d+-pro\.\d+\b/g;
+// Node runtime version (cline X-PLATFORM-VERSION = process.version) differs
+// per machine: snapshot was taken on v24, CI runner is v22 (.nvmrc). Replace
+// the exact runtime string only — hardcoded impersonation versions in other
+// headers (e.g. X-Stainless-Runtime-Version) stay locked by the snapshot.
 
 // Sanitize header: khử token + field thời gian động (kimi X-Msh-Device-Id) để snapshot ổn định.
 function sanitize(headers) {
@@ -45,6 +49,7 @@ function sanitize(headers) {
           .replace(/sk-test-APIKEY|tok-test-ACCESS/g, "<CRED>")
           .replace(/kimi-\d{10,}/g, "kimi-<TS>")
           .replace(UUID_RE, "<UUID>")
+          .replaceAll(process.version, "<VERSION>")
           .replace(APP_VERSION_RE, "<VERSION>")
       : v;
   }

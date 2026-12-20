@@ -25,6 +25,11 @@ jobs:
           python-version: "3.12"
       - name: Install fontTools (font subset test)
         run: pip install fonttools brotli
+      # STT tests (codex-stt-transport, codex-stt-persisted-refresh,
+      # gemini-live-stt) transcode audio via a spawned ffmpeg; the runner
+      # image does not ship it, so those tests fail with ENOENT in CI.
+      - name: Install ffmpeg (STT tests)
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Build
         run: npm run build
       - name: Test
