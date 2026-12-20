@@ -87,12 +87,14 @@ releases for the latest `v0.5.109-pro.N` version.
 
 ## Build notes
 
-- Node `>=22.23.4` (`.nvmrc`, Dockerfile base `node:22.23.4-alpine`,
+- Node `>=22.23.4` (`.nvmrc`, Dockerfile base `node:22.23.4-slim`,
   `engines` in both package.json files — `node:sqlite` needs ≥22.6).
+  glibc/slim, not Alpine: the lockfile pins only `*-linux-x64-gnu` native
+  bindings, so a musl build fails in `next build` (lightningcss).
 - Dependencies install with `npm ci` from the committed `package-lock.json`
   (falls back to `npm install` if the lockfile is absent).
 - `APP_VERSION` build arg stamps the image label:
   `docker build --build-arg APP_VERSION=0.5.109-pro.39 -t 9router-pro .`
-- Regional mirrors: `--build-arg ALPINE_MIRROR=... --build-arg NPM_REGISTRY=...`
+- Regional mirror: `--build-arg NPM_REGISTRY=...`
 - The image carries a `HEALTHCHECK` against `/api/health` (503 when the DB
   is down or a provider breaker is open).

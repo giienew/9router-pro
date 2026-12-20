@@ -34,3 +34,14 @@ jobs:
         run: npm run build
       - name: Test
         run: npm test
+
+  # Easypanel/Docker users build from the Dockerfile; pro.40 shipped an
+  # Alpine base whose musl build died on lightningcss because the lockfile
+  # only pins gnu native bindings. Build the image in CI so that path can
+  # never silently break again.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build -t 9router-pro:ci .

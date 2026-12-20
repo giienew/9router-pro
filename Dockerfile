@@ -1,23 +1,22 @@
 # syntax=docker/dockerfile:1.7
-ARG NODE_IMAGE=node:22.23.4-alpine
-ARG ALPINE_MIRROR=dl-cdn.alpinelinux.org
+# glibc (slim), NOT alpine/musl: package-lock.json is generated on glibc and
+# pins only *-linux-x64-gnu native bindings (lightningcss, @tailwindcss/oxide,
+# @next/swc, @wreq-js/binding). `npm ci` on musl therefore never installs the
+# musl variants and `next build` dies with
+# "Cannot find module '../lightningcss.linux-x64-musl.node'" (Easypanel pro.40).
+ARG NODE_IMAGE=node:22.23.4-slim
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 ARG APP_VERSION=unknown
 
 FROM ${NODE_IMAGE} AS base
-ARG ALPINE_MIRROR
 WORKDIR /app
-
-# Use the official Alpine mirror by default. A repository variable/build arg can
-# override it for environments that require a regional mirror.
-RUN if [ "$ALPINE_MIRROR" != "dl-cdn.alpinelinux.org" ]; then \
-      sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories; \
-    fi
 
 FROM base AS builder
 ARG NPM_REGISTRY
 
-RUN apk add --no-cache python3 make g++ linux-headers
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3 make g++ ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json* ./
 RUN --mount=type=cache,target=/root/.npm \
@@ -41,13 +40,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM ${NODE_IMAGE} AS runner
-ARG ALPINE_MIRROR
 ARG APP_VERSION
 WORKDIR /app
-
-RUN if [ "$ALPINE_MIRROR" != "dl-cdn.alpinelinux.org" ]; then \
-      sed -i "s|dl-cdn.alpinelinux.org|${ALPINE_MIRROR}|g" /etc/apk/repositories; \
-    fi
 
 LABEL org.opencontainers.image.title="9router-pro" \
       org.opencontainers.image.version="${APP_VERSION}"
@@ -79,11 +73,13 @@ RUN mkdir -p /app/data && chown -R node:node /app && \
   mkdir -p /app/data-home && chown node:node /app/data-home && \
   ln -sf /app/data-home /root/.9router 2>/dev/null || true
 
-# Avoid a full distribution upgrade in the runtime image. It makes builds less
-# reproducible and is unrelated to installing the runtime entrypoint helper.
-RUN apk add --no-cache su-exec ffmpeg && \
-  printf '#!/bin/sh\nchown -R node:node /app/data /app/data-home 2>/dev/null\nexec su-exec node "$@"\n' > /entrypoint.sh && \
-  chmod +x /entrypoint.sh
+# gosu = su-exec equivalent for the entrypoint privilege drop; wget for the
+# healthcheck (slim ships neither).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gosu ffmpeg wget ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && printf '#!/bin/sh\nchown -R node:node /app/data /app/data-home 2>/dev/null\nexec gosu node "$@"\n' > /entrypoint.sh \
+    && chmod +x /entrypoint.sh
 
 EXPOSE 20127
 
