@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiErrorResponse } from "@/lib/apiError";
 import { ensurePasswordReady, setFirstRunPassword } from "@/lib/auth/dashboardSession";
+import { isLocalRequest } from "@/dashboardGuard";
 
 // This API route is called automatically to initialize app
 export async function GET() {
@@ -17,6 +18,15 @@ export async function GET() {
 // Once a password exists, every further call is refused with 409, so this
 // endpoint can never change or overwrite a set password.
 export async function POST(request) {
+  // First-run claim is local-only: a fresh install exposed to the internet
+  // must not be claimable by whoever scans it first. Remote installs set
+  // INITIAL_PASSWORD instead.
+  if (!isLocalRequest(request)) {
+    return NextResponse.json(
+      { error: "First-run setup is local-only. Set INITIAL_PASSWORD and restart for remote installs." },
+      { status: 403 }
+    );
+  }
   try {
     const body = await request.json().catch(() => ({}));
     const password = body?.password ?? body?.newPassword;

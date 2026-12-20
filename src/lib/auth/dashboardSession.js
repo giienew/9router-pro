@@ -134,7 +134,9 @@ let warnedInitialPasswordIgnored = false;
 export async function ensurePasswordReady() {
   const settings = await getSettings();
   const stored = settings?.password;
-  const initial = process.env.INITIAL_PASSWORD;
+  const rawInitial = process.env.INITIAL_PASSWORD;
+  // A copied .env.example placeholder must never become a real password.
+  const initial = rawInitial && !["change-me-to-a-strong-password","your-password","changeme","change-me","password"].includes(rawInitial.trim().toLowerCase()) ? rawInitial : undefined;
   const hasInitial = typeof initial === "string" && initial.length > 0;
   if (stored && isBcryptHash(stored)) {
     if (hasInitial && isDefaultPasswordPending(settings)) {
@@ -176,6 +178,7 @@ const PLACEHOLDER_JWT_SECRETS = new Set([
   "jwt-secret",
   "secret",
   "changeme",
+  "change-me",
 ]);
 
 function loadJwtSecret() {
