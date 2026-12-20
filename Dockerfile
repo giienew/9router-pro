@@ -87,7 +87,7 @@ EXPOSE 20127
 # 20127 healthcheck then always fails and Swarm restart-loops the service
 # ("Service is not reachable", pro.40 Easypanel report).
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD-SHELL wget -qO- "http://127.0.0.1:${PORT:-20127}/api/health" || exit 1
+  CMD wget -qO- "http://127.0.0.1:${PORT:-20127}/api/health" || exit 1
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["node", "custom-server.js"]
