@@ -22,37 +22,37 @@ const inter = Inter({
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   weight: ["600", "700"],
-  variable: "--font-grotesk",
+  preload: false, variable: "--font-grotesk",
 });
 const playfair = Playfair_Display({
   subsets: ["latin"],
   weight: ["600", "700"],
-  variable: "--font-playfair",
+  preload: false, variable: "--font-playfair",
 });
 const pacifico = Pacifico({
   subsets: ["latin"],
   weight: ["400"],
-  variable: "--font-pacifico",
+  preload: false, variable: "--font-pacifico",
 });
 // The full display-name font set (see shared/constants/nameStyles.js).
-const poppins = Poppins({ subsets: ["latin"], weight: ["600"], variable: "--font-poppins" });
-const montserrat = Montserrat({ subsets: ["latin"], weight: ["700"], variable: "--font-montserrat" });
-const bebas = Bebas_Neue({ subsets: ["latin"], weight: ["400"], variable: "--font-bebas" });
-const anton = Anton({ subsets: ["latin"], weight: ["400"], variable: "--font-anton" });
-const orbitron = Orbitron({ subsets: ["latin"], weight: ["600"], variable: "--font-orbitron" });
-const lobster = Lobster({ subsets: ["latin"], weight: ["400"], variable: "--font-lobster" });
-const bangers = Bangers({ subsets: ["latin"], weight: ["400"], variable: "--font-bangers" });
-const zilla = Zilla_Slab({ subsets: ["latin"], weight: ["600"], variable: "--font-zilla" });
-const vibes = Great_Vibes({ subsets: ["latin"], weight: ["400"], variable: "--font-vibes" });
-const caveat = Caveat({ subsets: ["latin"], weight: ["600"], variable: "--font-caveat" });
-const jetbrains = JetBrains_Mono({ subsets: ["latin"], weight: ["600"], variable: "--font-jetbrains" });
-const special = Special_Elite({ subsets: ["latin"], weight: ["400"], variable: "--font-special" });
-const pixel = Press_Start_2P({ subsets: ["latin"], weight: ["400"], variable: "--font-pixel" });
-const audiowide = Audiowide({ subsets: ["latin"], weight: ["400"], variable: "--font-audiowide" });
-const monoton = Monoton({ subsets: ["latin"], weight: ["400"], variable: "--font-monoton" });
-const glitch = Rubik_Glitch({ subsets: ["latin"], weight: ["400"], variable: "--font-glitch" });
-const michroma = Michroma({ subsets: ["latin"], weight: ["400"], variable: "--font-michroma" });
-const vt323 = VT323({ subsets: ["latin"], weight: ["400"], variable: "--font-vt323" });
+const poppins = Poppins({ subsets: ["latin"], weight: ["600"], preload: false, variable: "--font-poppins" });
+const montserrat = Montserrat({ subsets: ["latin"], weight: ["700"], preload: false, variable: "--font-montserrat" });
+const bebas = Bebas_Neue({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-bebas" });
+const anton = Anton({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-anton" });
+const orbitron = Orbitron({ subsets: ["latin"], weight: ["600"], preload: false, variable: "--font-orbitron" });
+const lobster = Lobster({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-lobster" });
+const bangers = Bangers({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-bangers" });
+const zilla = Zilla_Slab({ subsets: ["latin"], weight: ["600"], preload: false, variable: "--font-zilla" });
+const vibes = Great_Vibes({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-vibes" });
+const caveat = Caveat({ subsets: ["latin"], weight: ["600"], preload: false, variable: "--font-caveat" });
+const jetbrains = JetBrains_Mono({ subsets: ["latin"], weight: ["600"], preload: false, variable: "--font-jetbrains" });
+const special = Special_Elite({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-special" });
+const pixel = Press_Start_2P({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-pixel" });
+const audiowide = Audiowide({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-audiowide" });
+const monoton = Monoton({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-monoton" });
+const glitch = Rubik_Glitch({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-glitch" });
+const michroma = Michroma({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-michroma" });
+const vt323 = VT323({ subsets: ["latin"], weight: ["400"], preload: false, variable: "--font-vt323" });
 
 // Body font following the reference image: rounded geometric sans.
 const nunito = Nunito({

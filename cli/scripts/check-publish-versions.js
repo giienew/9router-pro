@@ -44,9 +44,10 @@ function findJunk(dir, hits = []) {
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "tests" && dir === path.join(cliDir, "app")) hits.push(full);
+      if (entry.name === ".build-home" || entry.name === ".9router") hits.push(full);
+      else if (entry.name === "tests" && dir === path.join(cliDir, "app")) hits.push(full);
       else if (entry.name !== "node_modules") findJunk(full, hits);
-    } else if (entry.name.endsWith(".tgz")) {
+    } else if (entry.name.endsWith(".tgz") || ["jwt-secret","machine-id","machine-id-salt","credential-key","api-key-secret"].includes(entry.name)) {
       hits.push(full);
     }
   }

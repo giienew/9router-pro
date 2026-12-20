@@ -170,8 +170,19 @@ export async function ensurePasswordReady() {
   return settings;
 }
 
+const PLACEHOLDER_JWT_SECRETS = new Set([
+  "change-me-to-a-long-random-secret",
+  "your-jwt-secret",
+  "jwt-secret",
+  "secret",
+  "changeme",
+]);
+
 function loadJwtSecret() {
-  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  const envSecret = process.env.JWT_SECRET?.trim();
+  // A copied .env.example placeholder is public knowledge — never sign with
+  // it; fall through to the generated per-install secret instead.
+  if (envSecret && !PLACEHOLDER_JWT_SECRETS.has(envSecret.toLowerCase())) return envSecret;
   const file = path.join(DATA_DIR, "jwt-secret");
   try {
     return fs.readFileSync(file, "utf8").trim();
