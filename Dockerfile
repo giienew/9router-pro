@@ -78,13 +78,16 @@ RUN mkdir -p /app/data && chown -R node:node /app && \
 RUN apt-get update && apt-get install -y --no-install-recommends \
       gosu ffmpeg wget ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && printf '#!/bin/sh\nchown -R node:node /app/data /app/data-home 2>/dev/null\nexec gosu node "$@"\n' > /entrypoint.sh \
+    && printf '#!/bin/sh\nmkdir -p "${DATA_DIR:-/app/data}" /app/data-home 2>/dev/null\nchown -R node:node "${DATA_DIR:-/app/data}" /app/data-home 2>/dev/null\nexec gosu node "$@"\n' > /entrypoint.sh \
     && chmod +x /entrypoint.sh
 
 EXPOSE 20127
 
+# Shell form so ${PORT} expands: Easypanel overrides PORT=80, a hardcoded
+# 20127 healthcheck then always fails and Swarm restart-loops the service
+# ("Service is not reachable", pro.40 Easypanel report).
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:20127/api/health || exit 1
+  CMD-SHELL wget -qO- "http://127.0.0.1:${PORT:-20127}/api/health" || exit 1
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["node", "custom-server.js"]

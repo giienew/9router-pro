@@ -45,3 +45,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Docker image
         run: docker build -t 9router-pro:ci .
+      # Run it the Easypanel way (PORT=80, custom DATA_DIR on a fresh
+      # root-owned volume) and require the image HEALTHCHECK to go
+      # healthy: a hardcoded-port healthcheck restart-looped pro.40 there.
+      - name: Run container (Easypanel shape) and wait healthy
+        run: |
+          docker volume create 9r-data
+          docker run -d --name 9r-ci -e PORT=80 -e DATA_DIR=/app/datalive \
+            -v 9r-data:/app/datalive 9router-pro:ci
+          for i in $(seq 1 36); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' 9r-ci)
+            echo "health=$status"
+            [ "$status" = healthy ] && break
+            [ "$status" = unhealthy ] && { docker logs 9r-ci; exit 1; }
+            sleep 5
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' 9r-ci)" = healthy ]
+          docker exec 9r-ci wget -qO- http://127.0.0.1:80/api/health
+          [ "$(docker inspect -f '{{.RestartCount}}' 9r-ci)" = 0 ]
