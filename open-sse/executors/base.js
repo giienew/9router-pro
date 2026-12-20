@@ -113,6 +113,8 @@ export class BaseExecutor {
     const tryRetry = async (urlIndex, statusKey, reason, response = null) => {
       const { attempts, delayMs } = resolveRetryEntry(retryConfig[statusKey]);
       if (attempts <= 0 || retryAttemptsByUrl[urlIndex] >= attempts) return false;
+      // Client already gone — a retry would fire into a dead request.
+      if (signal?.aborted) return false;
       // Hook: subclass may derive delay from the response (headers/body). null → skip retry, use fallback.
       let waitMs = delayMs;
       if (response && this.computeRetryDelay) {
@@ -122,8 +124,23 @@ export class BaseExecutor {
       }
       retryAttemptsByUrl[urlIndex]++;
       log?.debug?.("RETRY", `${reason} retry ${retryAttemptsByUrl[urlIndex]}/${attempts} after ${waitMs / 1000}s`);
-      await new Promise(resolve => setTimeout(resolve, waitMs));
-      return true;
+      // Cancellable sleep: if the client disconnects mid-wait, wake now and
+      // skip the retry instead of holding the request (and its slot) for
+      // the full delay, then firing upstream for nobody.
+      return await new Promise(resolve => {
+        if (!signal || typeof signal.addEventListener !== "function") {
+          setTimeout(() => resolve(true), waitMs);
+          return;
+        }
+        if (signal.aborted) { resolve(false); return; }
+        let timer = null;
+        const onAbort = () => { clearTimeout(timer); resolve(false); };
+        timer = setTimeout(() => {
+          signal.removeEventListener("abort", onAbort);
+          resolve(true);
+        }, waitMs);
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
     };
 
     for (let urlIndex = 0; urlIndex < fallbackCount; urlIndex++) {
@@ -187,7 +204,7 @@ export class BaseExecutor {
           continue;
         }
 
-        if (retryAllowed && this.shouldRetry(response.status, urlIndex)) {
+        if (retryAllowed && !signal?.aborted && this.shouldRetry(response.status, urlIndex)) {
           log?.debug?.("RETRY", `${response.status} on ${url}, trying fallback ${urlIndex + 1}`);
           lastStatus = response.status;
           continue;
@@ -224,7 +241,7 @@ export class BaseExecutor {
           continue;
         }
 
-        if (urlIndex + 1 < fallbackCount) {
+        if (urlIndex + 1 < fallbackCount && !signal?.aborted) {
           log?.debug?.("RETRY", `Error on ${url}, trying fallback ${urlIndex + 1}`);
           continue;
         }

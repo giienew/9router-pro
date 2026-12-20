@@ -105,3 +105,53 @@ describe("BaseExecutor.execute — computeRetryDelay hook veto", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("BaseExecutor.execute — retry sleep is cancellable on client abort", () => {
+  it("wakes immediately and skips the retry when the client aborts mid-sleep", async () => {
+    const ex = makeExec({ baseUrl: "https://x/api", retry: { 502: { attempts: 3, delayMs: 60000 } } });
+    fetchMock.mockResolvedValue(res(502));
+    const ctrl = new AbortController();
+    const t0 = Date.now();
+    const pending = ex.execute({ model: "m", body: {}, stream: false, credentials: creds, signal: ctrl.signal });
+    // Let the first 502 land and the retry sleep start, then disconnect.
+    await new Promise(r => setTimeout(r, 30));
+    ctrl.abort();
+    const out = await pending;
+    expect(Date.now() - t0).toBeLessThan(5000);
+    // No second upstream call for a dead client; the 502 goes back as-is.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(out.response.status).toBe(502);
+  });
+
+  it("does not retry at all when the signal is already aborted", async () => {
+    const ex = makeExec({ baseUrl: "https://x/api", retry: { 502: { attempts: 3, delayMs: 60000 } } });
+    const ctrl = new AbortController();
+    fetchMock.mockImplementation(async () => { ctrl.abort(); return res(502); });
+    const t0 = Date.now();
+    const out = await ex.execute({ model: "m", body: {}, stream: false, credentials: creds, signal: ctrl.signal });
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(out.response.status).toBe(502);
+  });
+
+  it("aborting mid-sleep after a network error throws the original error, no retry", async () => {
+    const ex = makeExec({ baseUrl: "https://x/api", retry: { 502: { attempts: 3, delayMs: 60000 } } });
+    fetchMock.mockImplementationOnce(async () => { throw new Error("ECONNRESET"); });
+    const ctrl = new AbortController();
+    const pending = ex.execute({ model: "m", body: {}, stream: false, credentials: creds, signal: ctrl.signal });
+    const assertion = expect(pending).rejects.toThrow("ECONNRESET");
+    await new Promise(r => setTimeout(r, 30));
+    ctrl.abort();
+    await assertion;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("still retries normally when the signal never aborts", async () => {
+    const ex = makeExec({ baseUrl: "https://x/api", retry: { 502: { attempts: 2, delayMs: 10 } } });
+    fetchMock.mockResolvedValueOnce(res(502)).mockResolvedValueOnce(res(200));
+    const ctrl = new AbortController();
+    const out = await ex.execute({ model: "m", body: {}, stream: false, credentials: creds, signal: ctrl.signal });
+    expect(out.response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
