@@ -142,6 +142,12 @@ const COOLDOWN = {
   // full day instead. A successful call (credit restored) still clears the
   // state immediately via clearAccountError.
   billing: 24 * 60 * 60 * 1000,
+  // Quota fully exhausted (daily/free allowance spent, credits gone) is not
+  // a throttle: nothing refills within the rate-limit backoff window
+  // (<=5 min), so re-picking the account every few minutes just burns
+  // rotation slots on a certain 429. Park it for an hour; a success after
+  // the window (or a manual reset) clears the state as usual.
+  quotaExhausted: 3600000,
 };
 
 /**
@@ -165,6 +171,15 @@ export const ERROR_RULES = [
   { text: "no credentials",           cooldownMs: COOLDOWN.long },
   { text: "request not allowed",      cooldownMs: COOLDOWN.short },
   { text: "improperly formed request", cooldownMs: COOLDOWN.long },
+  // Exhausted-quota wording parks for an hour (COOLDOWN.quotaExhausted).
+  // Must precede the generic backoff rules below: "daily quota exceeded"
+  // contains "quota exceeded", and exhausted-credit bodies often also say
+  // "rate limit" — matching those first would hand back the <=5 min
+  // throttle backoff this park exists to avoid.
+  { text: "quota_exhausted",          cooldownMs: COOLDOWN.quotaExhausted },
+  { text: "insufficient_credits",     cooldownMs: COOLDOWN.quotaExhausted },
+  { text: "no daily free token quota", cooldownMs: COOLDOWN.quotaExhausted },
+  { text: "daily quota exceeded",     cooldownMs: COOLDOWN.quotaExhausted },
   { text: "rate limit",               backoff: true },
   { text: "too many requests",        backoff: true },
   // Groq reports a per-minute token quota (TPM) as HTTP 413 with its own

@@ -94,6 +94,40 @@ describe("checkFallbackError — request-scoped vs account-scoped failures", () 
     });
   });
 
+  // Exhausted quota is not a throttle: the daily/free allowance does not
+  // refill inside the <=5 min rate-limit backoff, so these bodies park the
+  // account for a full hour instead of re-entering rotation every few
+  // minutes to collect another certain 429 (Malibu quota_exhausted).
+  it.each([
+    "quota_exhausted",
+    '{"error":{"code":"quota_exhausted","message":"quota exhausted"}}',
+    "insufficient_credits",
+    "No daily free token quota remaining",
+    "Daily quota exceeded for this API key",
+    // Priority: exhausted wording wins over generic backoff wording in the
+    // same body ("rate limit" / "quota exceeded" substrings included).
+    "rate limit: quota_exhausted",
+    "rate limit exceeded — daily quota exceeded",
+  ])("parks exhausted-quota wording for 1h, not rate-limit backoff: %s", (message) => {
+    expect(checkFallbackError(429, message)).toEqual({
+      shouldFallback: true, cooldownMs: 3600000, modelScoped: false,
+    });
+    // Park does not escalate with backoff level.
+    expect(checkFallbackError(429, message, 9).cooldownMs).toBe(3600000);
+  });
+
+  it("plain throttle wording still gets exponential backoff, not the park", () => {
+    expect(checkFallbackError(429, "rate limit reached")).toEqual({
+      shouldFallback: true, cooldownMs: 2000, newBackoffLevel: 1,
+    });
+    expect(checkFallbackError(429, "quota exceeded")).toEqual({
+      shouldFallback: true, cooldownMs: 2000, newBackoffLevel: 1,
+    });
+    expect(checkFallbackError(429, "insufficient credit")).toEqual({
+      shouldFallback: true, cooldownMs: 2000, newBackoffLevel: 1,
+    });
+  });
+
   it("keeps the transient cooldown for unmatched server errors", () => {
     const result = checkFallbackError(503, "upstream exploded");
 
