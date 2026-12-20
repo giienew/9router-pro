@@ -21,7 +21,8 @@
 # Run: python3 scripts/subset-material-symbols.py
 # Output: src/app/fonts/material-symbols-outlined-subset.woff2
 # (imported by src/app/layout.js; the full package stays in package.json
-# as the subset source — do not remove it.)
+# devDependencies as the subset source — do not remove it: the font-subset
+# test and collect_used_glyphs() read the original font from node_modules.)
 import re
 import subprocess
 import sys
