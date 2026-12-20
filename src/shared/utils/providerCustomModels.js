@@ -2,6 +2,30 @@ function modelType(model) {
   return model?.kind || model?.type || "llm";
 }
 
+// Does a picker row belong in a kind-filtered picker (image/tts/stt/
+// embedding/imageToText/systemone)? Registry rows carry `kind`, custom
+// rows carry the `type` they were added with — both must be honoured, or
+// user-added models vanish from typed pickers (Nace Drex custom models
+// missing from the System One combo picker). A custom row stored as
+// "llm" on a single-kind provider (added through a generic add flow
+// that defaults the type) can only be that provider's one kind, so it
+// matches too; on multi-kind providers an "llm" row stays out of typed
+// pickers, where it would be a wrong-modality pick.
+export function modelMatchesKind(model, kindFilter, serviceKinds) {
+  if (!kindFilter) return true;
+  if (model?.isPlaceholder) return true;
+  const kind = model?.kind || model?.type || null;
+  if (kind === kindFilter) return true;
+  if (
+    model?.isCustom &&
+    (!kind || kind === "llm") &&
+    Array.isArray(serviceKinds) &&
+    serviceKinds.length === 1 &&
+    serviceKinds[0] === kindFilter
+  ) return true;
+  return false;
+}
+
 export function getProviderCustomModelRows({
   customModels = [],
   modelAliases = {},
