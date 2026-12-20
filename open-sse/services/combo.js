@@ -47,6 +47,34 @@ export function __resetFirstResponseGrace() {
   firstResponseGrace.clear();
 }
 
+// Normalize a failed member's retry hint to an ISO timestamp, or null.
+// The member's own `retry-after` header wins (delta-seconds or HTTP-date —
+// that is what unavailableResponse and upstream 429s actually send; the
+// JSON body rarely carries retryAfter). Invalid, past, or absurd values
+// are dropped instead of flowing into Date math as NaN, which used to
+// surface to clients as `retry-after: NaN` / "reset after NaNs".
+const RETRY_AFTER_MAX_SEC = 30 * 24 * 3600;
+export function parseMemberRetryAfter(result, errorBody, now = Date.now()) {
+  const candidates = [
+    result?.headers?.get?.("retry-after"),
+    errorBody?.retryAfter,
+  ];
+  for (const raw of candidates) {
+    if (raw == null || raw === "") continue;
+    const text = String(raw).trim();
+    if (/^\d+(\.\d+)?$/.test(text)) {
+      const sec = Math.min(parseFloat(text), RETRY_AFTER_MAX_SEC);
+      if (sec > 0) return new Date(now + sec * 1000).toISOString();
+      continue;
+    }
+    const at = Date.parse(text);
+    if (Number.isFinite(at) && at > now) {
+      return new Date(Math.min(at, now + RETRY_AFTER_MAX_SEC * 1000)).toISOString();
+    }
+  }
+  return null;
+}
+
 // Peek a 2xx combo response for real content. Returns null for non-SSE responses (leave
 // them untouched). For SSE, returns { outcome: "content"|"empty", finishReason, response }
 // where `response` is a faithful replay of the original stream (head buffer + live reader).
@@ -702,14 +730,16 @@ export async function handleComboChat({
 
       // Extract error info from response
       let errorText = result.statusText || "";
-      let retryAfter = null;
+      let errorBody = null;
       try {
-        const errorBody = await result.clone().json();
+        errorBody = await result.clone().json();
         errorText = errorBody?.error?.message || errorBody?.error || errorBody?.message || errorText;
-        retryAfter = errorBody?.retryAfter || null;
       } catch {
         // Ignore JSON parse errors
       }
+      // Member retry hint: header first, body second, validated — an
+      // invalid date must never reach the all-fail envelope as NaN.
+      const retryAfter = parseMemberRetryAfter(result, errorBody);
 
       // Track earliest retryAfter across all combo models
       if (retryAfter && (!earliestRetryAfter || new Date(retryAfter) < new Date(earliestRetryAfter))) {
