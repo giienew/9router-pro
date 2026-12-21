@@ -1089,21 +1089,21 @@ export default function APIPageClient({ machineId }) {
   };
   // Usage line under the key name: quota first, then RPD, then daily
   // spend cap; unlimited keys show today's request count on a green line.
-  const compactNum = (n) => new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 }).format(Number(n) || 0);
+  const compactNum = (n) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Number(n) || 0);
   const keyUsage = (key) => {
     const today = Number(key.limitsUsage?.requestsToday ?? 0) || 0;
     if (key.quota?.enabled && Number(key.quota?.limit) > 0) {
       const used = Number(key.quotaUsed) || 0;
-      return { pct: used / Number(key.quota.limit), label: `${compactNum(used)}/${compactNum(key.quota.limit)} token` };
+      return { pct: used / Number(key.quota.limit), label: `${compactNum(used)} / ${compactNum(key.quota.limit)}` };
     }
     if (Number(key.limits?.rpd) > 0) {
-      return { pct: today / Number(key.limits.rpd), label: `${compactNum(today)}/${compactNum(key.limits.rpd)} req hari ini` };
+      return { pct: today / Number(key.limits.rpd), label: `${compactNum(today)} / ${compactNum(key.limits.rpd)}` };
     }
     if (Number(key.dailyCapUsd) > 0) {
       const spent = Number(key.dailySpentUsd) || 0;
-      return { pct: spent / Number(key.dailyCapUsd), label: `$${spent.toFixed(2)}/$${Number(key.dailyCapUsd).toFixed(2)} hari ini` };
+      return { pct: spent / Number(key.dailyCapUsd), label: `$${spent.toFixed(2)} / $${Number(key.dailyCapUsd).toFixed(2)}` };
     }
-    return { pct: null, label: `${compactNum(today)} req hari ini` };
+    return { pct: null, label: compactNum(today) };
   };
   const filteredKeys = keys.filter((key) => {
     const q = keySearch.trim().toLowerCase();
@@ -1462,7 +1462,6 @@ export default function APIPageClient({ machineId }) {
         <div className="mb-3 flex items-center justify-between gap-3 border-b border-border pb-3">
           <p className="text-sm font-medium">
             Require API key
-            <span className="ml-2 hidden text-xs font-normal text-text-muted sm:inline">Request tanpa key valid ditolak</span>
           </p>
           <Toggle checked={requireApiKey} onChange={() => handleRequireApiKey(!requireApiKey)} />
         </div>
@@ -1480,7 +1479,7 @@ export default function APIPageClient({ machineId }) {
           </div>
         ) : (
           <div className="flex flex-col">
-            <div className="mb-2 flex flex-wrap items-center gap-2">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
                 <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">search</span>
                 <input
@@ -1501,7 +1500,7 @@ export default function APIPageClient({ machineId }) {
                 value={keyFilter}
                 onChange={(e) => setKeyFilter(e.target.value)}
                 aria-label="Filter keys"
-                className="px-3 py-2 text-sm text-text-main"
+                className="min-w-0 flex-1 px-3 py-2 text-sm text-text-main sm:flex-none"
               >
                 <option value="all">All keys</option>
                 <option value="active">Active</option>
@@ -1509,7 +1508,7 @@ export default function APIPageClient({ machineId }) {
                 <option value="expiring">Expiring soon (&lt;7 days)</option>
                 <option value="expired">Expired</option>
               </select>
-              <label className="flex items-center gap-1.5 text-xs text-text-muted">
+              <label className="flex shrink-0 items-center gap-1.5 text-xs text-text-muted">
                 <input
                   type="checkbox"
                   checked={filteredKeys.length > 0 && filteredKeys.every((k) => selectedKeyIds.includes(k.id))}
@@ -1536,7 +1535,7 @@ export default function APIPageClient({ machineId }) {
             {filteredKeys.map((key) => (
               <div
                 key={key.id}
-                className={`flex flex-col gap-1.5 rounded-[14px] border border-border-subtle bg-black/[0.02] px-3 py-2.5 dark:bg-white/[0.02] ${key.isActive === false ? "opacity-60" : ""}`}
+                className={`flex flex-col gap-2 rounded-[14px] border border-border-subtle bg-black/[0.02] px-3 py-3 dark:bg-white/[0.02] ${key.isActive === false ? "opacity-60" : ""}`}
               >
                 <div className="flex items-start gap-2.5">
                 <input
@@ -1548,7 +1547,7 @@ export default function APIPageClient({ machineId }) {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p className="text-sm font-medium">{key.name}</p>
+                    <p className="min-w-0 truncate text-sm font-medium">{key.name}</p>
                     {key.isActive === false && (
                       <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[11px] font-medium text-orange-500">Paused</span>
                     )}
@@ -1558,7 +1557,7 @@ export default function APIPageClient({ machineId }) {
                     {keyExpiryState(key) === "expired" && (
                       <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-red-500">Expired</span>
                     )}
-                    <span className="text-[11px] text-text-muted">
+                    <span className="shrink-0 text-[11px] tabular-nums text-text-muted">
                       {new Date(key.createdAt).toLocaleDateString()}
                       {key.expiresAt && (
                         <span className={keyExpiryState(key) === "expired" ? "text-red-500" : keyExpiryState(key) === "expiring" ? "text-yellow-600 dark:text-yellow-400" : ""}>
@@ -1576,7 +1575,7 @@ export default function APIPageClient({ machineId }) {
                         <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
                           <div className={`h-full rounded-full ${color}`} style={{ width: pct === null ? "100%" : `${pct}%`, opacity: pct === null ? 0.35 : 1 }} />
                         </div>
-                        <span className="shrink-0 text-[10px] leading-none text-text-muted">{u.label}</span>
+                        <span className="shrink-0 text-[11px] font-medium leading-none tabular-nums text-text-muted">{u.label}</span>
                       </div>
                     );
                   })()}
@@ -1619,7 +1618,7 @@ export default function APIPageClient({ machineId }) {
                   </button>
                 </div>
                 </div>
-                <div className="flex w-full min-w-0 items-center gap-1">
+                <div className="flex w-full min-w-0 items-center gap-1 rounded-lg bg-black/[0.03] py-1 pl-2.5 pr-1 dark:bg-white/[0.03]">
                     <code className={`min-w-0 flex-1 font-mono text-xs leading-relaxed text-text-muted ${visibleKeys.has(key.id) ? "break-all text-text-main" : "truncate"}`}>
                       {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "********") : (key.keyMasked || maskKey(key.key))}
                     </code>
@@ -1629,7 +1628,7 @@ export default function APIPageClient({ machineId }) {
                       title={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
                       aria-label={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
                     >
-                      <span className="material-symbols-outlined text-[14px]">{visibleKeys.has(key.id) ? "visibility_off" : "visibility"}</span>
+                      <span className="material-symbols-outlined text-[18px]">{visibleKeys.has(key.id) ? "visibility_off" : "visibility"}</span>
                     </button>
                     <button
                       onClick={() => copyKey(key.id)}
@@ -1637,7 +1636,7 @@ export default function APIPageClient({ machineId }) {
                       title="Copy key"
                       aria-label="Copy key"
                     >
-                      <span className="material-symbols-outlined text-[14px]">{copied === key.id ? "check" : "content_copy"}</span>
+                      <span className="material-symbols-outlined text-[18px]">{copied === key.id ? "check" : "content_copy"}</span>
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
