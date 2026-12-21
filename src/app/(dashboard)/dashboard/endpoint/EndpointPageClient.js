@@ -1517,8 +1517,9 @@ export default function APIPageClient({ machineId }) {
             {filteredKeys.map((key) => (
               <div
                 key={key.id}
-                className={`flex items-start gap-2.5 rounded-[14px] border border-border-subtle bg-black/[0.02] px-3 py-2.5 dark:bg-white/[0.02] ${key.isActive === false ? "opacity-60" : ""}`}
+                className={`flex flex-col gap-1.5 rounded-[14px] border border-border-subtle bg-black/[0.02] px-3 py-2.5 dark:bg-white/[0.02] ${key.isActive === false ? "opacity-60" : ""}`}
               >
+                <div className="flex items-start gap-2.5">
                 <input
                   type="checkbox"
                   checked={selectedKeyIds.includes(key.id)}
@@ -1547,31 +1548,7 @@ export default function APIPageClient({ machineId }) {
                       )}
                     </span>
                   </div>
-                  <div className="mt-0.5 flex min-w-0 items-start gap-1">
-                    <code className={`min-w-0 font-mono text-xs text-text-muted ${visibleKeys.has(key.id) ? "break-all pt-1.5 text-text-main" : "truncate pt-1.5"}`}>
-                      {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "********") : (key.keyMasked || maskKey(key.key))}
-                    </code>
-                    <button
-                      onClick={() => toggleKeyVisibility(key.id)}
-                      className="shrink-0 rounded p-1.5 text-text-muted transition-all hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
-                      title={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
-                      aria-label={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
-                    >
-                      <span className="material-symbols-outlined text-[14px]">{visibleKeys.has(key.id) ? "visibility_off" : "visibility"}</span>
-                    </button>
-                    <button
-                      onClick={() => copyKey(key.id)}
-                      className="shrink-0 rounded p-1.5 text-text-muted transition-all hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
-                      title="Copy key"
-                      aria-label="Copy key"
-                    >
-                      <span className="material-symbols-outlined text-[14px]">{copied === key.id ? "check" : "content_copy"}</span>
-                    </button>
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <KeyAccessSummary apiKey={key} />
-                  </div>
-                </div>
                 <div className="flex shrink-0 items-center gap-1 pt-0.5">
                   <Toggle
                     size="sm"
@@ -1608,6 +1585,31 @@ export default function APIPageClient({ machineId }) {
                   >
                     <span className="material-symbols-outlined text-[18px]">delete</span>
                   </button>
+                </div>
+                </div>
+                <div className="flex w-full min-w-0 items-center gap-1">
+                    <code className={`min-w-0 flex-1 font-mono text-xs leading-relaxed text-text-muted ${visibleKeys.has(key.id) ? "break-all text-text-main" : "truncate"}`}>
+                      {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "********") : (key.keyMasked || maskKey(key.key))}
+                    </code>
+                    <button
+                      onClick={() => toggleKeyVisibility(key.id)}
+                      className="shrink-0 rounded p-1.5 text-text-muted transition-all hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
+                      title={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
+                      aria-label={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
+                    >
+                      <span className="material-symbols-outlined text-[14px]">{visibleKeys.has(key.id) ? "visibility_off" : "visibility"}</span>
+                    </button>
+                    <button
+                      onClick={() => copyKey(key.id)}
+                      className="shrink-0 rounded p-1.5 text-text-muted transition-all hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
+                      title="Copy key"
+                      aria-label="Copy key"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">{copied === key.id ? "check" : "content_copy"}</span>
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <KeyAccessSummary apiKey={key} />
                 </div>
               </div>
             ))}
@@ -1889,8 +1891,8 @@ export default function APIPageClient({ machineId }) {
             )}
             <div>
               <span className="text-sm text-text-main">Key value</span>
-              <div className="mt-2 flex items-center gap-2 min-w-0 flex-wrap">
-                <code className="text-xs text-text-muted font-mono break-all min-w-0">
+              <div className="mt-2 flex w-full items-center gap-2 min-w-0">
+                <code className="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-text-muted">
                   {visibleKeys.has(editTarget.id) ? (revealedKeys[editTarget.id] || editTarget.keyMasked || "********") : (editTarget.keyMasked || maskKey(editTarget.key))}
                 </code>
                 <div className="flex items-center gap-1 shrink-0">
