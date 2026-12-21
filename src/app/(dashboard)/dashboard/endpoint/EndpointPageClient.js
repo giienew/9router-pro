@@ -1462,19 +1462,27 @@ export default function APIPageClient({ machineId }) {
         ) : (
           <div className="flex flex-col">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <input
-                type="search"
-                value={keySearch}
-                onChange={(e) => setKeySearch(e.target.value)}
-                placeholder="Search keys…"
-                aria-label="Search keys by name"
-                className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-main sm:max-w-xs"
-              />
+              <div className="relative w-full sm:w-64">
+                <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">search</span>
+                <input
+                  type="text"
+                  value={keySearch}
+                  onChange={(e) => setKeySearch(e.target.value)}
+                  placeholder="Search keys…"
+                  aria-label="Search keys by name"
+                  className="w-full py-2 pl-10 pr-9 text-sm text-text-main placeholder-text-muted/70 focus:outline-none"
+                />
+                {keySearch && (
+                  <button type="button" onClick={() => setKeySearch("")} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted hover:text-text-main">
+                    <span className="material-symbols-outlined text-[16px]">close</span>
+                  </button>
+                )}
+              </div>
               <select
                 value={keyFilter}
                 onChange={(e) => setKeyFilter(e.target.value)}
                 aria-label="Filter keys"
-                className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-main"
+                className="px-3 py-2 text-sm text-text-main"
               >
                 <option value="all">All keys</option>
                 <option value="active">Active</option>
@@ -1539,8 +1547,8 @@ export default function APIPageClient({ machineId }) {
                       )}
                     </span>
                   </div>
-                  <div className="mt-0.5 flex min-w-0 items-center gap-1">
-                    <code className="min-w-0 truncate font-mono text-xs text-text-muted">
+                  <div className="mt-0.5 flex min-w-0 items-start gap-1">
+                    <code className={`min-w-0 font-mono text-xs text-text-muted ${visibleKeys.has(key.id) ? "break-all pt-1.5 text-text-main" : "truncate pt-1.5"}`}>
                       {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "********") : (key.keyMasked || maskKey(key.key))}
                     </code>
                     <button
