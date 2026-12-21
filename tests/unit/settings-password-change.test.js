@@ -97,8 +97,10 @@ describe("PATCH /api/settings — password change revokes pre-change sessions", 
     expect(issuedToken()).toBeNull();
   });
 
-  it("first-time set with no stored password needs no current password", async () => {
-    const res = await PATCH(makeRequest({ newPassword: "first-pass-1" }));
+  it("first-time change requires default password as current", async () => {
+    const denied = await PATCH(makeRequest({ newPassword: "first-pass-1" }));
+    expect(denied.status).toBe(400);
+    const res = await PATCH(makeRequest({ currentPassword: "9routerpro", newPassword: "first-pass-1" }));
     expect(res.status).toBe(200);
     expect(await bcrypt.compare("first-pass-1", mocks.store.data.password)).toBe(true);
     expect(mocks.store.data.tokenVersion).toBe(1);
