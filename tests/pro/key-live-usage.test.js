@@ -20,6 +20,7 @@ vi.mock("@/lib/localDb", () => ({
   setKeyQuota: async (_id, q) => q,
   deleteKeyQuota: async () => {},
   getKeyUsageInWindow: async () => fx.tokenUsage,
+  getKeyRequestsToday: async () => 7,
   getKeyLimits: async () => fx.limits,
   setKeyLimits: async (_id, l) => l,
   deleteKeyLimits: async () => {},
@@ -52,6 +53,7 @@ describe("GET /api/keys/[id] — live limitsUsage", () => {
     expect(body.key.limitsUsage.rpdUsed).toBe(2);
     expect(body.key.limitsUsage.inFlight).toBe(1);
     expect(body.key.limitsUsage.tpmUsed).toBe(123);
+    expect(body.key.limitsUsage.requestsToday).toBe(7);
     release();
     expect(getKeyLimitUsage("k1").inFlight).toBe(0);
   });
@@ -69,7 +71,7 @@ describe("GET /api/keys/[id] — live limitsUsage", () => {
     fx.limits = null;
     const res = await get("k1");
     const body = await res.json();
-    expect(body.key.limitsUsage).toEqual({ rpmUsed: 0, rphUsed: 0, rpdUsed: 0, inFlight: 0, tpmUsed: 0 });
+    expect(body.key.limitsUsage).toEqual({ rpmUsed: 0, rphUsed: 0, rpdUsed: 0, inFlight: 0, tpmUsed: 0, requestsToday: 7 });
   });
 
   it("404 for an unknown key", async () => {

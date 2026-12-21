@@ -31,7 +31,7 @@ export {
   recordRtkSavings, getTokenSaverStats,
   recordPromptInjectFire, classifyInjectStack, getPromptInjectStats,
   getKeyQuota, getAllKeyQuotas, setKeyQuota, deleteKeyQuota,
-  getKeyUsageInWindow, getKeyCostInWindow, getKeysUsageBatch, checkKeyQuota,
+  getKeyUsageInWindow, getKeyCostInWindow, getKeysUsageBatch, getKeyRequestsToday, checkKeyQuota,
   resetKeyQuota, isLifetimeQuota,
   getKeyLimits, getAllKeyLimits, setKeyLimits, deleteKeyLimits, cleanKeyLimits,
   getKeyIpPolicy, getAllKeyIpPolicies, setKeyIpPolicy, deleteKeyIpPolicy, cleanKeyIpPolicy, keyIpVerdict, normalizeIpEntry,

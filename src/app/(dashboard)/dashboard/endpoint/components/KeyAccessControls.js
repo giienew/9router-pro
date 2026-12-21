@@ -66,8 +66,8 @@ GroupLabel.propTypes = { children: PropTypes.node, right: PropTypes.node, option
 // group. Segmented control + one-line hint, readable at a glance.
 export function LimitScopePicker({ scope, onChange }) {
   const options = [
-    { value: "key", label: "Semua (per key)", hint: "Satu jatah dipakai bareng semua orang." },
-    { value: "ip", label: "Per IP", hint: "Tiap IP dapat jatah sendiri-sendiri." },
+    { value: "key", label: "Semua (per key)", hint: "Satu jatah untuk semua." },
+    { value: "ip", label: "Per IP", hint: "Jatah sendiri per IP." },
   ];
   const active = options.find((o) => o.value === scope) || options[0];
   return (
@@ -310,9 +310,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
                 Add combo or model
               </button>
             </div>
-          ) : (
-            <p className="mt-1.5 text-xs text-text-muted">This key can call every combo and model.</p>
-          )}
+          ) : null}
 
           {/* API key token quota (per-key budget — not provider balances) */}
           <div className="mt-4 border-t border-border-subtle pt-4">
@@ -350,7 +348,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
                     }}
                     onChange={(e) => setLimitDraft(e.target.value)}
                   />
-                  <span className="text-xs text-text-muted">tokens (all time)</span>
+                  <span className="text-xs text-text-muted">tokens</span>
                   <select
                     className="rounded-lg border border-border bg-bg px-2 py-1.5 text-xs text-text-main outline-none transition-colors focus:border-brand-500"
                     value={quota.windowHours}
@@ -400,7 +398,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
                       }
                     }}
                   />
-                  <span className="text-xs text-text-muted">USD per same window (empty = no spend cap)</span>
+                  <span className="text-xs text-text-muted">USD</span>
                 </div>
               </div>
             )}
@@ -488,13 +486,9 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
                   emitExpiry(v ? `${v}T23:59:59.999Z` : null);
                 }}
               />
-              <span className="text-xs text-text-muted">
-                {apiKey.expiresAt
-                  ? (new Date(apiKey.expiresAt).getTime() <= Date.now()
-                    ? "Expired — this key is rejected on every endpoint."
-                    : "After this date the key is rejected on every endpoint.")
-                  : "Empty = never expires."}
-              </span>
+              {apiKey.expiresAt && new Date(apiKey.expiresAt).getTime() <= Date.now() && (
+                <span className="text-xs text-red-500">Expired</span>
+              )}
             </div>
           </div>
         </div>

@@ -34,7 +34,7 @@ export async function GET() {
       })));
       for (const key of keys) {
         const quota = quotas[key.id] || null;
-        const u = usage.get(key.id) || { quotaUsed: 0, tpmUsed: 0, dailySpentUsd: 0, lastUsedAt: null, lastIp: null };
+        const u = usage.get(key.id) || { quotaUsed: 0, tpmUsed: 0, dailySpentUsd: 0, requestsToday: 0, lastUsedAt: null, lastIp: null };
         key.quota = quota;
         key.quotaUsed = quota ? u.quotaUsed : 0;
         // R2 quota-pressure: deduped in recordQuotaPressure, and cleared
@@ -49,6 +49,7 @@ export async function GET() {
         key.limitsUsage = {
           ...getKeyLimitUsage(key.id),
           tpmUsed: limits?.tpm ? u.tpmUsed : 0,
+          requestsToday: u.requestsToday || 0,
         };
         // B7 daily spend cap (UTC calendar day): visible on every key in
         // the list, with today's spend so the dashboard can show remaining.

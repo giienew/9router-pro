@@ -65,6 +65,9 @@ describe("getKeysUsageBatch", () => {
     expect(b.dailySpentUsd).toBe(0);
     expect(b.lastIp).toBeNull();
     const c = batch.get("c");
-    expect(c).toEqual({ quotaUsed: 0, tpmUsed: 0, dailySpentUsd: 0, lastUsedAt: null, lastIp: null });
+    expect(a.requestsToday).toBe(1);
+    expect(b.requestsToday).toBe(1);
+    expect(await quotaRepo.getKeyRequestsToday(hashedA)).toBe(1);
+    expect(c).toEqual({ quotaUsed: 0, tpmUsed: 0, dailySpentUsd: 0, requestsToday: 0, lastUsedAt: null, lastIp: null });
   });
 });

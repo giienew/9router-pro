@@ -1697,7 +1697,7 @@ export default function APIPageClient({ machineId }) {
               onChange={(e) => setNewKeyDraft((d) => ({ ...d, customKey: e.target.value }))}
               placeholder="vio-key-saya-keren"
             />
-            <span className="mt-0.5 block text-[11px] text-text-muted">Opsional. Jika diisi, nilai ini dipakai apa adanya (prefix diabaikan). Tanpa spasi, hanya huruf, angka, - dan _. Minimal 12 karakter.</span>
+            <span className="mt-0.5 block text-[11px] text-text-muted">Min. 12 karakter · huruf, angka, - _</span>
           </div>
 
           {/* 9Router Pro: optional settings, applied at creation */}
@@ -1796,7 +1796,7 @@ export default function APIPageClient({ machineId }) {
                   onChange={(e) => setNewKeyDraft((d) => ({ ...d, quotaCostLimit: e.target.value }))}
                   placeholder="No cap"
                 />
-                <span className="text-xs text-text-muted">USD per same window</span>
+                <span className="text-xs text-text-muted">USD</span>
               </div>
               </>
             )}
@@ -1804,8 +1804,7 @@ export default function APIPageClient({ machineId }) {
             {/* Expiry */}
             <div className="mt-4 border-t border-border-subtle pt-3">
               <span className="text-sm text-text-main">Expiry</span>
-              <span className="mt-0.5 block text-[11px] text-text-muted">Empty = never expires. After this date the key is rejected everywhere.</span>
-              <input
+                            <input
                 type="date"
                 className="mt-2 rounded-lg border border-border bg-bg px-2 py-1.5 text-xs text-text-main outline-none transition-colors focus:border-brand-500"
                 value={newKeyDraft.expiresAt}
@@ -1816,8 +1815,7 @@ export default function APIPageClient({ machineId }) {
             {/* Key limits */}
             <div className="mt-4 border-t border-border-subtle pt-3">
               <span className="text-sm text-text-main">Key limits</span>
-              <span className="mt-0.5 block text-[11px] text-text-muted">Request-rate caps for this key. Empty = unlimited.</span>
-              <div className="mt-2">
+                            <div className="mt-2">
                 <LimitScopePicker
                   scope={newKeyDraft.limits.scope}
                   onChange={(scope) => setNewKeyDraft((d) => ({ ...d, limits: { ...d.limits, scope } }))}
@@ -1928,33 +1926,26 @@ export default function APIPageClient({ machineId }) {
                   </Button>
                 </div>
               </div>
-              <span className="mt-1 block text-[11px] text-text-muted">Regenerate replaces the value immediately (old value dies at once) and shows the new value once for copying.</span>
             </div>
             <div>
               <Input
-                label="Set Custom Key (optional)"
+                label="Custom key"
                 value={editDraft.customKey}
                 onChange={(e) => setEditDraft((d) => ({ ...d, customKey: e.target.value }))}
-                placeholder="Leave empty to keep the current value"
+                placeholder="Kosong = tidak berubah"
               />
-              <span className="mt-0.5 block text-[11px] text-text-muted">Tanpa spasi, hanya huruf, angka, - dan _. Minimal 12 karakter. Empty = no change; a filled value replaces the current one on Save and the old value stops working immediately.</span>
+              <span className="mt-0.5 block text-[11px] text-text-muted">Min. 12 karakter · huruf, angka, - _</span>
             </div>
             <div className="rounded-lg bg-sidebar/50 p-3 text-xs text-text-muted">
-              <div className="flex flex-wrap gap-x-4 gap-y-1">
-                <span>Created: {editTarget.createdAt ? new Date(editTarget.createdAt).toLocaleDateString() : "-"}</span>
-                <span>Status: {editTarget.isActive === false ? "Inactive" : "Active"}</span>
-                {editTarget.quota?.enabled ? (
-                  <span>Quota used: {Number(editTarget.quotaUsed || 0).toLocaleString()} / {Number(editTarget.quota.limit || 0).toLocaleString()}</span>
-                ) : null}
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+                <span>Created<br /><span className="text-text-main">{editTarget.createdAt ? new Date(editTarget.createdAt).toLocaleDateString() : "-"}</span></span>
+                <span>Status<br /><span className="text-text-main">{editTarget.isActive === false ? "Inactive" : "Active"}</span></span>
                 {editTarget.limitsUsage ? (
-                  <span>Today: {Number(editTarget.limitsUsage.requestsToday || editTarget.limitsUsage.rpd || 0).toLocaleString()} requests</span>
+                  <span>Today<br /><span className="text-text-main">{Number(editTarget.limitsUsage.requestsToday ?? editTarget.limitsUsage.rpdUsed ?? 0).toLocaleString()} requests</span></span>
                 ) : null}
-                <span>Last used: {editTarget.lastUsedAt ? new Date(editTarget.lastUsedAt).toLocaleString() : "Never"}{editTarget.lastIp ? ` · ${editTarget.lastIp}` : ""}</span>
-                {editTarget.dailyCapUsd ? (
-                  <span>Daily cap: ${Number(editTarget.dailySpentUsd || 0).toFixed(2)} / ${Number(editTarget.dailyCapUsd).toFixed(2)}</span>
-                ) : null}
+                <span className="col-span-2 sm:col-span-3">Last used<br /><span className="text-text-main">{editTarget.lastUsedAt ? new Date(editTarget.lastUsedAt).toLocaleString() : "Never"}{editTarget.lastIp ? ` · ${editTarget.lastIp}` : ""}</span></span>
               </div>
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-3 flex items-center gap-2 border-t border-border-subtle pt-3">
                 <span className="shrink-0">Daily spend cap (USD)</span>
                 <input
                   type="number" min="0" step="0.01" placeholder="No cap"
@@ -1970,7 +1961,6 @@ export default function APIPageClient({ machineId }) {
                     else notify.error("Failed to save daily cap");
                   }}
                 />
-                <span>Empty = no cap. Saves on blur.</span>
               </div>
             </div>
             <KeyAccessControls

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { deleteApiKey, getApiKeyById, getApiKeyByKey, getApiKeys, updateApiKey, getKeyQuota, setKeyQuota, deleteKeyQuota, getKeyUsageInWindow, getKeyLimits, setKeyLimits, deleteKeyLimits, getKeyIpPolicy, setKeyIpPolicy, deleteKeyIpPolicy, normalizeIpEntry } from "@/lib/localDb";
+import { deleteApiKey, getApiKeyById, getApiKeyByKey, getApiKeys, updateApiKey, getKeyQuota, setKeyQuota, deleteKeyQuota, getKeyUsageInWindow, getKeyRequestsToday, getKeyLimits, setKeyLimits, deleteKeyLimits, getKeyIpPolicy, setKeyIpPolicy, deleteKeyIpPolicy, normalizeIpEntry } from "@/lib/localDb";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { generateApiKeyWithMachine, prefixOfStandardKey, validateCustomKey } from "@/shared/utils/apiKey";
@@ -27,6 +27,7 @@ export async function GET(request, { params }) {
     key.limitsUsage = {
       ...getKeyLimitUsage(id),
       tpmUsed: savedLimits?.tpm ? await getKeyUsageInWindow(key.key, 1 / 60) : 0,
+      requestsToday: await getKeyRequestsToday(key.key),
     };
     return NextResponse.json({ key: toMaskedApiKeyRecord(key) });
   } catch (error) {
@@ -157,6 +158,7 @@ export async function PUT(request, { params }) {
     updated.limitsUsage = {
       ...getKeyLimitUsage(id),
       tpmUsed: savedLimits?.tpm ? await getKeyUsageInWindow(updated.key, 1 / 60) : 0,
+      requestsToday: await getKeyRequestsToday(updated.key),
     };
 
     // Audit item 3: the response carries only keyMasked / last4, EXCEPT

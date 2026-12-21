@@ -95,7 +95,7 @@ export {
 // Key Quotas (9Router Pro)
 export {
   getKeyQuota, getAllKeyQuotas, setKeyQuota, deleteKeyQuota,
-  getKeyUsageInWindow, getKeyCostInWindow, getKeysUsageBatch, checkKeyQuota,
+  getKeyUsageInWindow, getKeyCostInWindow, getKeysUsageBatch, getKeyRequestsToday, checkKeyQuota,
   resetKeyQuota, isLifetimeQuota,
 } from "./repos/keyQuotaRepo.js";
 

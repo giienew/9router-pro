@@ -157,6 +157,32 @@ export async function getKeyCostInWindow(rawKey, windowHours, since, absolute) {
   return spent;
 }
 
+// Requests recorded today (UTC calendar day, same boundary as the daily
+// spend cap) for one key, from usageHistory — durable across restarts,
+// unlike the in-memory rate limiter whose windows reset on deploy.
+export async function getKeyRequestsToday(rawKey) {
+  if (!rawKey) return 0;
+  const dayStart = new Date();
+  dayStart.setUTCHours(0, 0, 0, 0);
+  const db = await getAdapter();
+  if (!isHashedApiKey(rawKey)) {
+    const row = db.get(
+      `SELECT COUNT(*) AS n FROM usageHistory WHERE apiKey = ? AND timestamp >= ?`,
+      [rawKey, dayStart.toISOString()]
+    );
+    return Number(row?.n) || 0;
+  }
+  const rows = db.all(
+    `SELECT apiKey FROM usageHistory WHERE timestamp >= ?`,
+    [dayStart.toISOString()]
+  );
+  let n = 0;
+  for (const r of rows) {
+    if (r.apiKey === rawKey || (typeof r.apiKey === "string" && hashApiKey(r.apiKey) === rawKey)) n++;
+  }
+  return n;
+}
+
 // Batch usage for the keys list (audit: GET /api/keys N+1). One scan of
 // usageHistory from the earliest needed cutoff aggregates EVERY key at
 // once, instead of getKeyUsageInWindow/getDailySpend per key (each a full
@@ -176,7 +202,7 @@ export async function getKeysUsageBatch(entries) {
   let earliest = Infinity;
   for (const e of entries || []) {
     if (!e?.id) continue;
-    const rec = { quotaUsed: 0, tpmUsed: 0, dailySpentUsd: 0, lastUsedAt: null, lastIp: null };
+    const rec = { quotaUsed: 0, tpmUsed: 0, dailySpentUsd: 0, requestsToday: 0, lastUsedAt: null, lastIp: null };
     out.set(e.id, rec);
     if (!e.rawKey) continue;
     let quotaCutoff = null;
@@ -188,7 +214,7 @@ export async function getKeysUsageBatch(entries) {
     }
     const tpmCutoff = e.limits?.tpm ? now - 60 * 1000 : null;
     const dailyCutoff = e.dailyCapUsd ? dayStart.getTime() : null;
-    for (const c of [quotaCutoff, tpmCutoff, dailyCutoff]) {
+    for (const c of [quotaCutoff, tpmCutoff, dailyCutoff, dayStart.getTime()]) {
       if (c !== null) earliest = Math.min(earliest, c);
     }
     prepared.push({ id: e.id, rawKey: e.rawKey, rec, quotaCutoff, tpmCutoff, dailyCutoff });
@@ -222,6 +248,7 @@ export async function getKeysUsageBatch(entries) {
       if (p.quotaCutoff !== null && ts >= p.quotaCutoff) p.rec.quotaUsed += tokens;
       if (p.tpmCutoff !== null && ts >= p.tpmCutoff) p.rec.tpmUsed += tokens;
       if (p.dailyCutoff !== null && ts >= p.dailyCutoff) p.rec.dailySpentUsd += Number(r.cost) || 0;
+      if (ts >= dayStart.getTime()) p.rec.requestsToday += 1;
     }
   }
   // Newest row per distinct presented key (id is autoincrement ≈ chrono).
