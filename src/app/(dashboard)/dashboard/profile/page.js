@@ -84,6 +84,9 @@ export default function ProfilePage() {
   const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
   const [passStatus, setPassStatus] = useState({ type: "", message: "" });
   const [passLoading, setPassLoading] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: "", avatar: "" });
+  const [profileStatus, setProfileStatus] = useState({ type: "", message: "" });
+  const [profileLoading, setProfileLoading] = useState(false);
   const [dbLoading, setDbLoading] = useState(false);
   const [dbStatus, setDbStatus] = useState({ type: "", message: "" });
   const [dbAuth, setDbAuth] = useState({ open: false, mode: "", password: "" });
@@ -157,6 +160,7 @@ export default function ProfilePage() {
       })
       .then((data) => {
         setSettings(data);
+        setProfileForm({ name: data?.profileName || "", avatar: data?.profileAvatar || "" });
         setOidcForm({
           authMode: data?.authMode || "password",
           oidcIssuerUrl: data?.oidcIssuerUrl || "",
@@ -290,6 +294,36 @@ export default function ProfilePage() {
     } finally {
       setProxyLoading(false);
     }
+  };
+
+  const handleAvatarFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { setProfileStatus({ type: "error", message: "File must be an image" }); return; }
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256; canvas.height = 256;
+      const ctx = canvas.getContext("2d");
+      const side = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width-side)/2, (img.height-side)/2, side, side, 0, 0, 256, 256);
+      setProfileForm((prev) => ({ ...prev, avatar: canvas.toDataURL("image/jpeg", 0.85) }));
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(file);
+  };
+
+  const handleProfileSave = async (e) => {
+    e.preventDefault();
+    setProfileLoading(true); setProfileStatus({ type: "", message: "" });
+    try {
+      const res = await fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profileName: profileForm.name.trim(), profileAvatar: profileForm.avatar }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save profile");
+      setSettings((prev) => ({ ...prev, profileName: profileForm.name.trim(), profileAvatar: profileForm.avatar }));
+      setProfileStatus({ type: "success", message: "Profile saved. Reload to see it in the header." });
+    } catch (err) { setProfileStatus({ type: "error", message: err.message }); }
+    finally { setProfileLoading(false); }
   };
 
   const handlePasswordChange = async (e) => {
@@ -1023,6 +1057,36 @@ export default function ProfilePage() {
             </button>
           </div>
         )}
+        <Card>
+          <div className="flex items-center gap-3 sm:gap-4 mb-4">
+            {profileForm.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={profileForm.avatar} alt="Avatar" className="size-12 rounded-full object-cover border border-border shrink-0" />
+            ) : (
+              <div className="size-12 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0 text-lg font-semibold">{(profileForm.name || "G").slice(0,1).toUpperCase()}</div>
+            )}
+            <div>
+              <h2 className="text-lg sm:text-xl font-semibold">Profile</h2>
+              <p className="text-sm text-text-muted">Nickname and avatar shown in the header</p>
+            </div>
+          </div>
+          <form onSubmit={handleProfileSave} className="flex flex-col gap-4 pt-4 border-t border-border/50">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs sm:text-sm font-medium">Nickname</label>
+              <input value={profileForm.name} maxLength={40} onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })} placeholder="Your nickname" className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus:outline-none focus:border-primary/50" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs sm:text-sm font-medium">Avatar photo</label>
+              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarFile} className="text-sm text-text-muted" />
+            </div>
+            {profileStatus.message && <p className={`text-sm ${profileStatus.type === "error" ? "text-red-500" : "text-green-500"}`}>{profileStatus.message}</p>}
+            <div className="flex gap-2">
+              <button type="submit" disabled={profileLoading} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-medium text-white disabled:opacity-50">{profileLoading ? "Saving…" : "Save Profile"}</button>
+              {profileForm.avatar && <button type="button" onClick={() => setProfileForm({ ...profileForm, avatar: "" })} className="min-h-11 rounded-lg border border-border px-4 text-sm">Remove photo</button>}
+            </div>
+          </form>
+        </Card>
+
         {/* Appearance: database location. The theme is a single default
             (dark neumorphism) — no light/dark switch. Named to not
             collide with the footer access-mode label ("Remote Mode"). */}

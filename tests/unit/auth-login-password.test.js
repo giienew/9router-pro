@@ -142,7 +142,13 @@ describe("POST /api/auth/login — bcrypt-only verification (real route + real s
     expect(second.status).toBe(200);
   });
 
-  it("fails closed (401) when no password is configured and no env value is set", async () => {
+  it("fresh install seeds default 9routerpro, login forces change", async () => {
+    const res = await POST(makeRequest("9routerpro"));
+    expect(res.status).toBe(200);
+    expect(res.body.mustChangePassword).toBe(true);
+    expect(issuedToken()).toBeTruthy();
+  });
+  it("fresh install rejects wrong password", async () => {
     const res = await POST(makeRequest("anything-at-all"));
     expect(res.status).toBe(401);
     expect(issuedToken()).toBeNull();
@@ -193,12 +199,13 @@ describe("POST /api/auth/login — issue #6 (container login brick)", () => {
     expect(mocks.store.data.passwordMustChange).toBe(false);
   });
 
-  it("remote login with the reset default is still refused without INITIAL_PASSWORD", async () => {
+  it("remote login with default 9routerpro works and forces change", async () => {
     mocks.store.data.password = await bcrypt.hash(dashboardSession.DEFAULT_DASHBOARD_PASSWORD, 10);
     mocks.store.data.passwordMustChange = true;
     const res = await POST(makeRemoteRequest(dashboardSession.DEFAULT_DASHBOARD_PASSWORD));
-    expect(res.status).toBe(403);
-    expect(issuedToken()).toBeNull();
+    expect(res.status).toBe(200);
+    expect(res.body.mustChangePassword).toBe(true);
+    expect(issuedToken()).toBeTruthy();
   });
 
   it("session cookie is not Secure on plain HTTP (browser would drop it)", async () => {

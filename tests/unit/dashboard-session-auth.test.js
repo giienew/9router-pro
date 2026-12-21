@@ -73,7 +73,7 @@ describe("dashboardSession: bcrypt-only password verification", () => {
   });
 
   it("INITIAL_PASSWORD replaces a pending reset default (issue #6 recovery)", async () => {
-    // CLI "Reset Password to Default" state: hash of 123456 + must-change.
+    // CLI "Reset Password to Default" state: hash of default + must-change.
     store.data.password = await bcrypt.hash(dashboardSession.DEFAULT_DASHBOARD_PASSWORD, 10);
     store.data.passwordMustChange = true;
     store.data.tokenVersion = 3;
@@ -102,9 +102,11 @@ describe("dashboardSession: bcrypt-only password verification", () => {
     expect(await dashboardSession.verifyDashboardPassword(dashboardSession.DEFAULT_DASHBOARD_PASSWORD)).toBe(true);
   });
 
-  it("fails closed when no password is configured and no env value is set", async () => {
+  it("seeds default 9routerpro must-change when no password configured", async () => {
     const settings = await dashboardSession.ensurePasswordReady();
-    expect(settings.password).toBeUndefined();
+    expect(dashboardSession.isBcryptHash(settings.password)).toBe(true);
+    expect(settings.passwordMustChange).toBe(true);
+    expect(await dashboardSession.verifyDashboardPassword("9routerpro")).toBe(true);
     expect(await dashboardSession.verifyDashboardPassword("anything")).toBe(false);
     expect(await dashboardSession.verifyDashboardPassword("")).toBe(false);
   });

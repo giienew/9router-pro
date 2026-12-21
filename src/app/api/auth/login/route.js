@@ -6,7 +6,6 @@ import {
   setDashboardAuthCookie,
   verifyStoredPassword,
 } from "@/lib/auth/dashboardSession";
-import { isLocalRequest } from "@/dashboardGuard";
 import { isOidcConfigured } from "@/lib/auth/oidc";
 import { isSamlConfigured } from "@/lib/auth/saml.js";
 import { checkLock, recordFail, recordSuccess, getClientIp } from "@/lib/auth/loginLimiter";
@@ -84,21 +83,9 @@ export async function POST(request) {
     const isValid = await verifyStoredPassword(password, settings.password);
 
     if (isValid) {
-      // A2: the reset default is a known password, so it is local-only by
-      // design — a remote login with it is refused (403, no session, and
-      // the attempt counts toward lockout), exactly like the historic
-      // default-password refusal. The owner must log in from the host and
-      // set a real password first. A user-chosen password (flag clear) is
-      // unaffected and still works remotely.
       const mustChange = isDefaultPasswordPending(settings);
-      if (mustChange && !isLocalRequest(request)) {
-        const { remainingBeforeLock } = recordFail(ip);
-        audit("login-failed", "Default password rejected for remote login");
-        return NextResponse.json(
-          { error: `The default password cannot be used to log in remotely. Log in from the host and set a new password first. ${remainingBeforeLock} attempt(s) left before lockout.`, remainingBeforeLock, resetHint: RESET_HINT },
-          { status: 403, headers: NO_STORE_HEADERS }
-        );
-      }
+      // Owner decision: default password works locally and via domain;
+      // session issued but UI forces a password change (mustChangePassword).
 
       // TOTP second factor (password login only): no session cookie is
       // issued until the code passes. A backup code (XXXX-XXXX) works in

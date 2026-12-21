@@ -428,7 +428,7 @@ export default function LoginPage() {
                     )}
                     {hasPassword === false && (
                       <p className="text-xs text-center text-amber-600 dark:text-amber-400">
-                        No password is set yet, so password login cannot succeed. Set INITIAL_PASSWORD on the host and restart, or use the 9Router CLI on the host to reset the password.
+                        First install? Log in with the default password 9routerpro, then set your own password.
                       </p>
                     )}
                   </form>

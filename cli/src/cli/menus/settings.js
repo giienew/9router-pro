@@ -1,5 +1,5 @@
 const api = require("../api/client");
-const { confirm, pause } = require("../utils/input");
+const { confirm, pause, prompt } = require("../utils/input");
 const { showStatus } = require("../utils/display");
 const { showMenuWithBack } = require("../utils/menuHelper");
 
@@ -13,7 +13,7 @@ const COLORS = {
   cyan: "\x1b[36m"
 };
 
-const DEFAULT_PASSWORD = "123456";
+const DEFAULT_PASSWORD = "9routerpro";
 
 /**
  * Show settings menu (tunnel + RTK + reset password)
@@ -81,6 +81,10 @@ async function showSettingsMenu(breadcrumb = []) {
           return `Token Saver (Headroom): ${on ? "ON" : "OFF"} → toggle`;
         },
         action: async (d) => { await toggleHeadroom(d?.settings?.headroomEnabled === true); return true; }
+      },
+      {
+        label: "🔑 Change Password",
+        action: async () => { await changePassword(); return true; }
       },
       {
         label: "🔑 Reset Password to Default",
@@ -182,8 +186,8 @@ async function toggleHeadroom(currentlyOn) {
 
 /**
  * Reset dashboard password to default via server API (writes the live SQLite DB).
- * After reset, user can log in LOCALLY with the default password "123456"
- * (remote login with the default is refused by design) and must set a new
+ * After reset, user can log in with the default password "9routerpro"
+ * and must set a new
  * password before entering the dashboard. Must match
  * DEFAULT_DASHBOARD_PASSWORD in src/lib/auth/dashboardSession.js.
  */
@@ -197,11 +201,34 @@ async function resetPassword() {
 
   const result = await api.resetPassword();
   if (result.success) {
-    showStatus(`Password reset. Log in locally with default: ${DEFAULT_PASSWORD}, then set a new password.`, "success");
+    showStatus(`Password reset. Log in with default: ${DEFAULT_PASSWORD}, then set a new password.`, "success");
   } else {
     showStatus(`Failed to reset password: ${result.error}`, "error");
   }
   await pause();
 }
 
-module.exports = { showSettingsMenu };
+async function changePassword() {
+  const currentPassword = await prompt("Current password: ");
+  const newPassword = await prompt("New password (min 8 chars): ");
+  if (!newPassword || newPassword.length < 8) {
+    showStatus("New password must be at least 8 characters.", "error");
+    await pause();
+    return;
+  }
+  const confirmPassword = await prompt("Confirm new password: ");
+  if (newPassword !== confirmPassword) {
+    showStatus("Passwords do not match.", "error");
+    await pause();
+    return;
+  }
+  const result = await api.updateSettings({ currentPassword, newPassword });
+  if (result.success) {
+    showStatus("Password updated successfully.", "success");
+  } else {
+    showStatus(`Failed to change password: ${result.error}`, "error");
+  }
+  await pause();
+}
+
+module.exports = { showSettingsMenu, changePassword };

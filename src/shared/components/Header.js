@@ -231,6 +231,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   // fixed handwriting style, click to edit the name. Persisted server-side
   // in settings (profileName) so it follows the user across devices.
   const [profileName, setProfileName] = useState(DEFAULT_NAME);
+  const [profileAvatar, setProfileAvatar] = useState("");
   const [nameOpen, setNameOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [savingName, setSavingName] = useState(false);
@@ -276,6 +277,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         if (typeof data?.profileName === "string" && data.profileName.trim()) {
           setProfileName(data.profileName.trim());
         }
+        if (typeof data?.profileAvatar === "string") setProfileAvatar(data.profileAvatar);
       } catch { /* keep defaults */ }
     })();
     return () => {
@@ -425,6 +427,14 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
           <span className="material-symbols-outlined text-[18px]">volunteer_activism</span>
           <span className="hidden sm:inline">Donate</span>
         </button>
+        <Link href="/dashboard/profile" aria-label="Profile settings" className="shrink-0">
+          {profileAvatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={profileAvatar} alt={profileName} className="size-9 rounded-full object-cover border border-border" />
+          ) : (
+            <span className="flex size-9 items-center justify-center rounded-full border border-border bg-surface text-primary text-sm font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
+          )}
+        </Link>
         <button
           onClick={openNameEditor}
           className="flex min-h-11 max-w-[110px] cursor-pointer items-center truncate px-1 text-[15px] leading-6 text-primary transition-opacity hover:opacity-75 sm:max-w-[180px]"

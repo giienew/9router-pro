@@ -19,9 +19,9 @@ const BCRYPT_HASH_RE = /^\$2[ab]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 // the single server-side source of truth — the CLI copy in
 // cli/src/cli/menus/settings.js (DEFAULT_PASSWORD) must match it exactly.
 // It is NEVER returned by any API response; only its bcrypt hash is stored.
-// A login with it is only usable locally and always forces a change
-// (settings.passwordMustChange) — see login route + isDefaultPasswordPending.
-export const DEFAULT_DASHBOARD_PASSWORD = "123456";
+// Owner decision: usable locally and via domain, but always forces a
+// change (settings.passwordMustChange) — see login route.
+export const DEFAULT_DASHBOARD_PASSWORD = "9routerpro";
 
 // True while the stored password is the reset default and has not been
 // changed yet. Any successful password change clears the flag (see the
@@ -123,12 +123,9 @@ function passwordFingerprint(settings) {
 // - no stored password + INITIAL_PASSWORD set: hash the env value into
 //   settings.password (first boot), so the env secret is never compared
 //   in plaintext and never left unhashed.
-// - no stored password + no env value: nothing to migrate; there is no
-//   usable password and verification fails closed (no public default).
-//   That state is recoverable only through the first-run path
-//   (POST /api/init, sets the initial password when none is stored) or
-//   the CLI reset (which stores the known default) — never by inventing
-//   a password here.
+// - no stored password + no env value: seed the known default
+//   (9routerpro) hashed + must-change, so fresh installs can log in
+//   locally or via domain and are forced to set a real password.
 let warnedInitialPasswordIgnored = false;
 
 export async function ensurePasswordReady() {
@@ -167,9 +164,10 @@ export async function ensurePasswordReady() {
   }
   if (hasInitial) {
     const hashed = await hashDashboardPassword(initial);
-    return updateSettings({ password: hashed });
+    return updateSettings({ password: hashed, passwordMustChange: false });
   }
-  return settings;
+  const hashed = await hashDashboardPassword(DEFAULT_DASHBOARD_PASSWORD);
+  return updateSettings({ password: hashed, passwordMustChange: true });
 }
 
 const PLACEHOLDER_JWT_SECRETS = new Set([

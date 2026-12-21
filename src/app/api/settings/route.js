@@ -45,7 +45,7 @@ const STRING_SETTING_KEYS = [
   "samlIssuer", "samlCert", "samlLoginLabel", "samlAttributeEmail",
   "samlAttributeName", "outboundProxyUrl", "outboundNoProxy",
   "mitmRouterBaseUrl", "headroomUrl", "cavemanLevel", "ponytailLevel",
-  "cloudUrl",
+  "cloudUrl", "profileName", "profileAvatar",
 ];
 const OBJECT_SETTING_KEYS = [
   "providerStrategies", "quotaVisibility", "comboStrategies",
@@ -102,6 +102,11 @@ function validateSettingsPatch(body) {
     if ("retentionDays" in maint && (!Number.isFinite(maint.retentionDays) || maint.retentionDays < 1 || maint.retentionDays > 3650)) {
       return "dbMaintenance.retentionDays must be a number between 1 and 3650";
     }
+  }
+  if ("profileName" in body && body.profileName.trim().length > 40) return "profileName must be at most 40 characters";
+  if ("profileAvatar" in body && body.profileAvatar) {
+    if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(body.profileAvatar)) return "profileAvatar must be a PNG, JPEG, or WebP image";
+    if (body.profileAvatar.length > 400000) return "profileAvatar is too large";
   }
   const cache = body.responseCache;
   if (isPlainObject(cache)) {
