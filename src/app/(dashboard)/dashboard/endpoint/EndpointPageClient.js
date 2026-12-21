@@ -1891,32 +1891,30 @@ export default function APIPageClient({ machineId }) {
             )}
             <div>
               <span className="text-sm text-text-main">Key value</span>
-              <div className="mt-2 flex w-full items-center gap-2 min-w-0">
-                <code className="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-text-muted">
-                  {visibleKeys.has(editTarget.id) ? (revealedKeys[editTarget.id] || editTarget.keyMasked || "********") : (editTarget.keyMasked || maskKey(editTarget.key))}
-                </code>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    onClick={() => toggleKeyVisibility(editTarget.id)}
-                    className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
-                    title={visibleKeys.has(editTarget.id) ? "Hide key" : "Show key"}
-                  >
-                    <span className="material-symbols-outlined text-[14px]">
-                      {visibleKeys.has(editTarget.id) ? "visibility_off" : "visibility"}
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => copyKey(editTarget.id)}
-                    className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
-                  >
-                    <span className="material-symbols-outlined text-[14px]">
-                      {copied === editTarget.id ? "check" : "content_copy"}
-                    </span>
-                  </button>
-                  <Button size="sm" variant="outline" icon="refresh" onClick={() => handleRegenerateKey(editTarget)}>
-                    Regenerate
-                  </Button>
-                </div>
+              <code className={`mt-2 block w-full rounded-lg bg-black/5 px-3 py-2.5 font-mono text-xs leading-relaxed dark:bg-white/5 ${visibleKeys.has(editTarget.id) ? "break-all text-text-main" : "truncate text-text-muted"}`}>
+                {visibleKeys.has(editTarget.id) ? (revealedKeys[editTarget.id] || editTarget.keyMasked || "********") : (editTarget.keyMasked || maskKey(editTarget.key))}
+              </code>
+              <div className="mt-1.5 flex w-full items-center justify-end gap-1">
+                <button
+                  onClick={() => toggleKeyVisibility(editTarget.id)}
+                  className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
+                  title={visibleKeys.has(editTarget.id) ? "Hide key" : "Show key"}
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    {visibleKeys.has(editTarget.id) ? "visibility_off" : "visibility"}
+                  </span>
+                </button>
+                <button
+                  onClick={() => copyKey(editTarget.id)}
+                  className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    {copied === editTarget.id ? "check" : "content_copy"}
+                  </span>
+                </button>
+                <Button size="sm" variant="outline" icon="refresh" onClick={() => handleRegenerateKey(editTarget)}>
+                  Regenerate
+                </Button>
               </div>
             </div>
             <div>
@@ -1929,13 +1927,13 @@ export default function APIPageClient({ machineId }) {
               <span className="mt-0.5 block text-[11px] text-text-muted">Min. 12 karakter · huruf, angka, - _</span>
             </div>
             <div className="rounded-lg bg-sidebar/50 p-3 text-xs text-text-muted">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-4">
                 <span>Created<br /><span className="text-text-main">{editTarget.createdAt ? new Date(editTarget.createdAt).toLocaleDateString() : "-"}</span></span>
                 <span>Status<br /><span className="text-text-main">{editTarget.isActive === false ? "Inactive" : "Active"}</span></span>
                 {editTarget.limitsUsage ? (
                   <span>Today<br /><span className="text-text-main">{Number(editTarget.limitsUsage.requestsToday ?? editTarget.limitsUsage.rpdUsed ?? 0).toLocaleString()} requests</span></span>
                 ) : null}
-                <span className="col-span-2 sm:col-span-3">Last used<br /><span className="text-text-main">{editTarget.lastUsedAt ? new Date(editTarget.lastUsedAt).toLocaleString() : "Never"}{editTarget.lastIp ? ` · ${editTarget.lastIp}` : ""}</span></span>
+                <span>Last used<br /><span className="text-text-main">{editTarget.lastUsedAt ? new Date(editTarget.lastUsedAt).toLocaleString() : "Never"}{editTarget.lastIp ? ` · ${editTarget.lastIp}` : ""}</span></span>
               </div>
               <div className="mt-3 flex items-center gap-2 border-t border-border-subtle pt-3">
                 <span className="shrink-0">Daily spend cap (USD)</span>
