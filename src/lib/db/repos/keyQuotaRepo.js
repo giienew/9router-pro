@@ -96,14 +96,14 @@ export async function deleteKeyQuota(keyId) {
 // stored hash, match rows whose apiKey hashes to it (JS filter over the
 // window's rows). The hot enforcement path (checkKeyQuota) passes the
 // presented plaintext and keeps the fast indexed equality query.
-export async function getKeyUsageInWindow(rawKey, windowHours, since, absolute) {
+export async function getKeyUsageInWindow(rawKey, windowHours, since, absolute, clientIp) {
   if (!rawKey) return 0;
   const lifetime = absolute === true || Number(windowHours) === 0;
   const windowCutoff = lifetime ? 0 : Date.now() - Number(windowHours) * 3600 * 1000;
   const sinceMs = since ? Date.parse(since) : NaN;
   const cutoff = new Date(Math.max(windowCutoff, Number.isNaN(sinceMs) ? 0 : sinceMs)).toISOString();
   const db = await getAdapter();
-  if (!isHashedApiKey(rawKey)) {
+  if (!isHashedApiKey(rawKey) && !clientIp) {
     const row = db.get(
       `SELECT COALESCE(SUM(COALESCE(promptTokens, 0) + COALESCE(completionTokens, 0)), 0) AS used
        FROM usageHistory WHERE apiKey = ? AND timestamp >= ?`,
@@ -112,13 +112,19 @@ export async function getKeyUsageInWindow(rawKey, windowHours, since, absolute) 
     return Number(row?.used) || 0;
   }
   const rows = db.all(
-    `SELECT apiKey, promptTokens, completionTokens FROM usageHistory WHERE timestamp >= ?`,
+    `SELECT apiKey, promptTokens, completionTokens, meta FROM usageHistory WHERE timestamp >= ?`,
     [cutoff]
   );
   let used = 0;
   for (const r of rows) {
     if (!r.apiKey || typeof r.apiKey !== "string") continue;
-    if (r.apiKey === rawKey || hashApiKey(r.apiKey) === rawKey) used += (Number(r.promptTokens) || 0) + (Number(r.completionTokens) || 0);
+    if (r.apiKey !== rawKey && hashApiKey(r.apiKey) !== rawKey) continue;
+    if (clientIp) {
+      let ip = null;
+      try { ip = JSON.parse(r.meta || "{}")?.clientIp || null; } catch { ip = null; }
+      if ((ip || "unknown") !== clientIp) continue;
+    }
+    used += (Number(r.promptTokens) || 0) + (Number(r.completionTokens) || 0);
   }
   return used;
 }

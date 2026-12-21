@@ -212,6 +212,47 @@ const ADMIN_TAB_ALIASES = {
   maintenance: "clean",
   settings: "clean",
 };
+// Per-key IP access (Admin): "Hanya IP ini" = allowlist (empty = all IPs
+// may use the key), "Blok IP" = denylist for this key only. Exact IP or
+// IPv4 CIDR (203.0.113.0/24). Saves immediately on add/remove.
+function IpListRow({ label, hint, entries, tone, onAdd, onRemove, busy }) {
+  const [draft, setDraft] = useState("");
+  const submit = () => {
+    const v = draft.trim();
+    if (!v) return;
+    setDraft("");
+    onAdd(v);
+  };
+  return (
+    <div className="min-w-0">
+      <div className="text-xs font-medium text-text-main">{label}</div>
+      <p className="mt-0.5 text-[11px] text-text-muted">{hint}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {entries.map((ip) => (
+          <span key={ip} className={`flex items-center gap-1 rounded-full border py-0.5 pl-2.5 pr-1.5 font-mono text-xs ${tone}`}>
+            {ip}
+            <button type="button" disabled={busy} onClick={() => onRemove(ip)} aria-label={`Hapus ${ip}`}
+              className="rounded-full p-0.5 opacity-70 transition-opacity hover:opacity-100">
+              <span className="material-symbols-outlined block leading-none" style={{ fontSize: "12px" }}>close</span>
+            </button>
+          </span>
+        ))}
+        <span className="flex items-center gap-1">
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }}
+            placeholder="203.0.113.7"
+            inputMode="decimal"
+            className="w-32 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none transition-colors focus:border-brand-500"
+          />
+          <Button variant="outline" size="xs" disabled={busy || !draft.trim()} onClick={submit}>Tambah</Button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 const resolveAdminTab = (value) => {
   const tab = ADMIN_TAB_ALIASES[value] || value;
   return ADMIN_TABS.some((t) => t.id === tab) ? tab : "overview";
@@ -562,6 +603,23 @@ export default function AdminClient() {
     }
   }
 
+  async function saveIpPolicy(key, next) {
+    setBusy(`ip-${key.id}`);
+    try {
+      const data = await fetchJson(`/api/keys/${key.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ipPolicy: next }),
+      });
+      setKeys((prev) => prev.map((k) => (k.id === key.id ? { ...k, ipPolicy: data?.key?.ipPolicy || null } : k)));
+      setNotice(`IP access updated for "${key.name}".`);
+    } catch (e) {
+      setNotice(`IP access failed: ${e?.message || "unknown error"}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const blockedIpSet = new Set((spamData?.blocked || []).map((b) => b.ip));
   // Match a dashboard key to its spam-ranking row: exact masked value
   // first (legacy plaintext keys), then last4 (hashed keys only expose
@@ -619,7 +677,7 @@ export default function AdminClient() {
     const ipRows = (u?.ipBreakdown?.length ? u.ipBreakdown : (u?.ips || []).map((ip) => ({ ip, requests: 0, errors: 0, rate429: 0, lastSeen: null })));
     const capLeft = k.dailyCapUsd ? Math.max(0, Number(k.dailyCapUsd) - Number(k.dailySpentUsd || 0)) : null;
     return (
-      <div className="flex min-w-0 flex-col gap-3 rounded-xl bg-bg p-3">
+      <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-border-subtle bg-bg p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={flag.variant} size="sm">{flag.label}</Badge>
           {flag.reasons.length ? <span className="text-xs text-text-muted">{flag.reasons.join(" · ")}</span> : null}
@@ -648,9 +706,34 @@ export default function AdminClient() {
             <div>{k.limits ? [k.limits.rpm && `${k.limits.rpm} rpm`, k.limits.tpm && `${k.limits.tpm} tpm`, k.limits.rph && `${k.limits.rph} rph`, k.limits.rpd && `${k.limits.rpd} rpd`, k.limits.maxConcurrent && `${k.limits.maxConcurrent} concurrent`].filter(Boolean).join(" · ") || "Limits set" : "No rate limits"}</div>
             <div>{k.expiresAt ? `Expires ${new Date(k.expiresAt).toLocaleDateString()}` : "No expiry"}</div>
             <div>{k.accessRestricted ? "Restricted models" : "All models"}</div>
+            <div>{k.limits?.scope === "ip" ? "Limits per IP" : k.limits ? "Limits shared (per key)" : ""}</div>
+            <div>{k.ipPolicy?.allowed?.length ? `Only ${k.ipPolicy.allowed.length} IP(s) allowed` : "All IPs allowed"}{k.ipPolicy?.blocked?.length ? ` · ${k.ipPolicy.blocked.length} IP(s) blocked` : ""}</div>
           </div>
         </div>
-        <div>
+        <div className="border-t border-border-subtle pt-3">
+          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">IP access — key ini saja</div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <IpListRow
+              label="Hanya IP ini"
+              hint="Kosong = semua IP boleh. Isi = cuma IP ini yang bisa pakai key."
+              entries={k.ipPolicy?.allowed || []}
+              tone="border-emerald-500/30 bg-emerald-500/5 text-text-main"
+              busy={busy === `ip-${k.id}`}
+              onAdd={(ip) => saveIpPolicy(k, { allowed: [...(k.ipPolicy?.allowed || []), ip], blocked: k.ipPolicy?.blocked || [] })}
+              onRemove={(ip) => saveIpPolicy(k, { allowed: (k.ipPolicy?.allowed || []).filter((e) => e !== ip), blocked: k.ipPolicy?.blocked || [] })}
+            />
+            <IpListRow
+              label="Blok IP"
+              hint="IP ini ditolak pakai key ini. IP lain tidak terpengaruh."
+              entries={k.ipPolicy?.blocked || []}
+              tone="border-red-500/30 bg-red-500/5 text-text-main"
+              busy={busy === `ip-${k.id}`}
+              onAdd={(ip) => saveIpPolicy(k, { allowed: k.ipPolicy?.allowed || [], blocked: [...(k.ipPolicy?.blocked || []), ip] })}
+              onRemove={(ip) => saveIpPolicy(k, { allowed: k.ipPolicy?.allowed || [], blocked: (k.ipPolicy?.blocked || []).filter((e) => e !== ip) })}
+            />
+          </div>
+        </div>
+        <div className="border-t border-border-subtle pt-3">
           <div className="mb-1 text-xs font-medium uppercase tracking-wide text-text-muted">IPs using this key ({keyPeriod})</div>
           {ipRows.length === 0 ? (
             <p className="text-xs text-text-muted">No IP traffic recorded for this key in this period.</p>
@@ -872,7 +955,9 @@ export default function AdminClient() {
                           {k.dailyCapUsd ? <div>Cap ${Number(k.dailySpentUsd || 0).toFixed(2)}/${Number(k.dailyCapUsd).toFixed(2)}</div> : null}
                           {k.limits ? <div>{[k.limits.rpm && `${k.limits.rpm} rpm`, k.limits.tpm && `${k.limits.tpm} tpm`, k.limits.rpd && `${k.limits.rpd} rpd`].filter(Boolean).join(" · ") || "Limits set"}</div> : null}
                           {k.expiresAt ? <div>Expires {new Date(k.expiresAt).toLocaleDateString()}</div> : null}
-                          {!k.dailyCapUsd && !k.limits && !k.expiresAt ? "-" : null}
+                          {k.ipPolicy?.allowed?.length ? <div>Only {k.ipPolicy.allowed.length} IP(s)</div> : null}
+                          {k.ipPolicy?.blocked?.length ? <div>{k.ipPolicy.blocked.length} IP(s) blocked</div> : null}
+                          {!k.dailyCapUsd && !k.limits && !k.expiresAt && !k.ipPolicy ? "-" : null}
                         </td>
                         <td className="py-2 pr-2">
                           <div className="flex flex-col items-start gap-1">

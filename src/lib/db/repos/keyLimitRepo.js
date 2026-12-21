@@ -6,7 +6,10 @@
 // "no limit"; a config with every field null is stored as no config at all.
 //
 //   scope "keyLimits": key = api key id,
-//   value = { rpm, tpm, rph, rpd, maxConcurrent }
+//   value = { rpm, tpm, rph, rpd, maxConcurrent, scope }
+//   scope: "key" (default, one shared budget for the whole key) or
+//   "ip" (each client IP gets its own budget — for a key shared with a
+//   group, so one user cannot eat everyone else's allowance).
 
 import { makeKv } from "../helpers/kvStore.js";
 
@@ -28,7 +31,9 @@ export function cleanKeyLimits(raw) {
       out[field] = null;
     }
   }
-  return any ? out : null;
+  if (!any) return null;
+  out.scope = raw.scope === "ip" ? "ip" : "key";
+  return out;
 }
 
 export async function getKeyLimits(keyId) {

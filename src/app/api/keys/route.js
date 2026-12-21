@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, getAllKeyQuotas, getKeysUsageBatch, getAllKeyLimits, getKeyQuota, getKeyLimits, setKeyQuota, setKeyLimits } from "@/lib/localDb";
+import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, getAllKeyQuotas, getKeysUsageBatch, getAllKeyLimits, getKeyQuota, getKeyLimits, setKeyQuota, setKeyLimits, getAllKeyIpPolicies } from "@/lib/localDb";
 import { getAdapter } from "@/lib/db/driver.js";
 import { recordQuotaPressure } from "@/lib/trustEvents.js";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
@@ -18,6 +18,7 @@ export async function GET() {
     try {
       const quotas = await getAllKeyQuotas();
       const allLimits = await getAllKeyLimits();
+      const allIpPolicies = await getAllKeyIpPolicies();
       const dailyCaps = await getAllDailyCaps();
       // One usageHistory scan aggregates every key (quotaUsed / tpmUsed /
       // dailySpentUsd / lastUsedAt / lastIp) — the old per-key loop ran a
@@ -53,6 +54,7 @@ export async function GET() {
         // the list, with today's spend so the dashboard can show remaining.
         key.dailyCapUsd = dailyCaps[key.id] ?? null;
         key.dailySpentUsd = key.dailyCapUsd ? Math.round(u.dailySpentUsd * 100) / 100 : 0;
+        key.ipPolicy = allIpPolicies[key.id] || null;
         key.lastUsedAt = u.lastUsedAt;
         key.lastIp = u.lastIp;
       }
@@ -186,6 +188,12 @@ export async function PATCH(request) {
     }
     if (updates.limits && typeof updates.limits === "object") {
       for (const [f, v] of Object.entries(updates.limits)) {
+        if (f === "scope") {
+          if (v !== "key" && v !== "ip") {
+            return NextResponse.json({ error: 'Bulk limit scope must be "key" or "ip"' }, { status: 400 });
+          }
+          continue;
+        }
         if (v !== null && !isPosNum(v)) {
           return NextResponse.json({ error: `Bulk limit ${f} must be a positive number` }, { status: 400 });
         }

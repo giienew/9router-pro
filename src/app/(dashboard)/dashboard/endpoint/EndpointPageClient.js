@@ -21,7 +21,7 @@ import { useNotificationStore } from "@/store/notificationStore";
 import EndpointRow from "./components/EndpointRow";
 import StatusAlert from "./components/StatusAlert";
 import SecurityWarning from "./components/SecurityWarning";
-import KeyAccessControls, { KeyAccessSummary } from "./components/KeyAccessControls";
+import KeyAccessControls, { KeyAccessSummary, LimitScopePicker } from "./components/KeyAccessControls";
 
 export default function APIPageClient({ machineId }) {
   const [keys, setKeys] = useState([]);
@@ -42,7 +42,7 @@ export default function APIPageClient({ machineId }) {
     quotaWindow: 24,
     quotaCostLimit: "",
     expiresAt: "",
-    limits: { rpm: "", tpm: "", rph: "", rpd: "", maxConcurrent: "" },
+    limits: { scope: "key", rpm: "", tpm: "", rph: "", rpd: "", maxConcurrent: "" },
   });
   const [newKeyDraft, setNewKeyDraft] = useState(emptyKeyDraft);
   const [createPickerOpen, setCreatePickerOpen] = useState(false);
@@ -775,6 +775,7 @@ export default function APIPageClient({ machineId }) {
             if (limits[f]) hasLimits = true;
           }
           if (hasLimits) {
+            limits.scope = newKeyDraft.limits.scope === "ip" ? "ip" : "key";
             if (!(await handleUpdateKeyLimits(id, limits))) failedSettings.push("Rate limits");
           }
           if (failedSettings.length) {
@@ -1816,6 +1817,12 @@ export default function APIPageClient({ machineId }) {
             <div className="mt-4 border-t border-border-subtle pt-3">
               <span className="text-sm text-text-main">Key limits</span>
               <span className="mt-0.5 block text-[11px] text-text-muted">Request-rate caps for this key. Empty = unlimited.</span>
+              <div className="mt-2">
+                <LimitScopePicker
+                  scope={newKeyDraft.limits.scope}
+                  onChange={(scope) => setNewKeyDraft((d) => ({ ...d, limits: { ...d.limits, scope } }))}
+                />
+              </div>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {[
                   { field: "rpm", label: "Requests / min" },

@@ -13,7 +13,7 @@ import { getAppVersion } from "./version.js";
 // older backup never wipes newer data (prompt injections, quotas, brief
 // modes) it knows nothing of. tokenSaverStats is statistics rather than
 // configuration, but it rides along so a restore keeps the savings history.
-const EXTRA_KV_SCOPES = ["promptInjections", "promptPresets", "keyQuotas", "keyLimits", "disabledModels", "briefMode", "tokenSaverStats", "promptInjectStats"];
+const EXTRA_KV_SCOPES = ["promptInjections", "promptPresets", "keyQuotas", "keyLimits", "keyIpPolicy", "disabledModels", "briefMode", "tokenSaverStats", "promptInjectStats"];
 
 // Which backup section group each KV scope belongs to (selective backup).
 const KV_SCOPE_GROUPS = {
@@ -21,6 +21,7 @@ const KV_SCOPE_GROUPS = {
   promptPresets: "prompts",
   keyQuotas: "apiKeys",
   keyLimits: "apiKeys",
+  keyIpPolicy: "apiKeys",
   disabledModels: "settings",
   briefMode: "settings",
   tokenSaverStats: "settings",
@@ -103,6 +104,12 @@ export {
   getKeyLimits, getAllKeyLimits, setKeyLimits, deleteKeyLimits,
   cleanKeyLimits, LIMIT_FIELDS,
 } from "./repos/keyLimitRepo.js";
+
+// Key IP Policy (9Router Pro) — per-key blocked / only-allowed IPs
+export {
+  getKeyIpPolicy, getAllKeyIpPolicies, setKeyIpPolicy, deleteKeyIpPolicy,
+  cleanKeyIpPolicy, keyIpVerdict, normalizeIpEntry,
+} from "./repos/keyIpPolicyRepo.js";
 
 // Brief Mode (Pro) + Token Saver savings stats (Pro)
 export {

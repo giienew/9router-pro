@@ -23,6 +23,10 @@ vi.mock("@/lib/localDb", () => ({
   getKeyLimits: async () => fx.limits,
   setKeyLimits: async (_id, l) => l,
   deleteKeyLimits: async () => {},
+  getKeyIpPolicy: async () => null,
+  setKeyIpPolicy: async (_id, p) => p,
+  deleteKeyIpPolicy: async () => {},
+  normalizeIpEntry: (v) => v,
 }));
 
 const { GET } = await import("../../src/app/api/keys/[id]/route.js");

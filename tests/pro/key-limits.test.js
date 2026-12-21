@@ -17,7 +17,7 @@ describe("cleanKeyLimits", () => {
   });
 
   it("keeps set fields, nulls the rest, floors and accepts numeric strings", () => {
-    assert.deepEqual(cleanKeyLimits({ rpm: 60 }), { rpm: 60, tpm: null, rph: null, rpd: null, maxConcurrent: null });
+    assert.deepEqual(cleanKeyLimits({ rpm: 60 }), { rpm: 60, tpm: null, rph: null, rpd: null, maxConcurrent: null, scope: "key" });
     assert.equal(cleanKeyLimits({ rpm: 12.9 }).rpm, 12);
     assert.equal(cleanKeyLimits({ rpd: "5000" }).rpd, 5000);
   });
@@ -85,5 +85,36 @@ describe("keyRateLimiter — concurrency slots", () => {
     assert.equal(u.inFlight, 1);
     r1();
     assert.equal(getKeyLimitUsage("k1", T0 + 1000).inFlight, 0);
+  });
+});
+
+describe("limit scope per IP", () => {
+  it("cleanKeyLimits keeps scope ip, defaults key, junk → key", () => {
+    assert.equal(cleanKeyLimits({ rpm: 20, scope: "ip" }).scope, "ip");
+    assert.equal(cleanKeyLimits({ rpm: 20 }).scope, "key");
+    assert.equal(cleanKeyLimits({ rpm: 20, scope: "bogus" }).scope, "key");
+    assert.equal(cleanKeyLimits({ scope: "ip" }), null);
+  });
+
+  it("per-IP: one IP at the limit does not block another IP", async () => {
+    const { limitBucket } = await import("@/lib/keyRateLimiter.js");
+    __resetKeyRateLimiter();
+    const limits = { scope: "ip", rpm: 2, tpm: null, rph: null, rpd: null, maxConcurrent: null };
+    admitKeyRequest("k1", T0, limitBucket("k1", limits, "1.1.1.1"))();
+    admitKeyRequest("k1", T0 + 1, limitBucket("k1", limits, "1.1.1.1"))();
+    assert.equal(peekKeyLimits("k1", limits, T0 + 2, "1.1.1.1").blocked, true);
+    assert.equal(peekKeyLimits("k1", limits, T0 + 2, "2.2.2.2").blocked, false);
+    // usage sums across IP buckets for the dashboard Live line
+    assert.equal(getKeyLimitUsage("k1", T0 + 2).rpmUsed, 2);
+  });
+
+  it("per-IP concurrency: slot held by one IP does not block another", async () => {
+    const { limitBucket } = await import("@/lib/keyRateLimiter.js");
+    __resetKeyRateLimiter();
+    const limits = { scope: "ip", rpm: null, tpm: null, rph: null, rpd: null, maxConcurrent: 1 };
+    const release = admitKeyRequest("k1", T0, limitBucket("k1", limits, "1.1.1.1"));
+    assert.equal(peekKeyLimits("k1", limits, T0, "1.1.1.1").blocked, true);
+    assert.equal(peekKeyLimits("k1", limits, T0, "2.2.2.2").blocked, false);
+    release();
   });
 });

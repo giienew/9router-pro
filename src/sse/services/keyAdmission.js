@@ -18,9 +18,10 @@
 // marked accrual "request-only" in usageHistory meta. Rate limits
 // (rpm/rph/rpd/concurrency) are in-memory and apply to every modality
 // regardless.
-import { getApiKeyByKey, checkKeyQuota, getKeyLimits, getKeyUsageInWindow, isKeyExpired } from "@/lib/localDb";
+import { getApiKeyByKey, checkKeyQuota, getKeyLimits, getKeyUsageInWindow, isKeyExpired, getKeyIpPolicy, keyIpVerdict } from "@/lib/localDb";
 import { checkDailyCap, dailyCapExceededMessage } from "@/lib/dailySpendCap.js";
-import { peekKeyLimits, admitKeyRequest } from "@/lib/keyRateLimiter.js";
+import { peekKeyLimits, admitKeyRequest, limitBucket } from "@/lib/keyRateLimiter.js";
+import { getClientIp } from "@/lib/auth/loginLimiter.js";
 import { extractApiKey } from "./auth.js";
 import { errorResponse } from "open-sse/utils/error.js";
 import * as log from "../utils/logger.js";
@@ -28,7 +29,7 @@ import { emitQuotaWebhook } from "@/lib/webhookEvents.js";
 import { enforceBlockedIp } from "@/lib/spamAbuse.js";
 
 const LIMIT_MESSAGES = {
-  rpm: (v) => `API key rate limit exceeded (${v.used}/${v.limit} requests in the last minute)`,
+  rpm: (v) => `API key rate limit exceeded (${v.used}/${v.limit} requests in the last minute${v.scope === "ip" ? " for your IP" : ""})`,
   rph: (v) => `API key rate limit exceeded (${v.used}/${v.limit} requests in the last hour)`,
   rpd: (v) => `API key rate limit exceeded (${v.used}/${v.limit} requests in the last 24 hours)`,
   concurrency: (v) => `API key concurrency limit exceeded (${v.limit} requests already in flight)`,
@@ -51,22 +52,35 @@ export async function admitKey(request) {
       log.warn("AUTH", `Key "${keyRecord.name}" expired at ${keyRecord.expiresAt}`);
       return { response: errorResponse(401, "API key expired") };
     }
+    // Per-key IP policy (Admin): blocked IPs never, allowed list = only
+    // those IPs. Fail-closed like expiry — it is an access rule.
+    const ipPolicy = await getKeyIpPolicy(keyRecord.id);
+    if (ipPolicy) {
+      const verdict = keyIpVerdict(ipPolicy, getClientIp(request));
+      if (verdict) {
+        log.warn("AUTH", `Key "${keyRecord.name}" IP ${verdict}`);
+        return { response: errorResponse(403, verdict === "blocked"
+          ? "Your IP is blocked for this API key"
+          : "Your IP is not allowed for this API key") };
+      }
+    }
     let release = null;
     const limits = await getKeyLimits(keyRecord.id);
     if (limits) {
+      const ip = limits.scope === "ip" ? getClientIp(request) : undefined;
       if (limits.tpm) {
-        const tpmUsed = await getKeyUsageInWindow(rawKey, 1 / 60);
+        const tpmUsed = await getKeyUsageInWindow(rawKey, 1 / 60, undefined, undefined, ip);
         if (tpmUsed >= limits.tpm) {
           log.warn("LIMIT", `Key "${keyRecord.name}" over TPM (${tpmUsed}/${limits.tpm})`);
           return { response: errorResponse(429, `API key rate limit exceeded (${tpmUsed}/${limits.tpm} tokens in the last minute)`, { "Retry-After": "60" }) };
         }
       }
-      const verdict = peekKeyLimits(keyRecord.id, limits);
+      const verdict = peekKeyLimits(keyRecord.id, limits, Date.now(), ip);
       if (verdict.blocked) {
         log.warn("LIMIT", `Key "${keyRecord.name}" over ${verdict.kind} (${verdict.used}/${verdict.limit})`);
         return { response: errorResponse(429, LIMIT_MESSAGES[verdict.kind](verdict), { "Retry-After": String(verdict.retryAfterSec) }) };
       }
-      release = admitKeyRequest(keyRecord.id);
+      release = admitKeyRequest(keyRecord.id, Date.now(), limitBucket(keyRecord.id, limits, ip));
     }
     const quota = await checkKeyQuota(keyRecord.id, rawKey);
     if (quota.blocked) {

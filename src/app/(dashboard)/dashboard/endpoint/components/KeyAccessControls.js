@@ -41,7 +41,8 @@ function limitsSummary(limits) {
   if (limits.rph) parts.push(`${fmt(limits.rph)}/hour`);
   if (limits.rpd) parts.push(`${fmt(limits.rpd)}/day`);
   if (limits.maxConcurrent) parts.push(`${limits.maxConcurrent} concurrent`);
-  return parts.length ? parts.join(" · ") : null;
+  if (!parts.length) return null;
+  return parts.join(" · ") + (limits.scope === "ip" ? " · per IP" : "");
 }
 
 function GroupLabel({ children, right, optional = false }) {
@@ -59,6 +60,38 @@ function GroupLabel({ children, right, optional = false }) {
 }
 
 GroupLabel.propTypes = { children: PropTypes.node, right: PropTypes.node, optional: PropTypes.bool };
+
+// Limit scope: one shared budget for the whole key ("Semua"), or each
+// client IP gets its own budget ("Per IP") — for a key shared with a
+// group. Segmented control + one-line hint, readable at a glance.
+export function LimitScopePicker({ scope, onChange }) {
+  const options = [
+    { value: "key", label: "Semua (per key)", hint: "Satu jatah dipakai bareng semua orang." },
+    { value: "ip", label: "Per IP", hint: "Tiap IP dapat jatah sendiri-sendiri." },
+  ];
+  const active = options.find((o) => o.value === scope) || options[0];
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-1 rounded-[10px] border border-border-subtle bg-black/[0.03] p-1 dark:bg-white/[0.03]" role="radiogroup" aria-label="Limit berlaku untuk">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active.value === o.value}
+            onClick={() => onChange(o.value)}
+            className={`rounded-[7px] px-2 py-1.5 text-xs font-medium transition-colors ${active.value === o.value ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text-main"}`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[11px] text-text-muted">{active.hint}</p>
+    </div>
+  );
+}
+
+LimitScopePicker.propTypes = { scope: PropTypes.string, onChange: PropTypes.func.isRequired };
 
 function Chip({ icon, children, tone = "muted" }) {
   const tones = {
@@ -106,7 +139,7 @@ KeyAccessSummary.propTypes = {
     quota: PropTypes.shape({ enabled: PropTypes.bool, limit: PropTypes.number, windowHours: PropTypes.number, costLimit: PropTypes.number, resetAt: PropTypes.string, absolute: PropTypes.bool }),
     quotaUsed: PropTypes.number,
     limits: PropTypes.shape({
-      rpm: PropTypes.number, tpm: PropTypes.number, rph: PropTypes.number,
+      scope: PropTypes.string, rpm: PropTypes.number, tpm: PropTypes.number, rph: PropTypes.number,
       rpd: PropTypes.number, maxConcurrent: PropTypes.number,
     }),
   }).isRequired,
@@ -178,6 +211,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
     if (!draft && !onLimitsChange) return;
     const v = parseInt(rawValue, 10);
     const next = {
+      scope: limits?.scope === "ip" ? "ip" : "key",
       rpm: limits?.rpm ?? null,
       tpm: limits?.tpm ?? null,
       rph: limits?.rph ?? null,
@@ -389,6 +423,17 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
             >
               Key limits
             </GroupLabel>
+            <div className="mt-2.5">
+              <LimitScopePicker
+                scope={limits?.scope === "ip" ? "ip" : "key"}
+                onChange={(scope) => emitLimits({
+                  scope,
+                  rpm: limits?.rpm ?? null, tpm: limits?.tpm ?? null,
+                  rph: limits?.rph ?? null, rpd: limits?.rpd ?? null,
+                  maxConcurrent: limits?.maxConcurrent ?? null,
+                })}
+              />
+            </div>
             <div key={JSON.stringify(limits)} className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {LIMIT_FIELDS_UI.map(({ field, label }) => (
                 <label key={field} className="block">
@@ -481,7 +526,7 @@ KeyAccessControls.propTypes = {
     quota: PropTypes.shape({ enabled: PropTypes.bool, limit: PropTypes.number, windowHours: PropTypes.number, costLimit: PropTypes.number, resetAt: PropTypes.string, absolute: PropTypes.bool }),
     quotaUsed: PropTypes.number,
     limits: PropTypes.shape({
-      rpm: PropTypes.number, tpm: PropTypes.number, rph: PropTypes.number,
+      scope: PropTypes.string, rpm: PropTypes.number, tpm: PropTypes.number, rph: PropTypes.number,
       rpd: PropTypes.number, maxConcurrent: PropTypes.number,
     }),
     limitsUsage: PropTypes.shape({

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { deleteApiKey, getApiKeyById, getApiKeyByKey, getApiKeys, updateApiKey, getKeyQuota, setKeyQuota, deleteKeyQuota, getKeyUsageInWindow, getKeyLimits, setKeyLimits, deleteKeyLimits } from "@/lib/localDb";
+import { deleteApiKey, getApiKeyById, getApiKeyByKey, getApiKeys, updateApiKey, getKeyQuota, setKeyQuota, deleteKeyQuota, getKeyUsageInWindow, getKeyLimits, setKeyLimits, deleteKeyLimits, getKeyIpPolicy, setKeyIpPolicy, deleteKeyIpPolicy, normalizeIpEntry } from "@/lib/localDb";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { generateApiKeyWithMachine, prefixOfStandardKey, validateCustomKey } from "@/shared/utils/apiKey";
@@ -22,6 +22,7 @@ export async function GET(request, { params }) {
     // keyed by the stored value, so for a hashed row tpmUsed reads 0 (see
     // the note in ../route.js); quota enforcement uses the presented key
     // and is unaffected.
+    key.ipPolicy = await getKeyIpPolicy(id);
     const savedLimits = await getKeyLimits(id);
     key.limitsUsage = {
       ...getKeyLimitUsage(id),
@@ -39,7 +40,7 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { isActive, access, quota, limits, expiresAt, name, regenerate, customKey } = body;
+    const { isActive, access, quota, limits, ipPolicy, expiresAt, name, regenerate, customKey } = body;
 
     const existing = await getApiKeyById(id);
     if (!existing) {
@@ -139,6 +140,20 @@ export async function PUT(request, { params }) {
         : await setKeyLimits(id, { ...(savedLimits || {}), ...limits });
     }
     updated.limits = savedLimits;
+    // Per-key IP policy (Admin): { blocked: [], allowed: [] } or null.
+    // Invalid entries are a 400, never silently dropped.
+    if (ipPolicy !== undefined) {
+      if (ipPolicy !== null) {
+        const bad = [...(ipPolicy.blocked || []), ...(ipPolicy.allowed || [])]
+          .filter((e) => !normalizeIpEntry(e));
+        if (bad.length) {
+          return NextResponse.json({ error: `IP tidak valid: ${bad[0]}` }, { status: 400 });
+        }
+      }
+      updated.ipPolicy = await setKeyIpPolicy(id, ipPolicy);
+    } else {
+      updated.ipPolicy = await getKeyIpPolicy(id);
+    }
     updated.limitsUsage = {
       ...getKeyLimitUsage(id),
       tpmUsed: savedLimits?.tpm ? await getKeyUsageInWindow(updated.key, 1 / 60) : 0,
@@ -176,6 +191,7 @@ export async function DELETE(request, { params }) {
     }
     await deleteKeyQuota(id).catch(() => {});
     await deleteKeyLimits(id).catch(() => {});
+    await deleteKeyIpPolicy(id).catch(() => {});
     const { deleteDailyCap } = await import("@/lib/dailySpendCap.js");
     await deleteDailyCap(id).catch(() => {});
 
