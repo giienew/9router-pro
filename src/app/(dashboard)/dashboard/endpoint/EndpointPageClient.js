@@ -1431,54 +1431,42 @@ export default function APIPageClient({ machineId }) {
 
       {/* API Keys */}
       <Card id="require-api-key">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
             <span className="material-symbols-outlined text-primary">vpn_key</span>
             API Keys
+            {keys.length > 0 && <span className="text-sm font-normal text-text-muted">{keys.length}</span>}
           </h2>
-          <Button icon="add" onClick={() => setShowAddModal(true)}>
-            Create Key
-          </Button>
+          <Button icon="add" onClick={() => setShowAddModal(true)}>Create Key</Button>
         </div>
 
-        <div className="flex items-center justify-between pb-4 mb-4 border-b border-border">
-          <div>
-            <p className="font-medium">Require API key</p>
-            <p className="text-sm text-text-muted">
-              Requests without a valid key will be rejected
-            </p>
-          </div>
-          <Toggle
-            checked={requireApiKey}
-            onChange={() => handleRequireApiKey(!requireApiKey)}
-          />
+        <div className="mb-3 flex items-center justify-between gap-3 border-b border-border pb-3">
+          <p className="text-sm font-medium">
+            Require API key
+            <span className="ml-2 hidden text-xs font-normal text-text-muted sm:inline">Request tanpa key valid ditolak</span>
+          </p>
+          <Toggle checked={requireApiKey} onChange={() => handleRequireApiKey(!requireApiKey)} />
         </div>
 
         {isRemoteHost && !requireApiKey && (
-          <div className="mb-4 -mt-2">
+          <div className="mb-3">
             <SecurityWarning message="Endpoint is exposed without an API key." />
           </div>
         )}
 
         {keys.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-4">
-              <span className="material-symbols-outlined text-[32px]">vpn_key</span>
-            </div>
-            <p className="text-text-main font-medium mb-1">No API keys yet</p>
-            <p className="text-sm text-text-muted mb-4">Create your first API key to get started</p>
-            <Button icon="add" onClick={() => setShowAddModal(true)}>
-              Create Key
-            </Button>
+          <div className="py-8 text-center">
+            <p className="mb-3 text-sm text-text-muted">No API keys yet</p>
+            <Button icon="add" onClick={() => setShowAddModal(true)}>Create Key</Button>
           </div>
         ) : (
           <div className="flex flex-col">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
               <input
                 type="search"
                 value={keySearch}
                 onChange={(e) => setKeySearch(e.target.value)}
-                placeholder="Search keys by name…"
+                placeholder="Search keys…"
                 aria-label="Search keys by name"
                 className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-main sm:max-w-xs"
               />
@@ -1494,37 +1482,34 @@ export default function APIPageClient({ machineId }) {
                 <option value="expiring">Expiring soon (&lt;7 days)</option>
                 <option value="expired">Expired</option>
               </select>
+              <label className="flex items-center gap-1.5 text-xs text-text-muted">
+                <input
+                  type="checkbox"
+                  checked={filteredKeys.length > 0 && filteredKeys.every((k) => selectedKeyIds.includes(k.id))}
+                  onChange={(e) => setSelectedKeyIds(e.target.checked ? filteredKeys.map((k) => k.id) : [])}
+                  className="accent-indigo-500"
+                />
+                Select all
+              </label>
+              {selectedKeyIds.length > 0 && (
+                <>
+                  <span className="text-xs text-text-muted">{selectedKeyIds.length} selected</span>
+                  <Button size="sm" variant="outline" onClick={() => setShowBulkModal(true)}>Bulk edit</Button>
+                  <button type="button" onClick={() => setSelectedKeyIds([])} className="text-xs text-text-muted hover:text-text-main">Clear</button>
+                </>
+              )}
               {(keySearch || keyFilter !== "all") && (
-                <span className="text-xs text-text-muted">{filteredKeys.length} of {keys.length} keys</span>
+                <span className="text-xs text-text-muted">{filteredKeys.length} of {keys.length}</span>
               )}
             </div>
-            {/* R11 bulk selection bar */}
-            {keys.length > 0 && (
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <label className="flex items-center gap-1.5 text-xs text-text-muted">
-                  <input
-                    type="checkbox"
-                    checked={filteredKeys.length > 0 && filteredKeys.every((k) => selectedKeyIds.includes(k.id))}
-                    onChange={(e) => setSelectedKeyIds(e.target.checked ? filteredKeys.map((k) => k.id) : [])}
-                  />
-                  Select all
-                </label>
-                {selectedKeyIds.length > 0 && (
-                  <>
-                    <span className="text-xs text-text-muted">{selectedKeyIds.length} selected</span>
-                    <Button size="sm" variant="outline" onClick={() => setShowBulkModal(true)}>Bulk edit</Button>
-                    <button type="button" onClick={() => setSelectedKeyIds([])} className="text-xs text-text-muted hover:text-text-main">Clear</button>
-                  </>
-                )}
-              </div>
-            )}
             {filteredKeys.length === 0 && (
-              <p className="py-8 text-center text-sm text-text-muted">No keys match this search/filter.</p>
+              <p className="py-8 text-center text-sm text-text-muted">No keys match.</p>
             )}
+            <div className="flex flex-col gap-2">
             {filteredKeys.map((key) => (
               <div
                 key={key.id}
-                className={`group flex items-start justify-between gap-3 py-3 border-b border-black/[0.03] dark:border-white/[0.03] last:border-b-0 ${key.isActive === false ? "opacity-60" : ""}`}
+                className={`flex items-start gap-2.5 rounded-[14px] border border-border-subtle bg-black/[0.02] px-3 py-2.5 dark:bg-white/[0.02] ${key.isActive === false ? "opacity-60" : ""}`}
               >
                 <input
                   type="checkbox"
@@ -1533,60 +1518,53 @@ export default function APIPageClient({ machineId }) {
                   aria-label={`Select ${key.name}`}
                   className="mt-1 shrink-0 accent-indigo-500"
                 />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium">
-                    {key.name}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-sm font-medium">{key.name}</p>
+                    {key.isActive === false && (
+                      <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[11px] font-medium text-orange-500">Paused</span>
+                    )}
                     {keyExpiryState(key) === "expiring" && (
-                      <span className="ml-2 rounded-full bg-yellow-500/15 px-2 py-0.5 text-[11px] font-medium text-yellow-600 dark:text-yellow-400">Expiring soon</span>
+                      <span className="rounded-full bg-yellow-500/15 px-2 py-0.5 text-[11px] font-medium text-yellow-600 dark:text-yellow-400">Expiring soon</span>
                     )}
                     {keyExpiryState(key) === "expired" && (
-                      <span className="ml-2 rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-red-500">Expired</span>
+                      <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] font-medium text-red-500">Expired</span>
                     )}
-                  </p>
-                  <div className="flex items-center gap-2 mt-1 min-w-0 flex-wrap">
-                    <code className="text-xs text-text-muted font-mono break-all min-w-0">
+                    <span className="text-[11px] text-text-muted">
+                      {new Date(key.createdAt).toLocaleDateString()}
+                      {key.expiresAt && (
+                        <span className={keyExpiryState(key) === "expired" ? "text-red-500" : keyExpiryState(key) === "expiring" ? "text-yellow-600 dark:text-yellow-400" : ""}>
+                          {" · "}{new Date(key.expiresAt).getTime() <= Date.now() ? "Expired" : "Expires"} {new Date(key.expiresAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex min-w-0 items-center gap-1">
+                    <code className="min-w-0 truncate font-mono text-xs text-text-muted">
                       {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "********") : (key.keyMasked || maskKey(key.key))}
                     </code>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        onClick={() => toggleKeyVisibility(key.id)}
-                        className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
-                        title={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
-                      >
-                        <span className="material-symbols-outlined text-[14px]">
-                          {visibleKeys.has(key.id) ? "visibility_off" : "visibility"}
-                        </span>
-                      </button>
-                      <button
-                        onClick={() => copyKey(key.id)}
-                        className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
-                      >
-                        <span className="material-symbols-outlined text-[14px]">
-                          {copied === key.id ? "check" : "content_copy"}
-                        </span>
-                      </button>
-                    </div>
+                    <button
+                      onClick={() => toggleKeyVisibility(key.id)}
+                      className="shrink-0 rounded p-1.5 text-text-muted transition-all hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
+                      title={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
+                      aria-label={visibleKeys.has(key.id) ? "Hide key" : "Show key"}
+                    >
+                      <span className="material-symbols-outlined text-[14px]">{visibleKeys.has(key.id) ? "visibility_off" : "visibility"}</span>
+                    </button>
+                    <button
+                      onClick={() => copyKey(key.id)}
+                      className="shrink-0 rounded p-1.5 text-text-muted transition-all hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
+                      title="Copy key"
+                      aria-label="Copy key"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">{copied === key.id ? "check" : "content_copy"}</span>
+                    </button>
                   </div>
-                  <p className="text-xs text-text-muted mt-1">
-                    Created {new Date(key.createdAt).toLocaleDateString()}
-                  </p>
-                  {key.expiresAt && (
-                    <p className={`text-xs mt-1 ${keyExpiryState(key) === "expired" ? "text-red-500 font-medium" : keyExpiryState(key) === "expiring" ? "text-yellow-600 dark:text-yellow-400 font-medium" : "text-text-muted"}`}>
-                      {new Date(key.expiresAt).getTime() <= Date.now()
-                        ? `Expired ${new Date(key.expiresAt).toLocaleDateString()}`
-                        : `Expires ${new Date(key.expiresAt).toLocaleDateString()}`}
-                    </p>
-                  )}
-                  {key.isActive === false && (
-                    <p className="text-xs text-orange-500 mt-1">Paused</p>
-                  )}
-                  {/* opt12: informative chips only — every edit lives in the
-                      unified Edit modal, no separate panel on the card. */}
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <KeyAccessSummary apiKey={key} />
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                <div className="flex shrink-0 items-center gap-1 pt-0.5">
                   <Toggle
                     size="sm"
                     checked={key.isActive ?? true}
@@ -1608,20 +1586,24 @@ export default function APIPageClient({ machineId }) {
                   />
                   <button
                     onClick={() => openEditModal(key)}
-                    className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-all"
+                    className="rounded p-1.5 text-text-muted transition-all hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
                     title="Edit key"
+                    aria-label="Edit key"
                   >
                     <span className="material-symbols-outlined text-[18px]">edit</span>
                   </button>
                   <button
                     onClick={() => handleDeleteKey(key.id)}
-                    className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-all"
+                    className="rounded p-1.5 text-red-500 transition-all hover:bg-red-500/10"
+                    title="Delete key"
+                    aria-label="Delete key"
                   >
                     <span className="material-symbols-outlined text-[18px]">delete</span>
                   </button>
                 </div>
               </div>
             ))}
+            </div>
           </div>
         )}
       </Card>

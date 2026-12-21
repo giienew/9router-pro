@@ -118,17 +118,21 @@ export function KeyAccessSummary({ apiKey }) {
   const limits = apiKey.limits || null;
   const quotaOver = !!quota?.enabled && quotaUsed >= quota.limit;
   const limitsText = limitsSummary(limits);
+  // Only active policies get a chip; nothing set = one quiet chip.
+  if (!access.restricted && !quota?.enabled && !limitsText) {
+    return <Chip icon="lock_open">All models · No limits</Chip>;
+  }
   return (
     <>
-      <Chip icon={access.restricted ? "lock" : "lock_open"} tone={access.restricted ? "active" : "muted"}>
-        {access.restricted ? `${access.allow.length} allowed` : "All models"}
-      </Chip>
-      <Chip icon="data_usage" tone={quotaOver ? "danger" : quota?.enabled ? "active" : "muted"}>
-        {quota?.enabled ? `${fmt(quotaUsed)} / ${fmt(quota.limit)} tokens` : "No quota"}
-      </Chip>
-      <Chip icon="speed" tone={limitsText ? "active" : "muted"}>
-        {limitsText || "No limits"}
-      </Chip>
+      {access.restricted && (
+        <Chip icon="lock" tone="active">{`${access.allow.length} allowed`}</Chip>
+      )}
+      {!!quota?.enabled && (
+        <Chip icon="data_usage" tone={quotaOver ? "danger" : "active"}>
+          {`${fmt(quotaUsed)} / ${fmt(quota.limit)} tokens`}
+        </Chip>
+      )}
+      {limitsText && <Chip icon="speed" tone="active">{limitsText}</Chip>}
     </>
   );
 }
