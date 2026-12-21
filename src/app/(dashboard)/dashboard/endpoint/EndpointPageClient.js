@@ -1087,8 +1087,27 @@ export default function APIPageClient({ machineId }) {
     if (t - Date.now() <= EXPIRING_SOON_MS) return "expiring";
     return "ok";
   };
+  // Usage line under the key name: quota first, then RPD, then daily
+  // spend cap; unlimited keys show today's request count on a green line.
+  const compactNum = (n) => new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 }).format(Number(n) || 0);
+  const keyUsage = (key) => {
+    const today = Number(key.limitsUsage?.requestsToday ?? 0) || 0;
+    if (key.quota?.enabled && Number(key.quota?.limit) > 0) {
+      const used = Number(key.quotaUsed) || 0;
+      return { pct: used / Number(key.quota.limit), label: `${compactNum(used)}/${compactNum(key.quota.limit)} token` };
+    }
+    if (Number(key.limits?.rpd) > 0) {
+      return { pct: today / Number(key.limits.rpd), label: `${compactNum(today)}/${compactNum(key.limits.rpd)} req hari ini` };
+    }
+    if (Number(key.dailyCapUsd) > 0) {
+      const spent = Number(key.dailySpentUsd) || 0;
+      return { pct: spent / Number(key.dailyCapUsd), label: `$${spent.toFixed(2)}/$${Number(key.dailyCapUsd).toFixed(2)} hari ini` };
+    }
+    return { pct: null, label: `${compactNum(today)} req hari ini` };
+  };
   const filteredKeys = keys.filter((key) => {
-    if (keySearch.trim() && !(key.name || "").toLowerCase().includes(keySearch.trim().toLowerCase())) return false;
+    const q = keySearch.trim().toLowerCase();
+    if (q && ![key.name, key.keyMasked, key.id].some((v) => (v || "").toLowerCase().includes(q))) return false;
     if (keyFilter === "active") return key.isActive !== false && keyExpiryState(key) !== "expired";
     if (keyFilter === "paused") return key.isActive === false;
     if (keyFilter === "expired") return keyExpiryState(key) === "expired";
@@ -1468,8 +1487,8 @@ export default function APIPageClient({ machineId }) {
                   type="text"
                   value={keySearch}
                   onChange={(e) => setKeySearch(e.target.value)}
-                  placeholder="Search keys…"
-                  aria-label="Search keys by name"
+                  placeholder="Search name or key…"
+                  aria-label="Search keys by name or key"
                   className="w-full py-2 pl-10 pr-9 text-sm text-text-main placeholder-text-muted/70 focus:outline-none"
                 />
                 {keySearch && (
@@ -1548,6 +1567,19 @@ export default function APIPageClient({ machineId }) {
                       )}
                     </span>
                   </div>
+                  {(() => {
+                    const u = keyUsage(key);
+                    const pct = u.pct === null ? null : Math.min(100, Math.max(u.pct > 0 ? 2 : 0, u.pct * 100));
+                    const color = u.pct !== null && u.pct >= 0.9 ? "bg-red-500" : u.pct !== null && u.pct >= 0.7 ? "bg-yellow-500" : "bg-green-500";
+                    return (
+                      <div className="mt-1.5 flex items-center gap-2" title={u.label}>
+                        <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+                          <div className={`h-full rounded-full ${color}`} style={{ width: pct === null ? "100%" : `${pct}%`, opacity: pct === null ? 0.35 : 1 }} />
+                        </div>
+                        <span className="shrink-0 text-[10px] leading-none text-text-muted">{u.label}</span>
+                      </div>
+                    );
+                  })()}
                   </div>
                 <div className="flex shrink-0 items-center gap-1 pt-0.5">
                   <Toggle
