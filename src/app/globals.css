@@ -46,12 +46,12 @@
   --color-text: #17171F;
   --color-text-main: #17171F;
   --color-text-muted: #5E5E6E;
-  --color-text-subtle: #8E8E9E;
+  --color-text-subtle: #6E6E80;
 
   /* Status */
   --color-danger: #DC2626;
-  --color-success: #059669;
-  --color-warning: #D97706;
+  --color-success: #047857;
+  --color-warning: #B45309;
   --color-info: #2563EB;
 
   /* Radius */
@@ -103,7 +103,7 @@
   --color-text: #f2f2f5;
   --color-text-main: #f2f2f5;
   --color-text-muted: #9b9ba8;
-  --color-text-subtle: #6a6a78;
+  --color-text-subtle: #8A8A99;
 
   --color-danger: #ef4444;
   --color-success: #22c55e;
@@ -717,12 +717,12 @@ body {
 
 /* Selection - brand-tinted */
 ::selection {
-  background-color: rgba(229, 106, 74, 0.25);
-  color: var(--color-primary);
+  background-color: color-mix(in srgb, var(--color-brand-500) 28%, transparent);
+  color: var(--color-text-main);
 }
 .dark ::selection {
-  background-color: rgba(229, 106, 74, 0.3);
-  color: var(--color-brand-300);
+  background-color: color-mix(in srgb, var(--color-brand-500) 45%, transparent);
+  color: #ffffff;
 }
 
 /* iOS keyboard accent */
@@ -748,19 +748,19 @@ input, textarea {
 /* Thin horizontal scrollbar - brand colored */
 .scroll-thin-x {
   scrollbar-width: thin;
-  scrollbar-color: rgba(229, 106, 74, 0.55) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-brand-500) 55%, transparent) transparent;
 }
 .dark .scroll-thin-x {
-  scrollbar-color: rgba(229, 106, 74, 0.55) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-brand-500) 55%, transparent) transparent;
 }
 .scroll-thin-x::-webkit-scrollbar { height: 3px; }
 .scroll-thin-x::-webkit-scrollbar-track { background: transparent; }
 .scroll-thin-x::-webkit-scrollbar-thumb {
-  background: rgba(229, 106, 74, 0.55);
+  background: color-mix(in srgb, var(--color-brand-500) 55%, transparent);
   border-radius: 3px;
 }
 .dark .scroll-thin-x::-webkit-scrollbar-thumb {
-  background: rgba(229, 106, 74, 0.55);
+  background: color-mix(in srgb, var(--color-brand-500) 55%, transparent);
 }
 
 /* Global thin mac-like scrollbars (overrides clunky Windows/Linux default) */
@@ -1067,11 +1067,11 @@ button:disabled,
   border-radius: 999px;
 }
 .dark progress::-webkit-progress-value {
-  background-image: linear-gradient(90deg, #7C3AED, #C026D3, #EC4899);
+  background-image: linear-gradient(90deg, var(--color-brand-600), var(--color-brand-500), var(--color-brand-400));
   border-radius: 999px;
 }
 .dark progress::-moz-progress-bar {
-  background-image: linear-gradient(90deg, #7C3AED, #C026D3, #EC4899);
+  background-image: linear-gradient(90deg, var(--color-brand-600), var(--color-brand-500), var(--color-brand-400));
   border-radius: 999px;
 }
 /* Tables: hairline rows only, small gray headers — no boxes. */
@@ -1157,11 +1157,11 @@ html:not(.dark) progress::-webkit-progress-bar {
   border-radius: 999px;
 }
 html:not(.dark) progress::-webkit-progress-value {
-  background-image: linear-gradient(90deg, #7C3AED, #C026D3, #EC4899);
+  background-image: linear-gradient(90deg, var(--color-brand-600), var(--color-brand-500), var(--color-brand-400));
   border-radius: 999px;
 }
 html:not(.dark) progress::-moz-progress-bar {
-  background-image: linear-gradient(90deg, #7C3AED, #C026D3, #EC4899);
+  background-image: linear-gradient(90deg, var(--color-brand-600), var(--color-brand-500), var(--color-brand-400));
   border-radius: 999px;
 }
 html:not(.dark) table th {
@@ -1207,20 +1207,20 @@ html:not(.dark) [role="listbox"] {
    card: violet → fuchsia → deep purple, white content, violet glow
    shadow. No tilt: the grid stays aligned on phone + laptop. */
 .dark .overview-hero {
-  background-image: linear-gradient(150deg, #7C3AED, #C026D3 55%, #4C1D95);
+  background-image: linear-gradient(150deg, var(--color-brand-600), var(--color-brand-500) 55%, var(--color-brand-900));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 24px 48px rgba(76, 29, 149, 0.45), 0 4px 12px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 24px 48px color-mix(in srgb, var(--color-brand-900) 45%, transparent), 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
 /* opt70 light: same violet hero, softer violet shadow on the light page.
    Content stays white (the big number inherits color). */
 html:not(.dark) .overview-hero {
-  background-image: linear-gradient(150deg, #7C3AED, #C026D3 55%, #4C1D95);
+  background-image: linear-gradient(150deg, var(--color-brand-600), var(--color-brand-500) 55%, var(--color-brand-900));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 24px 48px rgba(76, 29, 149, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 24px 48px color-mix(in srgb, var(--color-brand-900) 35%, transparent);
 }
 
 /* ============================================================
@@ -1270,4 +1270,71 @@ html:not(.dark) .overview-hero {
 }
 .outline-primary\/60 {
   outline-color: transparent;
+}
+
+/* ============================================================
+   opt72 — dark/light color consistency (owner order 2026-12-22).
+   One rule set so no accent or status color clashes or washes out
+   in either mode:
+   - Accent TEXT uses the readable step of the scale per mode
+     (700 on light, 400 on dark); accent fills keep 500/600.
+     Amber/cyan/emerald/coral 500 on white is 2.1-3.2:1, unreadable.
+   - Hardcoded Tailwind status text (text-yellow-400 etc. authored
+     for dark, text-green-600 etc. authored for light) is remapped
+     to the readable step of the same hue in the opposite mode.
+     Scoped to .dashboard-shell so the always-dark landing is
+     untouched; paired dark: variants still win where authored.
+   - Violet keeps its signature violet->fuchsia->pink blend on
+     progress + hero; every other accent (incl. custom) follows
+     its own brand scale instead of clashing violet.
+   ============================================================ */
+html:not(.dark) .dashboard-shell .text-primary,
+html:not(.dark) .dashboard-shell .text-brand-400,
+html:not(.dark) .dashboard-shell .text-brand-500,
+html:not(.dark) .dashboard-shell .hover\:text-primary:hover {
+  color: var(--color-brand-700);
+}
+.dark .dashboard-shell .text-primary,
+.dark .dashboard-shell .text-brand-600,
+.dark .dashboard-shell .text-brand-700,
+.dark .dashboard-shell .hover\:text-primary:hover {
+  color: var(--color-brand-400);
+}
+/* Light mode: pale status text -> 700 step of same hue. */
+html:not(.dark) .dashboard-shell .text-yellow-300,
+html:not(.dark) .dashboard-shell .text-yellow-400 { color: #a16207; }
+html:not(.dark) .dashboard-shell .text-amber-300,
+html:not(.dark) .dashboard-shell .text-amber-400 { color: #b45309; }
+html:not(.dark) .dashboard-shell .text-green-400,
+html:not(.dark) .dashboard-shell .text-emerald-400 { color: #047857; }
+html:not(.dark) .dashboard-shell .text-red-300,
+html:not(.dark) .dashboard-shell .text-red-400 { color: #b91c1c; }
+html:not(.dark) .dashboard-shell .text-blue-400 { color: #1d4ed8; }
+html:not(.dark) .dashboard-shell .text-cyan-400 { color: #0e7490; }
+html:not(.dark) .dashboard-shell .text-gray-300,
+html:not(.dark) .dashboard-shell .text-gray-400 { color: #5E5E6E; }
+/* Dark mode: deep status text -> 400 step of same hue. */
+.dark .dashboard-shell .text-green-600,
+.dark .dashboard-shell .text-green-700,
+.dark .dashboard-shell .text-emerald-600 { color: #4ade80; }
+.dark .dashboard-shell .text-red-600,
+.dark .dashboard-shell .text-red-700 { color: #f87171; }
+.dark .dashboard-shell .text-yellow-600,
+.dark .dashboard-shell .text-yellow-700,
+.dark .dashboard-shell .text-yellow-800 { color: #facc15; }
+.dark .dashboard-shell .text-amber-600,
+.dark .dashboard-shell .text-amber-700 { color: #fbbf24; }
+.dark .dashboard-shell .text-blue-600,
+.dark .dashboard-shell .text-blue-700 { color: #60a5fa; }
+.dark .dashboard-shell .text-violet-600,
+.dark .dashboard-shell .text-violet-700,
+.dark .dashboard-shell .text-purple-600 { color: #a78bfa; }
+.dark .dashboard-shell .text-pink-600 { color: #f472b6; }
+/* Violet signature blend stays violet-only. */
+html[data-accent="violet"] progress::-webkit-progress-value,
+html[data-accent="violet"] progress::-moz-progress-bar {
+  background-image: linear-gradient(90deg, #7C3AED, #C026D3, #EC4899);
+}
+html[data-accent="violet"] .overview-hero {
+  background-image: linear-gradient(150deg, #7C3AED, #C026D3 55%, #4C1D95);
 }
