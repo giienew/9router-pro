@@ -18,6 +18,7 @@ const PORTALED = [
   "src/shared/components/WelcomeModal.js",
   "src/shared/components/ChangelogModal.js",
   "src/shared/components/LanguageSwitcher.js",
+  "src/shared/components/Header.js",
   "src/shared/components/Sidebar.js",
   "src/app/(dashboard)/dashboard/cli-tools/components/CoworkToolCard.js",
   "src/app/(dashboard)/dashboard/cli-tools/components/MitmServerCard.js",
