@@ -17,6 +17,13 @@ describe("key routing strategy dropdown", () => {
       expect(options).toContain(`value: "${v}"`);
     }
     expect(options).toContain("Default — follow global strategy");
+    // Consistent with the Combos dropdown: 9Router Pro is last everywhere.
+    const proIdx = options.indexOf('value: "pro"');
+    for (const v of ["balanced", "round-robin", "fill-first", "sticky-random", "least-busy"]) {
+      expect(proIdx).toBeGreaterThan(options.indexOf(`value: "${v}"`));
+    }
+    const combos = read("src/app/(dashboard)/dashboard/combos/page.js");
+    expect(combos.indexOf('value: "pro"')).toBeGreaterThan(combos.indexOf('value: "capacity"'));
     const auth = read("src/sse/services/auth.js");
     expect(auth).toContain("providerOverride.fallbackStrategy || settings.fallbackStrategy");
   });
