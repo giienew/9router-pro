@@ -239,7 +239,7 @@ function SectionTitle({ icon, title, children, action, info, accent = "#C084FC" 
   return (
     <div>
       <div className="flex items-center gap-2">
-        <h2 className="flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-tight">
+        <h2 className="flex shrink-0 items-center gap-2 text-[15px] font-semibold uppercase tracking-tight">
           <span
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
             style={{ backgroundColor: `${accent}26`, color: accent }}
@@ -1801,7 +1801,7 @@ export default function PromptInjectionClient() {
             <span className="material-symbols-outlined text-[20px]">edit_note</span>
           </span>
           <div className="min-w-0 flex-1 basis-52">
-            <h1 className="truncate text-lg font-bold tracking-tight sm:text-xl">Prompt Injection</h1>
+            <h1 className="truncate text-lg font-bold uppercase tracking-tight sm:text-xl">Prompt Injection</h1>
           </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Button variant="outline" size="sm" icon="download" onClick={exportInjections}>
@@ -1926,7 +1926,7 @@ export default function PromptInjectionClient() {
               }}
             />
             <Card>
-              <p className="mb-3 text-sm font-semibold">New injection</p>
+              <p className="mb-3 text-sm font-semibold uppercase">New injection</p>
               <InjectionForm
                 key={createFormKey}
                 initialCoord={{ scope: "variant", name: "", model: "" }}
