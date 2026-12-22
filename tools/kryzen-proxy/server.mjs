@@ -10,6 +10,9 @@
 //   - per-IP daily request + token caps
 //   - global daily token cap (protects the donated supply)
 //   - optional per-IP blocklist
+// Direct loopback callers (same-box router, no proxy headers) skip the
+// per-IP caps — they aggregate all local users behind one address —
+// but still count toward the global cap.
 //
 // Rotating the supply key = edit .env + restart this process. No
 // router release needed. Counters persist in state.json so a restart
@@ -91,8 +94,18 @@ function ipBucket(ip) {
 }
 
 // Returns an error string when the request must be rejected, else null.
-function checkLimits(ip) {
+// Direct loopback callers (the owner's own router on this box, no proxy
+// headers) aggregate every local user behind one address, so per-IP caps
+// would throttle the whole instance as if it were a single abuser while
+// direct public callers each get a full bucket. Loopback skips the per-IP
+// caps; the global daily token cap and the blocklist still apply.
+function checkLimits(ip, { loopbackDirect = false } = {}) {
   if (BLOCKED.has(ip)) return "blocked";
+  if (loopbackDirect) {
+    rollDay();
+    if (state.globalTokens >= DAY_TOKENS) return "global-day-tokens";
+    return null;
+  }
   const b = ipBucket(ip);
   const now = Date.now();
   if (now - b.minuteStart >= 60_000) { b.minute = 0; b.minuteStart = now; }
@@ -122,6 +135,16 @@ function clientIp(req) {
   const xff = req.headers["x-forwarded-for"];
   if (typeof xff === "string" && xff.trim()) return xff.split(",")[0].trim();
   return req.socket.remoteAddress || "unknown";
+}
+
+// True only for a same-box caller with no proxy headers at all. Any
+// forwarded header means the request arrived through the tunnel/proxy
+// (or is trying to spoof loopback via X-Forwarded-For), so it keeps
+// the normal per-IP bucket keyed by the forwarded address.
+function isDirectLoopback(req) {
+  if (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"]) return false;
+  const remote = req.socket.remoteAddress || "";
+  return remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
 }
 
 function sendJson(res, status, obj, extraHeaders = {}) {
@@ -278,7 +301,7 @@ const server = http.createServer(async (req, res) => {
       return sendError(res, 404, "Not found", "not_found");
     }
     if (isChat) {
-      const limited = checkLimits(ip);
+      const limited = checkLimits(ip, { loopbackDirect: isDirectLoopback(req) });
       if (limited) {
         console.log(`kryzen-proxy limited ip=${ip} reason=${limited}`);
         return sendError(res, 429, LIMIT_MESSAGES[limited], limited);
@@ -294,6 +317,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`kryzen-proxy listening on 127.0.0.1:${PORT} rpm=${RPM} ipDayReq=${IP_DAY_REQ} ipDayTokens=${IP_DAY_TOKENS} dayTokens=${DAY_TOKENS}`);
-});
+// Exported for tests; importing this module must not bind a port.
+export { checkLimits, clientIp, isDirectLoopback };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  server.listen(PORT, "127.0.0.1", () => {
+    console.log(`kryzen-proxy listening on 127.0.0.1:${PORT} rpm=${RPM} ipDayReq=${IP_DAY_REQ} ipDayTokens=${IP_DAY_TOKENS} dayTokens=${DAY_TOKENS}`);
+  });
+}

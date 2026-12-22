@@ -22,5 +22,8 @@ supply or a direct upstream key).
 ## Limits (env-tunable)
 
 Per-IP requests/minute, per-IP daily requests + tokens, and a global
-daily token cap protect the donated supply. Counters persist in
-`state.json`. Rotating the supply key = edit `.env`, restart.
+daily token cap protect the donated supply. Direct loopback callers
+(the same-box router, no proxy headers) skip the per-IP caps since
+they aggregate all local users behind one address, but still count
+toward the global cap. Counters persist in `state.json`. Rotating
+the supply key = edit `.env`, restart.
