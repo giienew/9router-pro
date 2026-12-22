@@ -338,10 +338,12 @@ function ConfirmButton({ label, icon, onConfirm, disabled = false }) {
 // Mini template card: name, badges, 2-line preview, tokens + actions.
 // One card per carousel slot; equal height so the footer line aligns.
 // Single big faint Bootstrap Icons flask deco (MIT), dashboard style.
-// Offset from the right edge so the copy button never sits on it.
+// Pushed to the right side, bleeding off the edge, tilted a little.
+// The tilt drops the flask base below the copy button and the right
+// slope stays clear of it, so the button never sits on a stroke.
 function FlaskDeco() {
   return (
-    <svg aria-hidden="true" data-template-deco="flask" viewBox="0 0 16 16" fill="#C084FC" className="pointer-events-none absolute right-11 top-1/2 h-24 w-24 -translate-y-1/2" style={{ opacity: 0.28 }}>
+    <svg aria-hidden="true" data-template-deco="flask" viewBox="0 0 16 16" fill="#C084FC" className="pointer-events-none absolute -right-5 top-[59%] h-24 w-24 -translate-y-1/2 rotate-[14deg]" style={{ opacity: 0.28 }}>
       <path d="M4.5 0a.5.5 0 0 0 0 1H5v5.36L.503 13.717A1.5 1.5 0 0 0 1.783 16h12.434a1.5 1.5 0 0 0 1.28-2.282L11 6.359V1h.5a.5.5 0 0 0 0-1zM10 2H9a.5.5 0 0 0 0 1h1v1H9a.5.5 0 0 0 0 1h1v1H9a.5.5 0 0 0 0 1h1.22l.61 1H10a.5.5 0 1 0 0 1h1.442l.611 1H11a.5.5 0 1 0 0 1h1.664l.611 1H12a.5.5 0 1 0 0 1h1.886l.758 1.24a.5.5 0 0 1-.427.76H1.783a.5.5 0 0 1-.427-.76l4.57-7.48A.5.5 0 0 0 6 6.5V1h4z" />
     </svg>
   );
