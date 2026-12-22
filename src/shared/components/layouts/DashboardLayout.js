@@ -156,7 +156,12 @@ export default function DashboardLayout({ children }) {
           // with a snap-start first section yanked Prompt Injection
           // back to the top while scrolling down (owner report
           // 2026-12-15). The template carousel keeps its own snap-x.
-          className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}
+          // Prompt Injection sections carry their own px-3, so the
+          // layout only adds px-3 there: p-6 + px-3 stacked into a
+          // 36px black margin strip down both sides on phones
+          // (owner report 2026-12-22). Total inset is now 24px,
+          // aligned with the floating header pill.
+          className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : isPromptInjection ? "px-3 py-6 lg:p-10" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}
         >
           {pathname === "/dashboard/basic-chat" ? (
             <div className="flex-1 w-full h-full flex flex-col">{children}</div>

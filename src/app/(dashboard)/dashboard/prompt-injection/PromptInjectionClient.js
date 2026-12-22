@@ -456,7 +456,11 @@ function TemplateCarousel({ templates, copiedId, onCopy, onEdit, onDelete, usage
           if (e.key === "ArrowRight") { e.preventDefault(); goTo(page + 1); }
           if (e.key === "ArrowLeft") { e.preventDefault(); goTo(page - 1); }
         }}
-        className="custom-scrollbar flex snap-x snap-proximity items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        // Tray panel + hidden scrollbar: the transparent track used
+        // to show a black strip under the cards (scrollbar gutter +
+        // card shadow on page bg, owner report 2026-12-22). Dots,
+        // arrows and the next-card peek are the scroll affordance.
+        className="flex snap-x snap-proximity items-stretch gap-2 overflow-x-auto overscroll-x-contain rounded-[20px] border border-border-subtle bg-surface-2/40 p-2 scroll-pl-2 outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-primary/40 [&::-webkit-scrollbar]:hidden"
       >
         {templates.map((t) => (
           <div
@@ -1946,12 +1950,19 @@ export default function PromptInjectionClient() {
                 }}
               />
             </Card>
+            <p className="px-1 pt-1 text-[11px] font-bold tracking-[0.14em] text-text-muted">
+              LIST JAILBREAK MODEL
+            </p>
             {/* Injection list scrolls in its own container so a long
                 list never stretches the page. Editing a row lifts the
-                cap so the tall form is never trapped in nested scroll. */}
+                cap so the tall form is never trapped in nested scroll.
+                The tray background + symmetric padding keep the scroll
+                gutter and the gaps between cards blended into one
+                panel instead of a black strip down the left side
+                (owner report 2026-12-22). */}
             <div
               data-injection-list
-              className={`custom-scrollbar flex flex-col gap-2 overscroll-contain pr-1.5 [scrollbar-gutter:stable] ${
+              className={`custom-scrollbar flex flex-col gap-2 overscroll-contain rounded-[20px] border border-border-subtle bg-surface-2/40 p-2 [scrollbar-gutter:stable] ${
                 editingCoordId ? "" : "max-h-[26rem] overflow-y-auto sm:max-h-[34rem]"
               }`}
             >
