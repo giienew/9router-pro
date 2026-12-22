@@ -337,11 +337,31 @@ function ConfirmButton({ label, icon, onConfirm, disabled = false }) {
 
 // Mini template card: name, badges, 2-line preview, tokens + actions.
 // One card per carousel slot; equal height so the footer line aligns.
+// Single big faint syringe + plus deco, dashboard style.
+function SyringePlusDeco() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 120 120" className="pointer-events-none absolute -right-1 top-1/2 h-[104px] w-[104px] -translate-y-1/2" style={{ opacity: 0.3 }}>
+      <g fill="none" stroke="#C084FC" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 114 L27 93" strokeWidth="4" />
+        <path d="M25 82 L38 95 L31 102 L18 89 Z" fill="#C084FC" stroke="none" />
+        <path d="M34 88 L76 46 L90 60 L48 102 Z" strokeWidth="6" />
+        <path d="M40 94 L58 76 L70 88 L52 106 Z" fill="#C084FC" stroke="none" />
+        <path d="M62 62 L69 69 M70 54 L77 61 M78 46 L85 53" strokeWidth="4" />
+        <path d="M72 36 L100 64" strokeWidth="8" />
+        <path d="M86 50 L103 33" strokeWidth="7" />
+        <path d="M94 18 L118 42" strokeWidth="9" />
+      </g>
+      <circle cx="91" cy="91" r="25" fill="#38BDF8" />
+      <path d="M91 78 V104 M78 91 H104" stroke="#fff" strokeWidth="9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount = 0, deleting = false }) {
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
     <Card padding="xs" className="relative h-full min-w-0 snap-start overflow-hidden">
-      <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 leading-none" style={{ color: "#C084FC", opacity: 0.18, fontSize: 96 }}>vaccines</span>
+      <SyringePlusDeco />
       <div className="relative flex h-full min-h-[86px] flex-col gap-1">
         <div className="flex items-center gap-2">
           <p title={template.name} className="min-w-0 flex-1 truncate text-xs font-semibold">{template.name}</p>
