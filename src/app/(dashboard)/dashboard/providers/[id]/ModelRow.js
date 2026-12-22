@@ -4,24 +4,31 @@ import { getStageLabel } from "@/shared/utils/testErrorStage";
 
 export default function ModelRow({ model, fullModel, alias, copied, onCopy, testStatus, testDetail, isCustom, isFree, onDeleteAlias, onTest, isTesting, onDisable, onEdit, caps, thinkingSuffix }) {
   const displayModel = thinkingSuffix ? `${fullModel}(${thinkingSuffix})` : fullModel;
-  // Old row indicator: a model listed under Available Models is active
-  // (green check); a failed test turns it into a red cross. Disabled
-  // models live in their own section with a cross.
-  const showCheck = testStatus !== "error";
-  const borderColor = showCheck ? "border-green-500/40" : "border-red-500/40";
+  // Row indicator reflects the model test only: neutral before any
+  // test, green check after a successful test, red cross after a
+  // failed one. Disabled models live in their own section (grey cross).
+  const borderColor = testStatus === "ok"
+    ? "border-green-500/40"
+    : testStatus === "error"
+    ? "border-red-500/40"
+    : "border-border";
 
-  const iconColor = showCheck ? "#22c55e" : "#ef4444";
+  const iconColor = testStatus === "ok"
+    ? "#22c55e"
+    : testStatus === "error"
+    ? "#ef4444"
+    : undefined;
 
   return (
     <div className={`group w-full sm:w-auto min-w-0 max-w-full rounded-xl border px-3 py-2.5 ${borderColor} hover:bg-sidebar/50`}>
       <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2.5">
         <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
         <span
-          className="material-symbols-outlined shrink-0 text-lg"
+          className="material-symbols-outlined shrink-0 text-lg text-text-muted"
           style={iconColor ? { color: iconColor } : undefined}
           aria-hidden="true"
         >
-          {showCheck ? "check_circle" : "cancel"}
+          {testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <code title={displayModel} className="block max-w-full truncate rounded-md bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px]">{displayModel}</code>

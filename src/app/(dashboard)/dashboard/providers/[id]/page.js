@@ -1390,7 +1390,7 @@ export default function ProviderDetailPage() {
                   title="Restore model"
                   aria-label={`Restore model ${m.id}`}
                 >
-                  <span className="material-symbols-outlined text-[13px] text-red-500/80" aria-hidden="true">cancel</span>
+                  <span className="material-symbols-outlined text-[13px] text-text-muted" aria-hidden="true">cancel</span>
                   {m.id}
                 </button>
               ))}

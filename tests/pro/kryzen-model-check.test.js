@@ -1,6 +1,8 @@
-// 9Router Pro: Available Models rows show the old indicator — active
-// model = green check, failed test / disabled model = red cross — on
-// phone too (the row icon must not be hidden on small screens).
+// 9Router Pro: Available Models row indicator reflects the model test
+// only — neutral (no check) before any test, green check after a
+// successful test, red cross after a failed one, grey cross for
+// disabled models. Same on every provider incl. Kryzen, phone too
+// (the row icon must not be hidden on small screens).
 // Run: npx vitest run pro/kryzen-model-check.test.js (from tests/)
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -12,29 +14,29 @@ const read = (rel) => readFileSync(join(here, rel), "utf8");
 const row = read("../../src/app/(dashboard)/dashboard/providers/[id]/ModelRow.js");
 const page = read("../../src/app/(dashboard)/dashboard/providers/[id]/page.js");
 const compatible = read("../../src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js");
+const passthrough = read("../../src/app/(dashboard)/dashboard/providers/[id]/PassthroughModelsSection.js");
 const modelsCard = read("../../src/app/(dashboard)/dashboard/providers/components/ModelsCard.js");
 
-describe("Available Models check/cross indicator", () => {
-  it("active model shows green check, failed test shows red cross", () => {
-    expect(row).toContain('const showCheck = testStatus !== "error"');
-    expect(row).toContain('{showCheck ? "check_circle" : "cancel"}');
-    expect(row).toContain('"#22c55e"');
-    expect(row).toContain('"#ef4444"');
-    expect(row).not.toContain("smart_toy");
+const NEUTRAL = '{testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"}';
+
+describe("Available Models test-state indicator", () => {
+  it("check only after a successful test, cross after a failed one, neutral before", () => {
+    for (const src of [row, compatible, passthrough, modelsCard]) {
+      expect(src).toContain(NEUTRAL);
+      // No default-active check: check_circle is gated on testStatus ok.
+      expect(src).not.toContain('testStatus !== "error"');
+      expect(src).not.toContain('{testStatus === "error" ? "cancel" : "check_circle"}');
+      expect(src).toContain('"#22c55e"');
+      expect(src).toContain('"#ef4444"');
+      expect(src).toContain('"border-border"');
+    }
   });
 
   it("never hides the row icon on phone", () => {
     expect(row).not.toContain("max-sm:hidden");
   });
 
-  it("disabled models carry a cross", () => {
-    expect(page).toContain('text-red-500/80" aria-hidden="true">cancel</span>');
-  });
-
-  it("compatible and media model rows use the same indicator", () => {
-    for (const src of [compatible, modelsCard]) {
-      expect(src).toContain('{testStatus === "error" ? "cancel" : "check_circle"}');
-      expect(src).not.toContain("smart_toy");
-    }
+  it("disabled models carry a grey cross", () => {
+    expect(page).toContain('text-text-muted" aria-hidden="true">cancel</span>');
   });
 });
