@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
+import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, getProviderNodes, updateProviderConnection, updateProviderNode } from "@/models";
+import { findDuplicateBaseUrl, duplicateBaseUrlMessage, normalizeBaseUrlForCompare } from "@/lib/providerBaseUrlDedupe";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 export async function PUT(request, { params }) {
@@ -45,6 +46,22 @@ export async function PUT(request, { params }) {
       sanitizedBaseUrl = sanitizedBaseUrl.replace(/\/$/, "");
       if (sanitizedBaseUrl.endsWith("/embeddings")) {
         sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -"/embeddings".length);
+      }
+    }
+
+    // 9Router Pro: same no-double rule on edit, but only when the base
+    // URL actually changes — a pre-existing node whose base duplicates a
+    // built-in must still be renameable.
+    if (normalizeBaseUrlForCompare(sanitizedBaseUrl) !== normalizeBaseUrlForCompare(node.baseUrl)) {
+      const duplicate = findDuplicateBaseUrl(sanitizedBaseUrl, {
+        nodes: await getProviderNodes().catch(() => []),
+        excludeNodeId: id,
+      });
+      if (duplicate) {
+        return NextResponse.json(
+          { error: duplicateBaseUrlMessage(duplicate), code: "PROVIDER_BASE_URL_DUPLICATE", existingProvider: duplicate.name, existingProviderId: duplicate.providerId },
+          { status: 409 }
+        );
       }
     }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createProviderNode, getProviderNodes } from "@/models";
 import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX } from "@/shared/constants/providers";
 import { generateId } from "@/shared/utils";
+import { findDuplicateBaseUrl, duplicateBaseUrlMessage } from "@/lib/providerBaseUrlDedupe";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,22 @@ export async function POST(request) {
 
     // Determine type
     const nodeType = type || "openai-compatible";
+
+    // 9Router Pro: no double providers. A base URL that already exists —
+    // on any custom node or any built-in provider — is refused with the
+    // existing provider named, instead of creating a duplicate card.
+    const candidateBaseUrl = baseUrl?.trim() || (
+      nodeType === "anthropic-compatible" ? ANTHROPIC_COMPATIBLE_DEFAULTS.baseUrl
+        : nodeType === "custom-embedding" ? CUSTOM_EMBEDDING_DEFAULTS.baseUrl
+          : OPENAI_COMPATIBLE_DEFAULTS.baseUrl
+    );
+    const duplicate = findDuplicateBaseUrl(candidateBaseUrl, { nodes: existingNodes });
+    if (duplicate) {
+      return NextResponse.json(
+        { error: duplicateBaseUrlMessage(duplicate), code: "PROVIDER_BASE_URL_DUPLICATE", existingProvider: duplicate.name, existingProviderId: duplicate.providerId },
+        { status: 409 }
+      );
+    }
 
     if (nodeType === "openai-compatible") {
       if (!apiType || !["chat", "responses"].includes(apiType)) {

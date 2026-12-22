@@ -19,10 +19,12 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
   const [checkModelId, setCheckModelId] = useState("");
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
+  const [submitError, setSubmitError] = useState("");
 
   useEffect(() => {
     if (!isOpen) return;
     setValidationResult(null);
+    setSubmitError("");
     setCheckKey("");
     setCheckModelId("");
     if (isEdit) {
@@ -39,6 +41,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
   const handleSubmit = async () => {
     if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
     setSubmitting(true);
+    setSubmitError("");
     try {
       const url = isEdit ? `/api/provider-nodes/${node.id}` : "/api/provider-nodes";
       const method = isEdit ? "PUT" : "POST";
@@ -58,9 +61,12 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
       if (res.ok) {
         if (isEdit) onSaved?.(data.node);
         else onCreated?.(data.node);
+      } else {
+        setSubmitError(data.error || "Failed to save provider.");
       }
     } catch (error) {
       console.log("Error saving custom embedding node:", error);
+      setSubmitError("Failed to save provider.");
     } finally {
       setSubmitting(false);
     }
@@ -154,6 +160,7 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
           </Button>
           {renderValidationResult()}
         </div>
+        {submitError && <span className="text-sm text-red-500">{submitError}</span>}
         <div className="flex gap-2">
           <Button
             onClick={handleSubmit}
