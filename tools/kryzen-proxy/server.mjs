@@ -318,9 +318,14 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Exported for tests; importing this module must not bind a port.
+// PM2 fork mode runs its own container as argv[1] and puts the script
+// path in pm_exec_path, so both count as "run as main".
 export { checkLimits, clientIp, isDirectLoopback };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+const selfPath = fileURLToPath(import.meta.url);
+const runAsMain = [process.argv[1], process.env.pm_exec_path]
+  .some((p) => p && path.resolve(p) === selfPath);
+if (runAsMain) {
   server.listen(PORT, "127.0.0.1", () => {
     console.log(`kryzen-proxy listening on 127.0.0.1:${PORT} rpm=${RPM} ipDayReq=${IP_DAY_REQ} ipDayTokens=${IP_DAY_TOKENS} dayTokens=${DAY_TOKENS}`);
   });
