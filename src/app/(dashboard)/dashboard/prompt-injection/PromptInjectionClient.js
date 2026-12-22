@@ -337,12 +337,12 @@ function ConfirmButton({ label, icon, onConfirm, disabled = false }) {
 
 // Mini template card: name, badges, 2-line preview, tokens + actions.
 // One card per carousel slot; equal height so the footer line aligns.
-// Single big faint Bootstrap Icons filetype-tsx deco (MIT), dashboard
-// style. Offset from the right edge so the copy button never sits on it.
-function FiletypeTsxDeco() {
+// Single big faint Bootstrap Icons flask deco (MIT), dashboard style.
+// Offset from the right edge so the copy button never sits on it.
+function FlaskDeco() {
   return (
-    <svg aria-hidden="true" data-template-deco="filetype-tsx" viewBox="0 0 16 16" fill="#C084FC" className="pointer-events-none absolute right-9 top-1/2 h-24 w-24 -translate-y-1/2" style={{ opacity: 0.22 }}>
-      <path fillRule="evenodd" d="M14 4.5V14a2 2 0 0 1-2 2h-1v-1h1a1 1 0 0 0 1-1V4.5h-2A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v9H2V2a2 2 0 0 1 2-2h5.5zM3.172 14.841a1.13 1.13 0 0 0 .401.823q.193.162.478.252q.283.091.665.091q.507 0 .858-.158q.354-.158.54-.44a1.17 1.17 0 0 0 .187-.656q0-.336-.135-.56a1 1 0 0 0-.375-.357a2 2 0 0 0-.566-.21l-.62-.144a1 1 0 0 1-.405-.176a.37.37 0 0 1-.144-.299q0-.234.185-.384q.188-.152.513-.152q.213 0 .369.068a.6.6 0 0 1 .246.181a.56.56 0 0 1 .12.258h.75a1.1 1.1 0 0 0-.2-.566a1.2 1.2 0 0 0-.5-.41a1.8 1.8 0 0 0-.78-.152q-.438 0-.776.15q-.336.149-.527.421q-.19.273-.19.639q0 .302.122.524q.124.223.352.367q.228.143.54.213l.617.144q.311.073.463.193a.39.39 0 0 1 .152.326a.5.5 0 0 1-.084.29a.56.56 0 0 1-.255.193a1.1 1.1 0 0 1-.413.07q-.177 0-.32-.04a.8.8 0 0 1-.249-.115a.58.58 0 0 1-.255-.384zm-1.244 1.09v-3.337h1.136v-.662H0v.662h1.134v3.337zm7.076-3.999h.893l-1.274 2.007l1.254 1.992h-.909l-.85-1.415h-.034l-.853 1.415H6.37l1.239-2.016l-1.228-1.983h.932l.832 1.438h.035z" />
+    <svg aria-hidden="true" data-template-deco="flask" viewBox="0 0 16 16" fill="#C084FC" className="pointer-events-none absolute right-11 top-1/2 h-24 w-24 -translate-y-1/2" style={{ opacity: 0.28 }}>
+      <path d="M4.5 0a.5.5 0 0 0 0 1H5v5.36L.503 13.717A1.5 1.5 0 0 0 1.783 16h12.434a1.5 1.5 0 0 0 1.28-2.282L11 6.359V1h.5a.5.5 0 0 0 0-1zM10 2H9a.5.5 0 0 0 0 1h1v1H9a.5.5 0 0 0 0 1h1v1H9a.5.5 0 0 0 0 1h1.22l.61 1H10a.5.5 0 1 0 0 1h1.442l.611 1H11a.5.5 0 1 0 0 1h1.664l.611 1H12a.5.5 0 1 0 0 1h1.886l.758 1.24a.5.5 0 0 1-.427.76H1.783a.5.5 0 0 1-.427-.76l4.57-7.48A.5.5 0 0 0 6 6.5V1h4z" />
     </svg>
   );
 }
@@ -351,7 +351,7 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
     <Card padding="xs" className="relative h-full min-w-0 snap-start overflow-hidden">
-      <FiletypeTsxDeco />
+      <FlaskDeco />
       <div className="relative flex h-full min-h-[86px] flex-col gap-1">
         <div className="flex items-center gap-2">
           <p title={template.name} className="min-w-0 flex-1 truncate text-xs font-semibold">{template.name}</p>
