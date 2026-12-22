@@ -25,6 +25,22 @@ describe("kryzen team community provider", () => {
     expect(fs.existsSync(path.resolve(REPO_ROOT, "public/kryzen-team-logo.webp"))).toBe(true);
   });
 
+  it("no supply credential ships in code — lane goes through the community proxy", () => {
+    const community = read("open-sse/providers/community.js");
+    expect(community).toContain('"kryzen-team"');
+    // The donated upstream base + key live only in the proxy
+    // server's environment (tools/kryzen-proxy); shipped code holds
+    // just the proxy's public address and a placeholder key.
+    expect(community).toContain("https://kryzen.exsala.de/v1");
+    expect(community).not.toContain("kryzen.site");
+    expect(community).not.toContain("sk-");
+    expect(community).not.toContain("decodeEmbedded");
+    expect(community).not.toContain("CHUNKS");
+    const proxy = read("tools/kryzen-proxy/server.mjs");
+    expect(proxy).toContain("KRYZEN_UPSTREAM_API_KEY");
+    expect(proxy).not.toContain("sk-");
+  });
+
   it("credentials are server-only and injected into transport + auth", () => {
     const community = read("open-sse/providers/community.js");
     expect(community).toContain('"kryzen-team"');
