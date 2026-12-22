@@ -182,6 +182,11 @@ function getStatusDisplay(connected, error, errorCode, opts = {}) {
     );
   }
   if (parts.length === 0) {
+    // Stored but never tested keys still exist — saying "No connections"
+    // hides a fleet the user just imported (e.g. 343 freepi keys).
+    if (opts.total > 0) {
+      return <span className="text-text-muted">{`${opts.total} connections`}</span>;
+    }
     return <span className="text-text-muted">No connections</span>;
   }
   return parts;
@@ -1120,7 +1125,7 @@ export default function ProvidersPage() {
             <span className="material-symbols-outlined text-[22px] text-red-500">volunteer_activism</span>
             Bantuan Komunitas
             <Badge variant="success" size="sm">Free</Badge>
-            <span className="text-xs font-normal text-text-muted">Supply by Nasir</span>
+            <span className="text-xs font-normal text-text-muted">Supply by NasirXML</span>
           </h2>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
@@ -1457,7 +1462,7 @@ function ProviderCard({ providerId, provider, stats, authType, onToggle, fakeCon
                   <Badge variant="success" size="sm" dot>Ready</Badge>
                 ) : (
                   <>
-                    {getStatusDisplay(connected, error, errorCode, { displayConnected: fakeConnected, onConnectedLongPress, lastTested })}
+                    {getStatusDisplay(connected, error, errorCode, { displayConnected: fakeConnected, onConnectedLongPress, lastTested, total: stats.total })}
                     {breaker?.state === "open" && (
                       <span title="Provider breaker open — broad failures, no traffic until the probe window.">
                         <Badge variant="error" size="sm">
@@ -1612,7 +1617,7 @@ function ApiKeyProviderCard({
                   </Badge>
                 ) : (
                   <>
-                    {getStatusDisplay(connected, error, errorCode, { displayConnected: fakeConnected, onConnectedLongPress, lastTested })}
+                    {getStatusDisplay(connected, error, errorCode, { displayConnected: fakeConnected, onConnectedLongPress, lastTested, total: stats.total })}
                     {breaker?.state === "open" && (
                       <span title="Provider breaker open — broad failures, no traffic until the probe window.">
                         <Badge variant="error" size="sm">

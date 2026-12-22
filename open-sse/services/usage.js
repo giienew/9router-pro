@@ -34,6 +34,7 @@ import { getGlmUsage } from "./usage/glm.js";
 import { getCommandCodeUsage } from "./usage/commandcode.js";
 import { getMistralUsage } from "./usage/mistral.js";
 import { getSyntheticUsage } from "./usage/synthetic.js";
+import { getOpenAICompatibleUsage } from "./usage/openaiCompatible.js";
 import { getGoogleAiPlanUsage } from "./usage/google-ai-plan.js";
 import {
   getIflowUsage,
@@ -93,6 +94,24 @@ const USAGE_HANDLERS = {
   mistral: (c) => getMistralUsage(c.apiKey || c.accessToken, c.proxyOptions),
   // OAuth WorkOS JWT (workos: prefix) or plain ClinePass API key — same usage-limits URL.
   clinepass: (c) => getClinepassUsage(c.accessToken, c.apiKey, c.proxyOptions),
+  // OpenAI-compatible aggregators: per-key quota via registry usage URLs.
+  freepi: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  malibu: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  maikaverse: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  "bansos-gratis": (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  ascnd: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  qzgo: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  "100ms": (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  "60db": (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  cantrustai: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  gonka: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  oneover: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  oxion: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  poenix: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  regolo: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  smartsproxy: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  tokenharbor: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
+  dahl: (c) => getOpenAICompatibleUsage(c.apiKey, c.provider, c.proxyOptions),
   // These upstreams publish no quota endpoint for third-party clients.
   chatgpt: () => ({
     message: "OpenAI exposes no quota API for Sign in with ChatGPT. Check plan usage at https://chatgpt.com/settings/usage.",

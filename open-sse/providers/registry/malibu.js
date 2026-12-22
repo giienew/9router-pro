@@ -1,0 +1,35 @@
+export default {
+  id: "malibu",
+  priority: 125,
+  alias: "malibu",
+  uiAlias: "malibu",
+  display: {
+    name: "Malibu",
+    icon: "hub",
+    color: "#F97316",
+    textIcon: "MB",
+    website: "https://malibu.tech",
+    notice: {
+      apiKeyUrl: "https://malibu.tech/console/keys/",
+    },
+  },
+  category: "apikey",
+  authType: "apikey",
+  transport: {
+    baseUrl: "https://api.malibu.tech/v1/chat/completions",
+    validateUrl: "https://api.malibu.tech/v1/models",
+    usage: { urls: ["https://api.malibu.tech/v1/usage", "https://api.malibu.tech/v1/balance"] },
+  },
+  models: [
+    { id: "glm-5.3-flash-uncensored", name: "Glm 5.3 Flash Uncensored" },
+    { id: "llama-3.2-3b-instruct", name: "Llama 3.2 3B Instruct" },
+    { id: "qwen3-8b", name: "Qwen3 8B" },
+    { id: "inkling-2-mini-uncensored", name: "Inkling 2 Mini Uncensored" },
+    { id: "deepseek-v4.1-flash-uncensored", name: "Deepseek V4.1 Flash Uncensored" },
+    { id: "deepseek-v4.1-flash-1214-uncensored-tee", name: "Deepseek V4.1 Flash 1214 Uncensored Tee" },
+    { id: "deepseek-v4.1-flash-1214-uncensored", name: "Deepseek V4.1 Flash 1214 Uncensored" },
+  ],
+  modelsFetcher: { url: "https://api.malibu.tech/v1/models", type: "openai" },
+  passthroughModels: true,
+  features: { usage: true, usageApikey: true },
+};

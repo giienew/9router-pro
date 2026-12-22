@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useNotificationStore } from "@/store/notificationStore";
 import PropTypes from "prop-types";
 import { Badge, Button, Input, Modal, Select } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
@@ -36,6 +38,8 @@ const API_TYPE_OPTIONS = [
 ];
 
 function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
+  const router = useRouter();
+  const notify = useNotificationStore();
   const config = VARIANT_CONFIG[variant];
   const initialFormData = () => ({
     name: "",
@@ -80,6 +84,13 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
         }),
       });
       const data = await res.json();
+      if (res.ok && data.existing && data.redirectTo) {
+        // Base URL already exists: attach to the existing provider.
+        notify.info(data.message || `Provider "${data.existingProvider}" sudah ada.`);
+        onClose();
+        router.push(data.redirectTo);
+        return;
+      }
       if (res.ok) {
         onCreated(data.node);
         setFormData(initialFormData());

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useNotificationStore } from "@/store/notificationStore";
 import PropTypes from "prop-types";
 import { Modal, Input, Button, Badge } from "@/shared/components";
 
@@ -8,6 +10,8 @@ const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 
 // Dual-mode modal: edit when `node` provided, add otherwise
 export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, onSaved, node }) {
+  const router = useRouter();
+  const notify = useNotificationStore();
   const isEdit = !!node;
   const [formData, setFormData] = useState({
     name: "",
@@ -58,6 +62,12 @@ export default function AddCustomEmbeddingModal({ isOpen, onClose, onCreated, on
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      if (res.ok && !isEdit && data.existing && data.redirectTo) {
+        notify.info(data.message || `Provider "${data.existingProvider}" sudah ada.`);
+        onClose();
+        router.push(data.redirectTo);
+        return;
+      }
       if (res.ok) {
         if (isEdit) onSaved?.(data.node);
         else onCreated?.(data.node);

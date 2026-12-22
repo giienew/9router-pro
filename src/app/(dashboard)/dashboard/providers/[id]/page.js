@@ -588,9 +588,19 @@ export default function ProviderDetailPage() {
     return () => { cancelled = true; };
   }, [providerId, connections]);
 
-  // Fetch suggested models from provider's public API (if configured)
+  // Fetch suggested / auto-detected models from provider's public API
+  // (if configured). Community lanes auto-detect server-side so the
+  // supply endpoint never reaches the client.
   useEffect(() => {
-    const fetcher = (OAUTH_PROVIDERS[providerId] || APIKEY_PROVIDERS[providerId] || FREE_PROVIDERS[providerId] || FREE_TIER_PROVIDERS[providerId])?.modelsFetcher;
+    const info = OAUTH_PROVIDERS[providerId] || APIKEY_PROVIDERS[providerId] || FREE_PROVIDERS[providerId] || FREE_TIER_PROVIDERS[providerId];
+    if (info?.community) {
+      fetch(`/api/providers/${providerId}/community-models`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => { if (Array.isArray(data?.models)) setSuggestedModels(data.models); })
+        .catch(() => {});
+      return;
+    }
+    const fetcher = info?.modelsFetcher;
     if (!fetcher) return;
     fetchSuggestedModels(fetcher).then(setSuggestedModels);
   }, [providerId]);
@@ -1216,9 +1226,15 @@ export default function ProviderDetailPage() {
     }
     // Combine hardcoded models with Kilo free models (deduplicated)
     // Exclude non-llm models (embedding, tts, etc.) — they have dedicated pages under media-providers
+    // Passthrough providers auto-detect their live catalogue: detected
+    // models render as the same ModelRow as every other provider.
+    const autoDetected = providerInfo?.passthroughModels
+      ? suggestedModels.filter((m) => !models.some((x) => x.id === m.id))
+      : [];
     const allModels = [
       ...models,
       ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
+      ...autoDetected,
     ].filter((m) => { const k = getModelKind(m); return !k || k === "llm"; });
     const disabledSet = new Set(disabledModelIds);
     const displayModels = allModels.filter((m) => !disabledSet.has(m.id));
@@ -1329,7 +1345,7 @@ export default function ProviderDetailPage() {
         )}
 
         {/* Suggested models from provider API — show only models not yet added */}
-        {suggestedModels.length > 0 && (() => {
+        {!providerInfo?.passthroughModels && suggestedModels.length > 0 && (() => {
           const addedFullModels = new Set([
             ...Object.values(modelAliases),
             ...customModelRows.map((model) => model.fullModel),
@@ -1442,7 +1458,7 @@ export default function ProviderDetailPage() {
                   </span>
                   <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Free</span>
                 </div>
-                <p className="mt-1 truncate text-xs text-text-muted">Bantuan Komunitas · Supply by Nasir</p>
+                <p className="mt-1 truncate text-xs text-text-muted">Bantuan Komunitas · Supply by NasirXML</p>
               </>
             ) : (
             <div className="flex items-center gap-3 flex-wrap">
@@ -1831,6 +1847,9 @@ export default function ProviderDetailPage() {
             const allIds = [
               ...models,
               ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
+              ...(providerInfo?.passthroughModels
+                ? suggestedModels.filter((m) => !models.some((x) => x.id === m.id))
+                : []),
             ].filter((m) => { const k = getModelKind(m); return !k || k === "llm"; }).map((m) => m.id);
             const activeIds = allIds.filter((id) => !disabledModelIds.includes(id));
             return (

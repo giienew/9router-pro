@@ -158,6 +158,22 @@ import p161 from "./desearch.js";
 import p162 from "./google-ai-plan.js";
 import p163 from "./chatgpt.js";
 import p164 from "./kryzen-team.js";
+import p165 from "./100ms.js";
+import p166 from "./60db.js";
+import p167 from "./ascnd.js";
+import p168 from "./bansos-gratis.js";
+import p169 from "./cantrustai.js";
+import p170 from "./freepi.js";
+import p171 from "./gonka.js";
+import p172 from "./maikaverse.js";
+import p173 from "./malibu.js";
+import p174 from "./oneover.js";
+import p175 from "./oxion.js";
+import p176 from "./poenix.js";
+import p177 from "./qzgo.js";
+import p178 from "./regolo.js";
+import p179 from "./smartsproxy.js";
+
 export default [
   p0,
   p1,
@@ -316,4 +332,19 @@ export default [
   p162,
   p163,
   p164,
+  p165,
+  p166,
+  p167,
+  p168,
+  p169,
+  p170,
+  p171,
+  p172,
+  p173,
+  p174,
+  p175,
+  p176,
+  p177,
+  p178,
+  p179,
 ];

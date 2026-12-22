@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createProviderNode, getProviderNodes } from "@/models";
 import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX } from "@/shared/constants/providers";
 import { generateId } from "@/shared/utils";
-import { findDuplicateBaseUrl, duplicateBaseUrlMessage } from "@/lib/providerBaseUrlDedupe";
+import { findDuplicateBaseUrl } from "@/lib/providerBaseUrlDedupe";
 
 export const dynamic = "force-dynamic";
 
@@ -43,20 +43,16 @@ export async function POST(request) {
       return NextResponse.json({ error: "Prefix is required" }, { status: 400 });
     }
 
-    // Custom-provider names must be unique (case-insensitive, like API keys):
-    // ids are generated, so no id clash, but two identically-named cards in
-    // "Provider Custom" are a display confusion. Routing (by id) is unaffected.
     const existingNodes = await getProviderNodes().catch(() => []);
-    if (existingNodes.some((n) => (n.name || "").trim().toLowerCase() === name.trim().toLowerCase())) {
-      return NextResponse.json({ error: "Provider name already exists" }, { status: 400 });
-    }
 
     // Determine type
     const nodeType = type || "openai-compatible";
 
-    // 9Router Pro: no double providers. A base URL that already exists —
-    // on any custom node or any built-in provider — is refused with the
-    // existing provider named, instead of creating a duplicate card.
+    // 9Router Pro: no double providers. Adding a base URL that already
+    // exists — custom node or built-in — attaches to the existing
+    // provider instead: the client is redirected to its detail page to
+    // add/manage the API key there. Checked before the name rule so a
+    // duplicate base always lands on the existing provider.
     const candidateBaseUrl = baseUrl?.trim() || (
       nodeType === "anthropic-compatible" ? ANTHROPIC_COMPATIBLE_DEFAULTS.baseUrl
         : nodeType === "custom-embedding" ? CUSTOM_EMBEDDING_DEFAULTS.baseUrl
@@ -64,10 +60,29 @@ export async function POST(request) {
     );
     const duplicate = findDuplicateBaseUrl(candidateBaseUrl, { nodes: existingNodes });
     if (duplicate) {
-      return NextResponse.json(
-        { error: duplicateBaseUrlMessage(duplicate), code: "PROVIDER_BASE_URL_DUPLICATE", existingProvider: duplicate.name, existingProviderId: duplicate.providerId },
-        { status: 409 }
-      );
+      const existingNode = duplicate.source === "custom"
+        ? existingNodes.find((n) => n.id === duplicate.providerId) || null
+        : null;
+      const redirectTo = existingNode?.type === "custom-embedding"
+        ? `/dashboard/media-providers/embedding/${duplicate.providerId}`
+        : `/dashboard/providers/${duplicate.providerId}`;
+      return NextResponse.json({
+        existing: true,
+        code: "PROVIDER_BASE_URL_DUPLICATE",
+        existingProvider: duplicate.name,
+        existingProviderId: duplicate.providerId,
+        source: duplicate.source,
+        redirectTo,
+        node: existingNode,
+        message: `Provider "${duplicate.name}" sudah ada — langsung dipasang ke provider yang sudah ada.`,
+      });
+    }
+
+    // Custom-provider names must be unique (case-insensitive, like API keys):
+    // ids are generated, so no id clash, but two identically-named cards in
+    // "Provider Custom" are a display confusion. Routing (by id) is unaffected.
+    if (existingNodes.some((n) => (n.name || "").trim().toLowerCase() === name.trim().toLowerCase())) {
+      return NextResponse.json({ error: "Provider name already exists" }, { status: 400 });
     }
 
     if (nodeType === "openai-compatible") {

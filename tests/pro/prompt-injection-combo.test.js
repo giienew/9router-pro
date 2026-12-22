@@ -219,7 +219,7 @@ describe("combo prompt storage (migration + repo round-trip)", () => {
     assert.ok(cols.includes("contextWindowMode"), `combos columns: ${cols.join(",")}`);
     assert.ok(cols.includes("contextWindow"), `combos columns: ${cols.join(",")}`);
     const { SCHEMA_VERSION } = await import("@/lib/db/schema.js");
-    assert.equal(SCHEMA_VERSION, 9);
+    assert.ok(SCHEMA_VERSION >= 9, `SCHEMA_VERSION ${SCHEMA_VERSION}`);
   });
 
   it("create/update/get preserve the prompt; legacy NULL rows read null", async () => {

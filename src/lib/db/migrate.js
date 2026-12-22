@@ -8,6 +8,7 @@ import { getMetaSync, setMetaSync } from "./helpers/metaStore.js";
 import { makeBackupDir, backupFile, backupDbLite, pruneOldBackups } from "./backup.js";
 import { getAppVersion } from "./version.js";
 import { stringifyJson } from "./helpers/jsonCol.js";
+import { canonicalizeCustomProviders } from "./providerCanonicalize.js";
 
 // Marker file: prevents re-importing legacy JSON when user wipes data.sqlite.
 const MIGRATED_MARKER = path.join(DB_DIR, ".migrated-from-json");
@@ -236,6 +237,21 @@ function importLegacyDetails(adapter, data) {
   }
 }
 
+
+// Attach custom nodes that duplicate a built-in provider (same base URL)
+// onto the built-in card. Fail-safe: a failure leaves the old cards in
+// place and never blocks boot; the next boot retries.
+function runProviderCanonicalize(adapter) {
+  try {
+    const result = canonicalizeCustomProviders(adapter);
+    if (result.moved > 0) {
+      console.log(`[DB][migrate] attached ${result.moved} custom provider node(s) to built-ins (${result.connections} connections moved)`);
+    }
+  } catch (e) {
+    console.warn(`[DB][migrate] provider canonicalize failed (continuing): ${e.message}`);
+  }
+}
+
 // ─── Main entry ──────────────────────────────────────────────────────────
 export async function runMigrationOnce(adapter) {
   if (_migratedAdapters.has(adapter)) return;
@@ -273,6 +289,9 @@ export async function runMigrationOnce(adapter) {
   // 2. Additive sync (auto add missing columns/indexes declared in TABLES)
   syncSchemaFromTables(adapter);
 
+  // 2b. Attach custom nodes duplicating built-in providers (freepi etc.)
+  runProviderCanonicalize(adapter);
+
   // Stamp the schema version we just reached so future boots skip re-backup.
   setMetaSync(adapter, "backupSchemaVersion", SCHEMA_VERSION);
 
@@ -308,6 +327,7 @@ export async function runMigrationOnce(adapter) {
     }
 
     try { fs.writeFileSync(MIGRATED_MARKER, new Date().toISOString()); } catch {}
+    runProviderCanonicalize(adapter);
     pruneOldBackups();
     console.log(`[DB][migrate] JSON → SQLite in ${Date.now() - t0}ms | legacy JSON kept at DATA_DIR | backup: ${backupDir}`);
     return;

@@ -1,0 +1,38 @@
+export default {
+  id: "poenix",
+  priority: 125,
+  alias: "pn",
+  aliases: ["phoenix-grove"],
+  uiAlias: "pn",
+  display: {
+    name: "Poenix",
+    icon: "hub",
+    color: "#B45309",
+    textIcon: "PN",
+    website: "https://pgsgrove.com",
+    notice: {
+      apiKeyUrl: "https://pgsgrove.com",
+    },
+  },
+  category: "apikey",
+  authType: "apikey",
+  transport: {
+    baseUrl: "https://api.pgsgrove.com/v1/chat/completions",
+    validateUrl: "https://api.pgsgrove.com/v1/models",
+    usage: { urls: ["https://api.pgsgrove.com/v1/usage"] },
+  },
+  models: [
+    { id: "deepseek-v4-flash-0731-turbo", name: "Deepseek V4 Flash 0731 Turbo" },
+    { id: "deepseek-v4-flash-0731", name: "Deepseek V4 Flash 0731" },
+    { id: "deepseek-v4-flash-turbo", name: "Deepseek V4 Flash Turbo" },
+    { id: "deepseek-v4-flash", name: "Deepseek V4 Flash" },
+    { id: "deepseek-v4.1-flash-1017-turbo", name: "Deepseek V4.1 Flash 1017 Turbo" },
+    { id: "deepseek-v4.1-flash-1017", name: "Deepseek V4.1 Flash 1017" },
+    { id: "deepseek-v4.1-flash-turbo", name: "Deepseek V4.1 Flash Turbo" },
+    { id: "deepseek-v4.1-flash", name: "Deepseek V4.1 Flash" },
+    { id: "glm-5.3-flash", name: "Glm 5.3 Flash" },
+  ],
+  modelsFetcher: { url: "https://api.pgsgrove.com/v1/models", type: "openai" },
+  passthroughModels: true,
+  features: { usage: true, usageApikey: true },
+};
