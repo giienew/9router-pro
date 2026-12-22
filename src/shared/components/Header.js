@@ -294,10 +294,12 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
     document.addEventListener("keydown", onKey);
     (async () => {
       try {
-        const [k, pr, c] = await Promise.all([
+        const [k, pr, c, px, us] = await Promise.all([
           fetch("/api/keys", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null),
           fetch("/api/providers?summary=1", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null),
           fetch("/api/combos", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null),
+          fetch("/api/proxy-pools?page=1&pageSize=10", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null),
+          fetch("/api/usage/stats?period=today", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null),
         ]);
         const stats = Object.values(pr?.stats || {});
         setProfileStats({
@@ -305,6 +307,9 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
           providers: stats.filter((x) => (x?.total || 0) > 0).length,
           connections: stats.reduce((a, x) => a + (x?.connected || 0), 0),
           combos: Array.isArray(c?.combos) ? c.combos.length : null,
+          proxies: typeof px?.total === "number" ? px.total : null,
+          requestsToday: typeof us?.totalRequests === "number" ? us.totalRequests : null,
+          tokensToday: us ? (us.totalPromptTokens || 0) + (us.totalCompletionTokens || 0) : null,
         });
       } catch { /* keep dashes */ }
     })();
@@ -456,7 +461,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             <span className="max-w-[90px] truncate text-[15px] leading-6 text-primary sm:max-w-[160px]" style={getNameFontStyle("caveat")}>{profileName}</span>
           </button>
           {profileOpen && (
-            <div className="absolute right-0 top-full z-30 mt-2 w-[260px] rounded-2xl border border-border bg-surface p-4 shadow-xl">
+            <div className="absolute right-0 top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-4 shadow-xl">
               <div className="flex items-center gap-3">
                 {profileAvatar ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -470,15 +475,24 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
                 </div>
               </div>
               <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                {[["API Keys", profileStats?.keys], ["Providers", profileStats?.providers], ["Combos", profileStats?.combos]].map(([label, value]) => (
+                {[
+                  ["API Keys", profileStats?.keys],
+                  ["Providers", profileStats?.providers],
+                  ["Combos", profileStats?.combos],
+                  ["Proxies", profileStats?.proxies],
+                  ["Connections", profileStats?.connections],
+                  ["Req Today", profileStats?.requestsToday],
+                ].map(([label, value]) => (
                   <div key={label} className="rounded-xl bg-background/60 px-1 py-2">
-                    <p className="text-base font-semibold tabular-nums text-text-main">{value ?? "–"}</p>
-                    <p className="text-[11px] text-text-muted">{label}</p>
+                    <p className="truncate text-base font-semibold tabular-nums text-text-main">{value == null ? "–" : value.toLocaleString()}</p>
+                    <p className="truncate text-[11px] text-text-muted">{label}</p>
                   </div>
                 ))}
               </div>
-              {profileStats?.connections != null && (
-                <p className="mt-2 text-center text-[11px] text-text-muted">{profileStats.connections.toLocaleString()} connections</p>
+              {profileStats?.tokensToday != null && (
+                <p className="mt-2 text-center text-[11px] tabular-nums text-text-muted">
+                  {new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(profileStats.tokensToday)} tokens today
+                </p>
               )}
               <div className="mt-3 flex gap-2">
                 <Link href="/dashboard/profile" onClick={() => setProfileOpen(false)} className="flex-1 rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-white">Profile</Link>
