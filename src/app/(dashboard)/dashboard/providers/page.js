@@ -632,7 +632,7 @@ export default function ProvidersPage() {
     ),
     "oauth",
   );
-  const freeEntries = Object.entries(FREE_PROVIDERS)
+  const freeEntriesAll = Object.entries(FREE_PROVIDERS)
     .filter(
       ([key, info]) =>
         !info.hidden &&
@@ -640,6 +640,9 @@ export default function ProvidersPage() {
         matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),
     )
     .sort(([, a], [, b]) => (b.noAuth ? 1 : 0) - (a.noAuth ? 1 : 0));
+  // Community providers ("Bantuan Komunitas") get their own section.
+  const communityEntries = freeEntriesAll.filter(([, info]) => info.community);
+  const freeEntries = freeEntriesAll.filter(([, info]) => !info.community);
   // Free Tier cards may be oauth-only (e.g. kimchi) or dual-auth, so count via
   // dualAuthTypes per provider instead of a fixed "apikey" — otherwise oauth
   // connections are invisible here (mismatch with the detail page).
@@ -739,7 +742,7 @@ export default function ProvidersPage() {
       const authTypes = dualAuthTypes(info, key);
       push(key, info, getProviderStats(key, authTypes), "oauth", "provider", authTypes);
     }
-    for (const [key, info] of freeConnected) {
+    for (const [key, info] of [...communityEntries, ...freeConnected]) {
       const authTypes = dualAuthTypes(info, key);
       push(key, info, getProviderStats(key, authTypes), "free", "provider", authTypes);
     }
@@ -1102,6 +1105,33 @@ export default function ProvidersPage() {
         </>
         )}
         <NotConnectedProviders entries={oauthEmpty} forceOpen={isApikeySearching} />
+      </div>
+      )}
+
+      {/* Bantuan Komunitas — shared free lanes from the community */}
+      {communityEntries.length > 0 && (
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
+            <span className="material-symbols-outlined text-[22px] text-red-500">volunteer_activism</span>
+            Bantuan Komunitas
+            <Badge variant="success" size="sm">Free</Badge>
+          </h2>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+          {communityEntries.map(([key, info]) => (
+            <ProviderCard
+              key={key}
+              providerId={key}
+              provider={info}
+              stats={getProviderStats(key, dualAuthTypes(info, key))}
+              authType="free"
+              onToggle={(active) =>
+                handleToggleProvider(key, dualAuthTypes(info, key), active, info.name)
+              }
+            />
+          ))}
+        </div>
       </div>
       )}
 

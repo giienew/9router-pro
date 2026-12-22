@@ -157,6 +157,7 @@ import p160 from "./qwencloud.js";
 import p161 from "./desearch.js";
 import p162 from "./google-ai-plan.js";
 import p163 from "./chatgpt.js";
+import p164 from "./kryzen-team.js";
 export default [
   p0,
   p1,
@@ -314,4 +315,5 @@ export default [
   p161,
   p162,
   p163,
+  p164,
 ];

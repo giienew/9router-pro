@@ -1,0 +1,58 @@
+// Kryzen Team (Free): community provider ("Bantuan Komunitas").
+// No user credential and neither base URL nor API key may appear in
+// the registry entry (imported by client code) or the dashboard UI;
+// they live server-only in open-sse/providers/community.js.
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it, expect } from "vitest";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (p) => fs.readFileSync(path.resolve(REPO_ROOT, p), "utf-8");
+
+describe("kryzen team community provider", () => {
+  it("registry entry is no-auth community with auto-detect models", () => {
+    const entry = read("open-sse/providers/registry/kryzen-team.js");
+    expect(entry).toContain('id: "kryzen-team"');
+    expect(entry).toContain('name: "Kryzen Team (Free)"');
+    expect(entry).toContain("community: true");
+    expect(entry).toContain("noAuth: true");
+    expect(entry).toContain("passthroughModels: true");
+    // Base/key must not ride the client-imported registry entry.
+    expect(entry).not.toContain("kryzen.site");
+    expect(entry).not.toContain("sk-");
+    expect(fs.existsSync(path.resolve(REPO_ROOT, "public/providers/kryzen-team.png"))).toBe(true);
+    expect(fs.existsSync(path.resolve(REPO_ROOT, "public/kryzen-team-logo.webp"))).toBe(true);
+  });
+
+  it("credentials are server-only and injected into transport + auth", () => {
+    const community = read("open-sse/providers/community.js");
+    expect(community).toContain('"kryzen-team"');
+    const executor = read("open-sse/executors/kryzen-team.js");
+    expect(executor).toContain('getCommunityProvider("kryzen-team")');
+    // providers/index.js is client-reachable via providerModels — it
+    // must never import the credential module.
+    expect(read("open-sse/providers/index.js")).not.toContain("community.js");
+    const auth = read("src/sse/services/auth.js");
+    expect(auth).toContain("getCommunityProvider(providerId)?.apiKey");
+    const models = read("src/app/api/v1/models/route.js");
+    expect(models).toContain("getCommunityProvider(connection?.provider)");
+    // No client component imports the credential module.
+    for (const f of [
+      "src/shared/constants/providers.js",
+      "src/app/(dashboard)/dashboard/providers/page.js",
+      "src/app/(dashboard)/dashboard/providers/[id]/page.js",
+    ]) {
+      expect(read(f)).not.toContain("providers/community");
+    }
+  });
+
+  it("providers page has a Bantuan Komunitas section, About shows both logos", () => {
+    const page = read("src/app/(dashboard)/dashboard/providers/page.js");
+    expect(page).toContain("Bantuan Komunitas");
+    expect(page).toContain("communityEntries");
+    const about = read("src/app/(dashboard)/dashboard/about/page.js");
+    expect(about).toContain("/logo-pro-v4.png");
+    expect(about).toContain("/kryzen-team-logo.webp");
+  });
+});

@@ -26,6 +26,7 @@ import { resolveConnectionProxyConfig, resolveEffectiveProxyPoolId } from "@/lib
 import { capabilitiesFromServiceKind, getCapabilitiesForModel, aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { fetchLiveModelFeed, findLiveLimits } from "@/lib/liveModelFeed";
+import { getCommunityProvider } from "open-sse/providers/community.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
 
 // Qoder shares one live resolver across intl (qoder) and CN (qoder-cn); the
@@ -260,7 +261,9 @@ async function fetchCompatibleModelFeed(connection) {
       : typeof transport.baseUrl === "string" && transport.baseUrl.endsWith("/messages")
         ? `${transport.baseUrl.slice(0, -9)}/models`
         : "");
-  const fetcherUrl = entry?.modelsFetcher?.url || derivedUrl;
+  const community = getCommunityProvider(connection?.provider);
+  const fetcherUrl = entry?.modelsFetcher?.url || derivedUrl
+    || (community ? `${community.baseUrl}/models` : "");
   if (!baseUrl && !fetcherUrl) return null;
   if (baseUrl && !connection?.apiKey) return null;
 
@@ -271,6 +274,8 @@ async function fetchCompatibleModelFeed(connection) {
 
   if (!baseUrl) {
     if (connection?.apiKey) headers.Authorization = `Bearer ${connection.apiKey}`;
+    else if (community?.apiKey) headers.Authorization = `Bearer ${community.apiKey}`;
+    if (community) headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
   } else if (isOpenAICompatibleProvider(connection.provider)) {
     headers.Authorization = `Bearer ${connection.apiKey}`;
   } else if (isAnthropicCompatibleProvider(connection.provider)) {
@@ -488,7 +493,8 @@ export async function buildModelsList(kindFilter, options = {}) {
         && typeof conn?.apiKey === "string" && conn.apiKey !== ""
         && typeof conn?.providerSpecificData?.baseUrl === "string"
         && conn.providerSpecificData.baseUrl.trim() !== "")
-      || Boolean(AI_PROVIDERS[providerId]?.modelsFetcher?.url
+      || Boolean(getCommunityProvider(providerId)
+        || AI_PROVIDERS[providerId]?.modelsFetcher?.url
         || AI_PROVIDERS[providerId]?.transport?.validateUrl
         || /\/(chat\/completions|messages)$/.test(AI_PROVIDERS[providerId]?.transport?.baseUrl || ""))
     );

@@ -196,7 +196,28 @@ export default function AboutPage() {
             9Router Pro menjadi lebih baik dari hari ke hari &mdash; proyek ini
             tumbuh bersama penggunanya.
           </p>
-          <p className="mt-5 text-[11px] font-semibold tracking-[0.18em] text-text-muted uppercase">
+          <div className="mt-6 flex items-center justify-center gap-4">
+            <img
+              src="/logo-pro-v4.png"
+              alt="9Router Pro"
+              width={72}
+              height={72}
+              loading="lazy"
+              decoding="async"
+              className="size-[72px] rounded-2xl object-cover ring-1 ring-black/10 dark:ring-white/15"
+            />
+            <span aria-hidden="true" className="text-lg font-bold text-text-muted">&times;</span>
+            <img
+              src="/kryzen-team-logo.webp"
+              alt="Kryzen Team"
+              width={72}
+              height={72}
+              loading="lazy"
+              decoding="async"
+              className="size-[72px] rounded-full object-cover ring-1 ring-red-500/40"
+            />
+          </div>
+          <p className="mt-4 text-[11px] font-semibold tracking-[0.18em] text-text-muted uppercase">
             by Gienetic &times; Kryzen Team
           </p>
         </section>
