@@ -818,7 +818,7 @@ function InjectionForm({
             <input
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder={scope === "variant" ? translate("provider/model — backing model, e.g. dahl/deepseek-ai/DeepSeek-V4-Flash-0731") : scope === "combo" ? translate("combo name, e.g. uncensoreds_models") : translate("provider/model")}
+              placeholder={scope === "variant" ? translate("provider/model") : scope === "combo" ? translate("combo name, e.g. uncensoreds_models") : translate("provider/model")}
               list="pi-model-names"
               className={`${FIELD_CLASS} flex-1 font-mono`}
             />
@@ -2008,7 +2008,7 @@ export default function PromptInjectionClient() {
                   <input
                     value={pvModel}
                     onChange={(e) => setPvModel(e.target.value)}
-                    placeholder={translate("provider/model — e.g. dahl/deepseek-ai/DeepSeek-V4-Flash-0731")}
+                    placeholder={translate("provider/model")}
                     list="pi-model-names"
                     className={`${FIELD_CLASS} flex-1 font-mono`}
                   />

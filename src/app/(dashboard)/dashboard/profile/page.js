@@ -1106,7 +1106,7 @@ export default function ProfilePage() {
               </div>
               <div>
                 <h2 className="text-lg sm:text-xl font-semibold">Appearance</h2>
-                <p className="text-sm text-text-muted">Dark neumorphism · Database location</p>
+                <p className="text-sm text-text-muted">Theme · Database location</p>
               </div>
             </div>
           </div>

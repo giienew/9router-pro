@@ -412,7 +412,7 @@ export default function AboutPage() {
       </Rise>
 
       <Rise delay={480}>
-        <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-xs text-text-muted">
+        <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 pb-2 text-center text-xs text-text-muted">
           9Router Pro &middot; Mod Edition &middot; dibuat dengan
           <span aria-hidden="true" className="material-symbols-outlined fill-1 text-[14px] text-rose-500">
             favorite

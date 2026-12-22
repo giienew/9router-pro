@@ -831,7 +831,10 @@ input, textarea {
 .traffic-light.yellow { background: #FFBD2E; }
 .traffic-light.green { background: #27C93F; }
 
-/* Material Symbols */
+/* Material Symbols — in @layer base so Tailwind display utilities
+   (hidden, flex, sm:inline) on icon spans actually win; unlayered CSS
+   beats @layer utilities regardless of specificity. */
+@layer base {
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined', sans-serif;
   font-weight: normal;
@@ -851,6 +854,7 @@ input, textarea {
 }
 .material-symbols-outlined.fill-1 {
   font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
 }
 
 /* Disable text selection on buttons */

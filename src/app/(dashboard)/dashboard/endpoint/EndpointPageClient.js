@@ -1192,12 +1192,12 @@ export default function APIPageClient({ machineId }) {
           />
           {/* Cloudflare Tunnel */}
           <div className="flex items-center gap-2">
-            <span className={`text-xs font-mono px-1.5 py-0.5 rounded shrink-0 min-w-[88px] text-center ${
+            <span className={`text-[11px] font-mono px-1 py-0.5 rounded shrink-0 min-w-[60px] sm:min-w-[88px] sm:px-1.5 sm:text-xs text-center ${
               tunnelEnabled ? "bg-primary/10 text-primary" : "bg-surface-2 text-text-muted"
             }`}>Tunnel</span>
             {tunnelEnabled && !tunnelLoading && tunnelReachable ? (
               <>
-                <Input value={`${tunnelPublicUrl || tunnelUrl}/v1`} readOnly className="flex-1 font-mono text-sm" />
+                <Input value={`${tunnelPublicUrl || tunnelUrl}/v1`} readOnly className="min-w-0 flex-1 [&_input]:px-2 [&_input]:text-[10.5px] sm:[&_input]:px-3 sm:[&_input]:text-sm" inputClassName="font-mono" />
                 <button
                   onClick={() => copy(`${tunnelPublicUrl || tunnelUrl}/v1`, "tunnel_url")}
                   className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-colors shrink-0"
@@ -1284,12 +1284,12 @@ export default function APIPageClient({ machineId }) {
           </div>
           {/* Tailscale */}
           <div className="flex items-center gap-2">
-            <span className={`text-xs font-mono px-1.5 py-0.5 rounded shrink-0 min-w-[88px] text-center ${
+            <span className={`text-[11px] font-mono px-1 py-0.5 rounded shrink-0 min-w-[60px] sm:min-w-[88px] sm:px-1.5 sm:text-xs text-center ${
               tsEnabled ? "bg-primary/10 text-primary" : "bg-surface-2 text-text-muted"
             }`}>Tailscale</span>
             {tsEnabled && !tsLoading && tsReachable ? (
               <>
-                <Input value={`${tsUrl}/v1`} readOnly className="flex-1 font-mono text-sm" />
+                <Input value={`${tsUrl}/v1`} readOnly className="min-w-0 flex-1 [&_input]:px-2 [&_input]:text-[10.5px] sm:[&_input]:px-3 sm:[&_input]:text-sm" inputClassName="font-mono" />
                 <button
                   onClick={() => copy(`${tsUrl}/v1`, "ts_url")}
                   className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded text-text-muted hover:text-primary transition-colors shrink-0"
@@ -1433,7 +1433,7 @@ export default function APIPageClient({ machineId }) {
         </p>
         {apiOrigin ? (
           <div className="flex flex-col gap-2">
-            <pre className="overflow-x-auto rounded-lg bg-sidebar p-3 font-mono text-xs leading-5 text-text-main whitespace-pre">{firstRequestSnippet("YOUR_API_KEY")}</pre>
+            <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-sidebar p-3 font-mono text-[11px] leading-5 text-text-main sm:text-xs">{firstRequestSnippet("YOUR_API_KEY")}</pre>
             <div className="flex justify-end">
               <Button
                 variant="secondary"
@@ -2031,7 +2031,7 @@ export default function APIPageClient({ machineId }) {
           {apiOrigin ? (
             <div>
               <p className="text-sm font-medium mb-1.5">Try your first request</p>
-              <pre className="overflow-x-auto rounded-lg bg-sidebar p-3 font-mono text-xs leading-5 text-text-main whitespace-pre">{firstRequestSnippet(createdKey)}</pre>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-sidebar p-3 font-mono text-[11px] leading-5 text-text-main sm:text-xs">{firstRequestSnippet(createdKey)}</pre>
               <div className="flex justify-end mt-2">
                 <Button
                   variant="secondary"

@@ -1121,11 +1121,11 @@ export default function ProvidersPage() {
       {communityEntries.length > 0 && (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
+          <h2 className="text-lg sm:text-xl font-semibold flex flex-wrap items-center gap-x-2 gap-y-1 leading-tight">
             <span className="material-symbols-outlined text-[22px] text-red-500">volunteer_activism</span>
             Bantuan Komunitas
             <Badge variant="success" size="sm">Free</Badge>
-            <span className="text-xs font-normal text-text-muted">Supply by NasirXML</span>
+            <span className="basis-full pl-[30px] text-xs font-normal text-text-muted sm:basis-auto sm:pl-0">Supply by NasirXML</span>
           </h2>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">

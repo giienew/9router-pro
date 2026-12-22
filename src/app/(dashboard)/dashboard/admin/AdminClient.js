@@ -784,7 +784,7 @@ export default function AdminClient() {
 
       <div className="sticky top-0 z-20 -mx-1 bg-bg/90 px-1 py-2 backdrop-blur">
         <nav aria-label="Admin categories" className="overflow-x-auto rounded-[18px] border border-border-subtle bg-surface p-1 shadow-[var(--shadow-soft)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <div role="tablist" aria-label="Admin categories" className="flex min-w-max gap-1">
+          <div role="tablist" aria-label="Admin categories" className="flex gap-1 sm:min-w-max">
             {ADMIN_TABS.map((tab, index) => {
               const selected = activeTab === tab.id;
               return (
@@ -799,9 +799,9 @@ export default function AdminClient() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => selectTab(tab.id)}
                   onKeyDown={(event) => onTabKeyDown(event, index)}
-                  className={`flex min-h-11 shrink-0 items-center gap-2 rounded-[14px] px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 ${selected ? "bg-brand-500 text-white" : "text-text-muted hover:bg-surface-2 hover:text-text-main"}`}
+                  className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] px-1.5 text-[13px] font-medium sm:flex-none sm:gap-2 sm:px-3.5 sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 ${selected ? "bg-brand-500 text-white" : "text-text-muted hover:bg-surface-2 hover:text-text-main"}`}
                 >
-                  <span className="material-symbols-outlined text-[19px]" aria-hidden="true">{tab.icon}</span>
+                  <span className="material-symbols-outlined hidden text-[19px] min-[480px]:inline-block" aria-hidden="true">{tab.icon}</span>
                   {tab.label}
                 </button>
               );

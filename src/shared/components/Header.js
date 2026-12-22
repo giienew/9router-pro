@@ -223,6 +223,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   const [displayName, setDisplayName] = useState("");
   const [loginMethod, setLoginMethod] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState(false);
   const [profileStats, setProfileStats] = useState(null);
   const profileRef = useRef(null);
@@ -358,7 +359,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
       </div>
 
       {/* Page title with breadcrumbs */}
-      <div className="flex flex-col min-w-0 flex-1">
+      <div className={`flex-col min-w-0 flex-1 ${mobileSearchOpen ? "hidden sm:flex" : "flex"}`}>
         {breadcrumbs.length > 0 ? (
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             {breadcrumbs.map((crumb, index) => (
@@ -400,14 +401,14 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             ))}
           </div>
         ) : title ? (
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               {icon && (
                 <span className="material-symbols-outlined shrink-0 text-primary" style={{fontSize:20}}>
                   {icon}
                 </span>
               )}
-              <h1 className="whitespace-nowrap text-[15px] sm:text-base lg:text-2xl font-semibold tracking-tight">
+              <h1 className="truncate text-[15px] sm:text-base lg:text-2xl font-semibold tracking-tight">
                 {translate(title)}
               </h1>
             </div>
@@ -421,7 +422,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
       </div>
 
       {/* Right actions */}
-      <div className="flex h-11 items-center gap-1 shrink-0">
+      <div className="flex h-11 min-w-0 flex-1 items-center justify-end gap-1 sm:flex-none">
         {displayName && (loginMethod === "OIDC" || loginMethod === "SAML") && (
           <div
             className="hidden sm:flex items-center max-w-[220px] px-3 py-1.5 rounded-full border border-border bg-surface/70 text-xs text-text-muted truncate"
@@ -434,7 +435,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             </span>
           </div>
         )}
-        <HeaderSearch />
+        <HeaderSearch mobileOpen={mobileSearchOpen} setMobileOpen={setMobileSearchOpen} />
         <div className="relative" ref={profileRef}>
           <button type="button" onClick={() => setProfileOpen((v) => !v)} aria-label="Profile" aria-expanded={profileOpen} className="flex h-11 items-center gap-2 rounded-full pl-1 pr-1 sm:pr-2 transition-colors hover:bg-black/5 dark:hover:bg-white/10">
             {profileAvatar ? (
@@ -443,7 +444,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             ) : (
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-primary text-sm font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
             )}
-            <span title={profileName} className="block h-9 max-w-[64px] truncate text-[15px] leading-9 sm:max-w-[160px] text-primary" style={getNameFontStyle("caveat")}>{profileName}</span>
+            <span title={profileName} className={`h-9 max-w-[64px] truncate text-[15px] leading-9 sm:block sm:max-w-[160px] text-primary ${mobileSearchOpen ? "hidden" : "block"}`} style={getNameFontStyle("caveat")}>{profileName}</span>
           </button>
           {profileOpen && !avatarPreview && (
             <div className="absolute right-0 top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-4 shadow-xl">
@@ -503,15 +504,15 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   );
 }
 
-function HeaderSearch() {
+function HeaderSearch({ mobileOpen, setMobileOpen }) {
   const visible = useHeaderSearchStore((s) => s.visible);
   const query = useHeaderSearchStore((s) => s.query);
   const placeholder = useHeaderSearchStore((s) => s.placeholder);
   const setQuery = useHeaderSearchStore((s) => s.setQuery);
   const pathname = usePathname();
+  useEffect(() => { setMobileOpen(false); }, [pathname, setMobileOpen]);
   // On mobile the field collapses to an icon so the page title keeps its
   // room; tapping the icon expands the field (and the X collapses it back).
-  const [mobileOpen, setMobileOpen] = useState(false);
 
   // Scoped to Providers (P2-19): the query is consumed only there, so the
   // box must never render on Combos/Usage/Proxy Pools/etc. even if a stale
@@ -531,7 +532,7 @@ function HeaderSearch() {
       >
         <span className="material-symbols-outlined text-[20px]">search</span>
       </button>
-      <div className={cn("relative w-[160px] sm:w-[220px]", !mobileOpen && "hidden sm:block")}>
+      <div className={cn("relative min-w-0 flex-1 sm:w-[220px] sm:flex-none", !mobileOpen && "hidden sm:block")}>
         <span className="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none">
           search
         </span>

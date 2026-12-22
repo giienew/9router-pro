@@ -39,7 +39,7 @@ export default function CommunityUsageCard({ providerId }) {
         <img src="/providers/kryzen-team.png" alt="" className="size-10 shrink-0 rounded-xl object-cover" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold leading-tight sm:text-lg">Kryzen Team Free</h2>
-          <p className="truncate text-xs text-text-muted">Total usage · Supply by NasirXML</p>
+          <p className="text-xs leading-snug text-text-muted">Total usage · Supply by NasirXML</p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-500/10 px-2 py-0.5 text-[11px] font-medium text-green-600 dark:text-green-400">
           <span className="size-1.5 rounded-full bg-green-500" /> Ready
