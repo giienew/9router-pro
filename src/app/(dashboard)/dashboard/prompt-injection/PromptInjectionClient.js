@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import Card from "@/shared/components/Card";
 import Button from "@/shared/components/Button";
 import Modal from "@/shared/components/Modal";
@@ -341,18 +340,19 @@ function ConfirmButton({ label, icon, onConfirm, disabled = false }) {
 function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount = 0, deleting = false }) {
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
-    <Card padding="xs" className="h-full min-w-0 snap-start overflow-hidden">
-      <div className="flex h-full min-h-[118px] flex-col gap-1.5">
+    <Card padding="xs" className="relative h-full min-w-0 snap-start overflow-hidden">
+      <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute -right-2 top-1/2 -translate-y-1/2 rotate-[-18deg] text-[64px] leading-none" style={{ color: "#C084FC", opacity: 0.13 }}>vaccines</span>
+      <div className="relative flex h-full min-h-[86px] flex-col gap-1">
         <div className="flex items-center gap-2">
           <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg"
+            className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md"
             style={{ backgroundColor: "#C084FC26", color: "#C084FC" }}
           >
-            <span aria-hidden="true" className="material-symbols-outlined max-w-full overflow-hidden text-[16px] leading-none">bookmarks</span>
+            <span aria-hidden="true" className="material-symbols-outlined max-w-full overflow-hidden text-[14px] leading-none">bookmarks</span>
           </span>
-          <p title={template.name} className="min-w-0 flex-1 truncate text-[13px] font-semibold">{template.name}</p>
+          <p title={template.name} className="min-w-0 flex-1 truncate text-xs font-semibold">{template.name}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1 pl-9">
+        <div className="flex flex-wrap items-center gap-1 pl-8">
           {template.builtin && (
             <span className="shrink-0 rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-400">
               Bawaan
@@ -360,11 +360,11 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
           )}
           <EntryBadge entry={template} />
         </div>
-        <p className="line-clamp-2 min-h-8 whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-text-muted [overflow-wrap:anywhere]">
+        <p className="line-clamp-1 whitespace-pre-wrap break-words font-mono text-[10px] leading-3.5 text-text-muted [overflow-wrap:anywhere]">
           {entryText(template)}
         </p>
-        <div className="mt-auto flex items-center justify-between gap-1 border-t border-border-subtle pt-1.5">
-          <span className="min-w-0 truncate text-[11px] text-text-muted">
+        <div className="mt-auto flex items-center justify-between gap-1 border-t border-border-subtle pt-1">
+          <span className="min-w-0 truncate text-[10px] text-text-muted">
             ~{estimateTokens(entryText(template))} tokens
             {usageCount > 0 && (
               <>
@@ -379,9 +379,9 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
               onClick={onCopy}
               aria-label={translate("Copy prompt text")}
               title={translate("Copy prompt text")}
-              className={`flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5 ${isCopied ? "text-emerald-500 hover:text-emerald-500" : ""}`}
+              className={`flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5 ${isCopied ? "text-emerald-500 hover:text-emerald-500" : ""}`}
             >
-              <span className="material-symbols-outlined text-[16px]">{isCopied ? "check" : "content_copy"}</span>
+              <span className="material-symbols-outlined text-[14px]">{isCopied ? "check" : "content_copy"}</span>
             </button>
             {!template.builtin && (
               <>
@@ -390,9 +390,9 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
                   onClick={onEdit}
                   aria-label={translate("Edit template")}
                   title={translate("Edit template")}
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
                 >
-                  <span className="material-symbols-outlined text-[16px]">edit</span>
+                  <span className="material-symbols-outlined text-[14px]">edit</span>
                 </button>
                 <ConfirmButton label="" icon="delete" onConfirm={onDelete} disabled={deleting} />
               </>
@@ -450,12 +450,12 @@ function TemplateCarousel({ templates, copiedId, onCopy, onEdit, onDelete, usage
           if (e.key === "ArrowRight") { e.preventDefault(); goTo(page + 1); }
           if (e.key === "ArrowLeft") { e.preventDefault(); goTo(page - 1); }
         }}
-        className="custom-scrollbar flex snap-x snap-proximity items-stretch gap-2.5 overflow-x-auto overscroll-x-contain pb-1 outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        className="custom-scrollbar flex snap-x snap-proximity items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       >
         {templates.map((t) => (
           <div
             key={t.id}
-            className="min-w-0 shrink-0 basis-[86%] snap-start sm:basis-[calc(50%-5px)] lg:basis-[calc(33.333%-7px)]"
+            className="min-w-0 shrink-0 basis-[64%] snap-start sm:basis-[calc(33.333%-7px)] lg:basis-[calc(25%-8px)]"
           >
             <TemplateCard
               template={t}
@@ -1782,7 +1782,7 @@ export default function PromptInjectionClient() {
 
   return (
     <>
-      <div className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2.5 px-3 pt-3 sm:px-5 sm:pt-5">
+      <div className="mx-auto mb-3 flex w-full max-w-5xl flex-col gap-2 px-3 pt-3 sm:px-5 sm:pt-4">
         <div className="flex flex-wrap items-center gap-2.5">
           <span
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
@@ -1792,9 +1792,6 @@ export default function PromptInjectionClient() {
           </span>
           <div className="min-w-0 flex-1 basis-52">
             <h1 className="truncate text-lg font-bold tracking-tight sm:text-xl">Prompt Injection</h1>
-            <p className="mt-0.5 text-xs leading-relaxed text-text-muted">
-              Attach a prompt to a custom name — call the name, get the prompt.
-            </p>
           </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Button variant="outline" size="sm" icon="download" onClick={exportInjections}>
@@ -1833,7 +1830,7 @@ export default function PromptInjectionClient() {
         <p className="mx-auto w-full max-w-5xl px-3 text-sm text-text-muted sm:px-5">Loading…</p>
       ) : (
         <>
-          <section className="mx-auto mb-4 flex w-full max-w-5xl scroll-mt-6 flex-col gap-2.5 px-3 sm:px-5">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl scroll-mt-6 flex-col gap-2 px-3 sm:px-5">
             <SectionTitle
               icon="edit_note"
               accent="#C084FC"
@@ -1867,9 +1864,7 @@ export default function PromptInjectionClient() {
                   </Button>
                 </>
               }
-            >
-              Reusable prompts. Copy one into an injection — templates never run on their own.
-            </SectionTitle>
+            />
             {templates.length === 0 ? (
               <>
                 <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-4 py-6 text-center">
@@ -1898,7 +1893,7 @@ export default function PromptInjectionClient() {
             )}
           </section>
 
-          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2.5 px-3 sm:px-5">
+          <section className="mx-auto mb-3 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
             <SectionTitle
               icon="input"
               accent="#F472B6"
@@ -1919,9 +1914,7 @@ export default function PromptInjectionClient() {
                   "Model + Key targets still exist for per-key overrides on a raw model.",
                 ],
               }}
-            >
-              One prompt per target: a variant name or Global.
-            </SectionTitle>
+            />
             <Card>
               <p className="mb-3 text-sm font-semibold">New injection</p>
               <InjectionForm
@@ -1955,7 +1948,6 @@ export default function PromptInjectionClient() {
                     <span className="material-symbols-outlined text-[18px] transition-transform group-open:rotate-90">chevron_right</span>
                     {translate("More targets")} ({foldedRows.length})
                   </summary>
-                  <p className="pb-2 text-xs text-text-muted">{translate("Per-key and model + key targets.")}</p>
                   <div className="flex flex-col gap-2">
                     {foldedRows.map(renderRow)}
                   </div>
@@ -1970,7 +1962,7 @@ export default function PromptInjectionClient() {
             </div>
           </section>
 
-          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2.5 px-3 sm:px-5">
+          <section className="mx-auto mb-3 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
             <SectionTitle
               icon="layers"
               accent="#2DD4BF"
@@ -1987,9 +1979,7 @@ export default function PromptInjectionClient() {
                   "Catch a misspelled model name — no match means no injection.",
                 ],
               }}
-            >
-              Which injections one request gets, in order. Nothing is sent.
-            </SectionTitle>
+            />
             <Card>
               <div className="flex flex-col gap-3">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_180px]">
@@ -2050,7 +2040,7 @@ export default function PromptInjectionClient() {
             </Card>
           </section>
 
-          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2.5 px-3 sm:px-5">
+          <section className="mx-auto mb-3 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
             <SectionTitle
               icon="science"
               accent="#60A5FA"
@@ -2067,18 +2057,12 @@ export default function PromptInjectionClient() {
                   "The preset chips fill the prompt box with common test asks — or type any prompt of your own.",
                 ],
               }}
-            >
-              Send a real request, read the verdict — injections applied, like a client sees it.
-            </SectionTitle>
+            />
             <Card>
               <InjectionTester keys={keys} />
             </Card>
           </section>
 
-          <p className="mx-auto w-full max-w-5xl px-3 pb-4 text-center text-[11px] text-text-muted sm:px-5 sm:pb-5">
-            Compression lives in <Link href="/dashboard/token-saver" className="underline">Token Saver</Link> —
-            this page handles persona.
-          </p>
         </>
       )}
 
