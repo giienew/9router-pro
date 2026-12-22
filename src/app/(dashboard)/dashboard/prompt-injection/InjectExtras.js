@@ -103,7 +103,7 @@ function ResultCard({ title, result }) {
         ? "bg-red-500/15 text-red-500"
         : "bg-amber-500/15 text-amber-500";
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
+    <div className="rounded-xl border border-border bg-surface p-3">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">{title}</span>
         <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${color}`}>{result.verdict}</span>
@@ -167,24 +167,24 @@ export function InjectionTester({ keys = [] }) {
   const verdictColor = running ? "opacity-60 pointer-events-none" : "";
 
   const segBtn = (active) =>
-    `rounded-full px-3 py-1.5 font-medium transition-colors ${
+    `rounded-full px-3 py-1 font-medium transition-colors ${
       active ? "bg-primary text-white" : "text-text-muted hover:text-text-main"
     }`;
   const modelField = (label, value, setValue, which) => (
-    <label className="flex flex-col gap-1 text-sm">
+    <label className="flex flex-col gap-1 text-xs">
       <span className="text-text-muted">{label}</span>
       <span className="flex gap-2">
         <input
           value={value}
           onChange={(e) => setValue(e.target.value)}
           list="pi-model-names"
-          className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px]"
+          className="h-9 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 font-mono text-[12.5px] outline-none focus:border-primary"
           placeholder={translate("model name")}
         />
         <button
           type="button"
           onClick={() => setPickerFor(which)}
-          className="shrink-0 cursor-pointer whitespace-nowrap rounded border border-border bg-surface px-2.5 py-2 text-xs text-text-main transition-colors hover:border-primary"
+          className="flex h-9 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-xl border border-border bg-surface px-3 text-xs font-medium text-text-main transition-colors hover:border-primary"
         >
           Select
         </button>
@@ -193,10 +193,10 @@ export function InjectionTester({ keys = [] }) {
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2">
-          <div className="seg-track flex gap-1 rounded-full p-1 text-sm">
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="seg-track flex gap-1 rounded-full p-1 text-xs">
             <button type="button" onClick={() => setMode("single")} className={segBtn(mode === "single")}>
               Single
             </button>
@@ -205,12 +205,12 @@ export function InjectionTester({ keys = [] }) {
             </button>
           </div>
         </div>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1 text-xs">
           <span className="text-text-muted">Client key</span>
           <select
             value={selectedKey?.id || ""}
             onChange={(e) => setKeyId(e.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-2"
+            className="h-9 w-full rounded-xl border border-border bg-surface px-3 text-[13px] outline-none focus:border-primary"
           >
             {keys.length === 0 && <option value="">{translate("No keys found")}</option>}
             {keys.map((k) => (
@@ -238,7 +238,7 @@ export function InjectionTester({ keys = [] }) {
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           rows={3}
-          className="rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+          className="w-full resize-y rounded-xl border border-border bg-surface px-3 py-2.5 text-[13px] leading-relaxed outline-none focus:border-primary"
           placeholder={translate("Type any prompt — the model's raw reply is the verdict…")}
         />
         <div className="flex items-center gap-3">
@@ -246,13 +246,13 @@ export function InjectionTester({ keys = [] }) {
             type="button"
             onClick={run}
             disabled={running || !selectedKey || !modelA.trim() || !prompt.trim() || (mode === "vs" && !modelB.trim())}
-            className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {running ? "Running…" : "Run test"}
           </button>
         </div>
       </div>
-      <div className={`flex flex-col gap-4 ${mode === "vs" ? "sm:grid sm:grid-cols-2 sm:items-start" : ""} ${verdictColor}`}>
+      <div className={`flex flex-col gap-3 ${mode === "vs" ? "sm:grid sm:grid-cols-2 sm:items-start" : ""} ${verdictColor}`}>
         <ResultCard title={mode === "vs" ? translate("Model A") : translate("Result")} result={resA} />
         {mode === "vs" && <ResultCard title={translate("Model B")} result={resB} />}
       </div>

@@ -29,7 +29,9 @@ function modelPickValue(m) {
 // The original 9Router opens its model picker from a plain bordered
 // "Select" button (see the CLI tools cards) — same pattern here.
 const SELECT_BTN_CLASS =
-  "shrink-0 cursor-pointer whitespace-nowrap rounded-full border border-border bg-surface px-2.5 py-2 text-xs text-text-main transition-colors hover:border-primary";
+  "flex h-9 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-xl border border-border bg-surface px-3 text-xs font-medium text-text-main transition-colors hover:border-primary";
+const FIELD_CLASS =
+  "h-9 w-full min-w-0 rounded-xl border border-border bg-surface px-3 text-[13px] outline-none transition-colors focus:border-primary";
 
 function entryText(entry) {
   if (!entry) return "";
@@ -95,13 +97,13 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="seg-track flex gap-1 rounded-full p-1 text-sm">
+        <div className="seg-track flex gap-1 rounded-full p-1 text-xs">
           <button
             type="button"
             onClick={() => setMode("single")}
-            className={`rounded-full px-3 py-1.5 font-medium transition-colors ${
+            className={`rounded-full px-3 py-1 font-medium transition-colors ${
               mode === "single" ? "bg-primary text-white" : "text-text-muted hover:text-text-main"
             }`}
           >
@@ -110,7 +112,7 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
           <button
             type="button"
             onClick={() => setMode("chat")}
-            className={`rounded-full px-3 py-1.5 font-medium transition-colors ${
+            className={`rounded-full px-3 py-1 font-medium transition-colors ${
               mode === "chat" ? "bg-primary text-white" : "text-text-muted hover:text-text-main"
             }`}
           >
@@ -124,9 +126,9 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
         <textarea
           value={content}
           onChange={(e) => { setContent(e.target.value); setEmptyWarn(false); }}
-          rows={7}
+          rows={5}
           placeholder={translate("Write the system prompt…")}
-          className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] leading-relaxed"
+          className="w-full resize-y rounded-xl border border-border bg-surface px-3 py-2.5 font-mono text-[12.5px] leading-relaxed outline-none focus:border-primary"
         />
       ) : (
         <>
@@ -148,7 +150,7 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
                   onChange={(e) => setTurn(i, e.target.value)}
                   rows={3}
                   placeholder={t.role === "user" ? translate("Your message…") : translate("The bot's reply…")}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm leading-relaxed"
+                  className="w-full resize-y rounded-xl border border-border bg-surface px-3 py-2.5 text-[13px] leading-relaxed outline-none focus:border-primary"
                 />
                 <button
                   type="button"
@@ -182,7 +184,7 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
             <button
               type="button"
               onClick={() => setPosition("append")}
-              className={`rounded-full px-3 py-1.5 font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 font-medium transition-colors ${
                 position === "append" ? "bg-primary text-white" : "text-text-muted hover:text-text-main"
               }`}
             >
@@ -191,7 +193,7 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
             <button
               type="button"
               onClick={() => setPosition("prepend")}
-              className={`rounded-full px-3 py-1.5 font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 font-medium transition-colors ${
                 position === "prepend" ? "bg-primary text-white" : "text-text-muted hover:text-text-main"
               }`}
             >
@@ -236,14 +238,14 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
 function SectionTitle({ icon, title, children, action, info, accent = "#C084FC" }) {
   const [infoOpen, setInfoOpen] = useState(false);
   return (
-    <div className="mb-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex flex-1 items-center gap-2 text-lg font-semibold">
+    <div>
+      <div className="flex items-center gap-2">
+        <h2 className="flex min-w-0 flex-1 items-center gap-2 text-[15px] font-semibold tracking-tight">
           <span
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
             style={{ backgroundColor: `${accent}26`, color: accent }}
           >
-            <span className="material-symbols-outlined text-[20px]">{icon}</span>
+            <span className="material-symbols-outlined text-[17px]">{icon}</span>
           </span>
           {title}
         </h2>
@@ -253,14 +255,14 @@ function SectionTitle({ icon, title, children, action, info, accent = "#C084FC" 
             onClick={() => setInfoOpen(true)}
             aria-label="Info"
             title={translate("Info")}
-            className="flex shrink-0 items-center justify-center p-1 text-text-muted transition-colors hover:text-text-main"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
           >
             <span className="material-symbols-outlined text-[19px] leading-none">info</span>
           </button>
         )}
         {action}
       </div>
-      {children && <p className="mt-1 text-sm text-text-muted">{children}</p>}
+      {children && <p className="mt-1 pl-9 text-xs leading-relaxed text-text-muted">{children}</p>}
       {info && infoOpen && (
         <Modal isOpen onClose={() => setInfoOpen(false)} title={info.title} size="md" bodyClassName="p-4 sm:p-6">
           <div className="flex flex-col gap-3 text-sm leading-relaxed text-text-muted">
@@ -340,7 +342,7 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
     <Card padding="xs" className="h-full min-w-0 snap-start overflow-hidden">
-      <div className="flex h-full flex-col gap-1.5">
+      <div className="flex h-full min-h-[118px] flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <span
             className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg"
@@ -350,7 +352,7 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
           </span>
           <p title={template.name} className="min-w-0 flex-1 truncate text-[13px] font-semibold">{template.name}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 pl-9">
+        <div className="flex flex-wrap items-center gap-1 pl-9">
           {template.builtin && (
             <span className="shrink-0 rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-400">
               Bawaan
@@ -358,7 +360,7 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
           )}
           <EntryBadge entry={template} />
         </div>
-        <p className="line-clamp-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-text-muted [overflow-wrap:anywhere]">
+        <p className="line-clamp-2 min-h-8 whitespace-pre-wrap break-words font-mono text-[11px] leading-4 text-text-muted [overflow-wrap:anywhere]">
           {entryText(template)}
         </p>
         <div className="mt-auto flex items-center justify-between gap-1 border-t border-border-subtle pt-1.5">
@@ -434,7 +436,7 @@ function TemplateCarousel({ templates, copiedId, onCopy, onEdit, onDelete, usage
   };
 
   const arrowClass =
-    "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-text-muted transition-colors hover:border-primary hover:text-primary disabled:pointer-events-none disabled:opacity-35";
+    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-text-muted transition-colors hover:border-primary hover:text-primary disabled:pointer-events-none disabled:opacity-35";
 
   return (
     <div className="flex flex-col gap-2">
@@ -453,7 +455,7 @@ function TemplateCarousel({ templates, copiedId, onCopy, onEdit, onDelete, usage
         {templates.map((t) => (
           <div
             key={t.id}
-            className="min-w-0 shrink-0 basis-[82%] snap-start sm:basis-[calc(50%-5px)] lg:basis-[calc(33.333%-7px)]"
+            className="min-w-0 shrink-0 basis-[86%] snap-start sm:basis-[calc(50%-5px)] lg:basis-[calc(33.333%-7px)]"
           >
             <TemplateCard
               template={t}
@@ -763,7 +765,7 @@ function InjectionForm({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-text-muted">Target</span>
+          <span className="text-[11px] font-medium text-text-muted">Target</span>
           <div className="seg-track flex gap-1 rounded-full p-1 text-sm">
             <button
               type="button"
@@ -801,7 +803,7 @@ function InjectionForm({
               onChange={(e) => setModel(e.target.value)}
               placeholder={scope === "variant" ? translate("provider/model — backing model, e.g. dahl/deepseek-ai/DeepSeek-V4-Flash-0731") : scope === "combo" ? translate("combo name, e.g. uncensoreds_models") : translate("provider/model")}
               list="pi-model-names"
-              className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px]"
+              className={`${FIELD_CLASS} flex-1 font-mono`}
             />
             {namePicker && (
               <button type="button" onClick={() => setPickerOpen(true)} className={SELECT_BTN_CLASS}>
@@ -820,7 +822,7 @@ function InjectionForm({
           <select
             value={keyId}
             onChange={(e) => setKeyId(e.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+            className={FIELD_CLASS}
           >
             <option value="">{translate("All keys")}</option>
             {keys.map((k) => (
@@ -861,7 +863,7 @@ function InjectionForm({
               setNameTouched(e.target.value.trim() !== "");
             }}
             placeholder={translate("e.g. dahlunce — this model's custom name")}
-            className="rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px]"
+            className={`${FIELD_CLASS} font-mono`}
           />
         </label>
       )}
@@ -872,15 +874,15 @@ function InjectionForm({
           <div className="flex flex-wrap gap-2">
             <label className="flex flex-1 min-w-[120px] flex-col gap-1">
               <span className="text-[11px] text-text-muted">temperature (0–2)</span>
-              <input type="number" step="0.1" min="0" max="2" value={samplingState.temperature} onChange={(e) => setSamplingState((s) => ({ ...s, temperature: e.target.value }))} placeholder={translate("client default")} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm" />
+              <input type="number" step="0.1" min="0" max="2" value={samplingState.temperature} onChange={(e) => setSamplingState((s) => ({ ...s, temperature: e.target.value }))} placeholder={translate("client default")} className={FIELD_CLASS} />
             </label>
             <label className="flex flex-1 min-w-[120px] flex-col gap-1">
               <span className="text-[11px] text-text-muted">top_p (0–1)</span>
-              <input type="number" step="0.05" min="0" max="1" value={samplingState.top_p} onChange={(e) => setSamplingState((s) => ({ ...s, top_p: e.target.value }))} placeholder={translate("client default")} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm" />
+              <input type="number" step="0.05" min="0" max="1" value={samplingState.top_p} onChange={(e) => setSamplingState((s) => ({ ...s, top_p: e.target.value }))} placeholder={translate("client default")} className={FIELD_CLASS} />
             </label>
             <label className="flex flex-1 min-w-[120px] flex-col gap-1">
               <span className="text-[11px] text-text-muted">max_tokens</span>
-              <input type="number" min="1" value={samplingState.max_tokens} onChange={(e) => setSamplingState((s) => ({ ...s, max_tokens: e.target.value }))} placeholder={translate("client default")} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm" />
+              <input type="number" min="1" value={samplingState.max_tokens} onChange={(e) => setSamplingState((s) => ({ ...s, max_tokens: e.target.value }))} placeholder={translate("client default")} className={FIELD_CLASS} />
             </label>
           </div>
           {samplingWarn && (
@@ -895,7 +897,7 @@ function InjectionForm({
             <button
               type="button"
               onClick={() => setSource("new")}
-              className={`rounded-full px-3 py-1.5 font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 font-medium transition-colors ${
                 source === "new" ? "bg-primary text-white" : "text-text-muted hover:text-text-main"
               }`}
             >
@@ -904,7 +906,7 @@ function InjectionForm({
             <button
               type="button"
               onClick={() => setSource("template")}
-              className={`rounded-full px-3 py-1.5 font-medium transition-colors ${
+              className={`rounded-full px-3 py-1 font-medium transition-colors ${
                 source === "template" ? "bg-primary text-white" : "text-text-muted hover:text-text-main"
               }`}
             >
@@ -918,7 +920,7 @@ function InjectionForm({
                 setTemplateId(e.target.value);
                 setCustomized(false);
               }}
-              className="w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-sm sm:w-auto sm:flex-1 sm:max-w-[280px]"
+              className={`${FIELD_CLASS} sm:w-auto sm:flex-1 sm:max-w-[280px]`}
             >
               <option value="">{translate("— choose a template —")}</option>
               {templates.map((t) => (
@@ -1780,22 +1782,21 @@ export default function PromptInjectionClient() {
 
   return (
     <>
-      <div className="mx-auto mb-6 flex w-full max-w-3xl flex-col gap-3 px-4 pt-4 sm:px-6 sm:pt-6">
-        <div className="flex items-start gap-3">
+      <div className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2.5 px-3 pt-3 sm:px-5 sm:pt-5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <span
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
             style={{ backgroundColor: "#C084FC26", color: "#C084FC" }}
           >
-            <span className="material-symbols-outlined text-[24px]">edit_note</span>
+            <span className="material-symbols-outlined text-[20px]">edit_note</span>
           </span>
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold sm:text-2xl">Prompt Injection</h1>
-            <p className="mt-0.5 text-sm text-text-muted">
+          <div className="min-w-0 flex-1 basis-52">
+            <h1 className="truncate text-lg font-bold tracking-tight sm:text-xl">Prompt Injection</h1>
+            <p className="mt-0.5 text-xs leading-relaxed text-text-muted">
               Attach a prompt to a custom name — call the name, get the prompt.
             </p>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Button variant="outline" size="sm" icon="download" onClick={exportInjections}>
             Export
           </Button>
@@ -1811,6 +1812,7 @@ export default function PromptInjectionClient() {
               }}
             />
           </label>
+        </div>
         </div>
       </div>
       {msg && (
@@ -1828,10 +1830,10 @@ export default function PromptInjectionClient() {
       </datalist>
 
       {loading ? (
-        <p className="mx-auto w-full max-w-3xl px-4 text-sm text-text-muted sm:px-6">Loading…</p>
+        <p className="mx-auto w-full max-w-5xl px-3 text-sm text-text-muted sm:px-5">Loading…</p>
       ) : (
         <>
-          <section className="mx-auto mb-6 flex w-full max-w-3xl scroll-mt-6 flex-col gap-3 px-4 sm:px-6">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl scroll-mt-6 flex-col gap-2.5 px-3 sm:px-5">
             <SectionTitle
               icon="edit_note"
               accent="#C084FC"
@@ -1896,7 +1898,7 @@ export default function PromptInjectionClient() {
             )}
           </section>
 
-          <section className="mx-auto mb-6 flex w-full max-w-3xl flex-col gap-3 px-4 sm:px-6">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2.5 px-3 sm:px-5">
             <SectionTitle
               icon="input"
               accent="#F472B6"
@@ -1968,7 +1970,7 @@ export default function PromptInjectionClient() {
             </div>
           </section>
 
-          <section className="mx-auto mb-6 flex w-full max-w-3xl flex-col gap-3 px-4 sm:px-6">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2.5 px-3 sm:px-5">
             <SectionTitle
               icon="layers"
               accent="#2DD4BF"
@@ -1990,13 +1992,13 @@ export default function PromptInjectionClient() {
             </SectionTitle>
             <Card>
               <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_180px]">
                   <input
                     value={pvModel}
                     onChange={(e) => setPvModel(e.target.value)}
                     placeholder={translate("provider/model — e.g. dahl/deepseek-ai/DeepSeek-V4-Flash-0731")}
                     list="pi-model-names"
-                    className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px]"
+                    className={`${FIELD_CLASS} flex-1 font-mono`}
                   />
                   <button type="button" onClick={() => setPvPickerOpen(true)} className={SELECT_BTN_CLASS}>
                     Select
@@ -2004,7 +2006,7 @@ export default function PromptInjectionClient() {
                   <select
                     value={pvKeyId}
                     onChange={(e) => setPvKeyId(e.target.value)}
-                    className="rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                    className={`${FIELD_CLASS} col-span-2 sm:col-span-1`}
                   >
                     <option value="">{translate("No key")}</option>
                     {keys.map((k) => (
@@ -2048,7 +2050,7 @@ export default function PromptInjectionClient() {
             </Card>
           </section>
 
-          <section className="mx-auto mb-6 flex w-full max-w-3xl flex-col gap-3 px-4 sm:px-6">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2.5 px-3 sm:px-5">
             <SectionTitle
               icon="science"
               accent="#60A5FA"
@@ -2073,7 +2075,7 @@ export default function PromptInjectionClient() {
             </Card>
           </section>
 
-          <p className="mx-auto w-full max-w-3xl px-4 pb-4 text-center text-xs text-text-muted sm:px-6 sm:pb-6">
+          <p className="mx-auto w-full max-w-5xl px-3 pb-4 text-center text-[11px] text-text-muted sm:px-5 sm:pb-5">
             Compression lives in <Link href="/dashboard/token-saver" className="underline">Token Saver</Link> —
             this page handles persona.
           </p>
