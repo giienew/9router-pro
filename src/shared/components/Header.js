@@ -286,6 +286,13 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
     };
   }, []);
 
+  // Header no longer remounts per page, so close the popup on navigation.
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    setProfileOpen(false);
+  }
+
   useEffect(() => {
     if (!profileOpen) return;
     const onDown = (e) => { if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false); };
@@ -358,7 +365,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   };
 
   return (
-    <header className="shrink-0 flex items-center justify-between gap-3 px-4 lg:px-8 pt-3 pb-2 border-b border-border-subtle bg-surface/60 backdrop-blur-xl lg:bg-transparent lg:backdrop-blur-none z-20">
+    <header className="shrink-0 flex h-[68px] lg:h-[76px] items-center justify-between gap-3 px-4 lg:px-8 border-b border-border-subtle bg-surface/60 backdrop-blur-xl lg:bg-transparent lg:backdrop-blur-none z-20">
       {/* Mobile menu button */}
       <div className="flex items-center gap-3 lg:hidden shrink-0">
         {showMenuButton && (
@@ -436,7 +443,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
       </div>
 
       {/* Right actions */}
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex h-11 items-center gap-1 shrink-0">
         {displayName && (loginMethod === "OIDC" || loginMethod === "SAML") && (
           <div
             className="hidden sm:flex items-center max-w-[220px] px-3 py-1.5 rounded-full border border-border bg-surface/70 text-xs text-text-muted truncate"
@@ -451,14 +458,14 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         )}
         <HeaderSearch />
         <div className="relative" ref={profileRef}>
-          <button type="button" onClick={() => setProfileOpen((v) => !v)} aria-label="Profile" aria-expanded={profileOpen} className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition-colors hover:bg-black/5 dark:hover:bg-white/10">
+          <button type="button" onClick={() => setProfileOpen((v) => !v)} aria-label="Profile" aria-expanded={profileOpen} className="flex h-11 items-center gap-2 rounded-full pl-1 pr-2 transition-colors hover:bg-black/5 dark:hover:bg-white/10">
             {profileAvatar ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={profileAvatar} alt={profileName} className="size-9 rounded-full object-cover border border-border" />
+              <img src={profileAvatar} alt={profileName} className="size-9 shrink-0 rounded-full object-cover border border-border" />
             ) : (
-              <span className="flex size-9 items-center justify-center rounded-full border border-border bg-surface text-primary text-sm font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-primary text-sm font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
             )}
-            <span className="max-w-[90px] truncate text-[15px] leading-6 text-primary sm:max-w-[160px]" style={getNameFontStyle("caveat")}>{profileName}</span>
+            <span className="flex h-9 max-w-[90px] items-center truncate text-[15px] leading-none text-primary sm:max-w-[160px]" style={getNameFontStyle("caveat")}>{profileName}</span>
           </button>
           {profileOpen && (
             <div className="absolute right-0 top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-4 shadow-xl">

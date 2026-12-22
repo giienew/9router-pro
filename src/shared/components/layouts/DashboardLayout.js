@@ -148,7 +148,9 @@ export default function DashboardLayout({ children }) {
 
       {/* Main content */}
       <main className="flex flex-col flex-1 h-full min-w-0 relative transition-colors duration-300 isolate">
-        <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} />
+        {/* No key={pathname}: remounting per page reloads avatar/nickname
+            and makes the navbar width jump between pages. */}
+        <Header onMenuClick={() => setSidebarOpen(true)} />
         <div
           // No vertical scroll-snap here: snap-y on the page container
           // with a snap-start first section yanked Prompt Injection
