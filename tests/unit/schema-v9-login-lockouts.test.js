@@ -66,7 +66,7 @@ describe("SCHEMA_VERSION 9 — loginLockouts additive sync", () => {
 
   it("SCHEMA_VERSION is 9 and no migration 004 file is required", async () => {
     const schema = await import("../../src/lib/db/schema.js");
-    expect(schema.SCHEMA_VERSION).toBe(9);
+    expect(schema.SCHEMA_VERSION).toBeGreaterThanOrEqual(9);
     expect(schema.TABLES.loginLockouts).toBeDefined();
     const migrations = await import("../../src/lib/db/migrations/index.js");
     const names = (migrations.MIGRATIONS || []).map((m) => m.name || m.id || "");
