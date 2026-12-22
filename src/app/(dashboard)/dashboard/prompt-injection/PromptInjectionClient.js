@@ -341,18 +341,12 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
     <Card padding="xs" className="relative h-full min-w-0 snap-start overflow-hidden">
-      <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute -right-1 top-1/2 -translate-y-1/2 rotate-[-18deg] leading-none" style={{ color: "#C084FC", opacity: 0.2, fontSize: 64 }}>vaccines</span>
+      <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 leading-none" style={{ color: "#C084FC", opacity: 0.18, fontSize: 96 }}>vaccines</span>
       <div className="relative flex h-full min-h-[86px] flex-col gap-1">
         <div className="flex items-center gap-2">
-          <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md"
-            style={{ backgroundColor: "#C084FC26", color: "#C084FC" }}
-          >
-            <span aria-hidden="true" className="material-symbols-outlined max-w-full overflow-hidden text-[14px] leading-none">bookmarks</span>
-          </span>
           <p title={template.name} className="min-w-0 flex-1 truncate text-xs font-semibold">{template.name}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1 pl-8">
+        <div className="flex flex-wrap items-center gap-1">
           {template.builtin && (
             <span className="shrink-0 rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-400">
               Bawaan
