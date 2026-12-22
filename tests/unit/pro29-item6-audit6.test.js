@@ -31,7 +31,10 @@ describe("(d) API key generation uses crypto.randomBytes", () => {
 
   it("rejects a tampered key and never repeats a keyId", () => {
     const { key } = generateApiKeyWithMachine("0123456789abcdef");
-    expect(verifyApiKeyCrc(`${key.slice(0, -1)}0`)).toBe(false);
+    // Flip the last char to a definitely-different one (appending "0"
+    // is a no-op when the CRC already ends in 0 — flaky 1/16).
+    const tampered = key.slice(0, -1) + (key.endsWith("0") ? "1" : "0");
+    expect(verifyApiKeyCrc(tampered)).toBe(false);
     const ids = new Set();
     for (let i = 0; i < 500; i++) ids.add(generateApiKeyWithMachine("0123456789abcdef").keyId);
     expect(ids.size).toBe(500);
