@@ -344,14 +344,14 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   };
 
   return (
-    <header className="shrink-0 flex h-[68px] lg:h-[76px] items-center justify-between gap-3 px-4 lg:px-8 border-b border-border-subtle bg-surface/60 backdrop-blur-xl lg:bg-transparent lg:backdrop-blur-none z-20">
+    <header className="shrink-0 flex h-[68px] lg:h-[76px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-8 border-b border-border-subtle bg-surface/60 backdrop-blur-xl lg:bg-transparent lg:backdrop-blur-none z-20">
       {/* Mobile menu button */}
-      <div className="flex items-center gap-3 lg:hidden shrink-0">
+      <div className="flex items-center gap-2 lg:hidden shrink-0">
         {showMenuButton && (
           <button
             onClick={onMenuClick}
             aria-label="Open navigation menu"
-            className="flex size-11 items-center justify-center rounded-lg text-text-main hover:text-primary transition-colors"
+            className="flex size-10 sm:size-11 items-center justify-center rounded-lg text-text-main hover:text-primary transition-colors"
           >
             <span className="material-symbols-outlined">menu</span>
           </button>
@@ -402,13 +402,13 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
           </div>
         ) : title ? (
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               {icon && (
-                <span className="material-symbols-outlined text-primary text-xl lg:text-2xl">
+                <span className="material-symbols-outlined shrink-0 text-primary" style={{fontSize:20}}>
                   {icon}
                 </span>
               )}
-              <h1 className="text-base lg:text-2xl font-semibold tracking-tight truncate">
+              <h1 className="whitespace-nowrap text-[15px] sm:text-base lg:text-2xl font-semibold tracking-tight">
                 {translate(title)}
               </h1>
             </div>
@@ -437,14 +437,14 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         )}
         <HeaderSearch />
         <div className="relative" ref={profileRef}>
-          <button type="button" onClick={() => setProfileOpen((v) => !v)} aria-label="Profile" aria-expanded={profileOpen} className="flex h-11 items-center gap-2 rounded-full pl-1 pr-2 transition-colors hover:bg-black/5 dark:hover:bg-white/10">
+          <button type="button" onClick={() => setProfileOpen((v) => !v)} aria-label="Profile" aria-expanded={profileOpen} className="flex h-11 items-center gap-2 rounded-full pl-1 pr-1 sm:pr-2 transition-colors hover:bg-black/5 dark:hover:bg-white/10">
             {profileAvatar ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={profileAvatar} alt={profileName} className="size-9 shrink-0 rounded-full object-cover border border-border" />
             ) : (
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-primary text-sm font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
             )}
-            <span className="flex h-9 max-w-[90px] items-center truncate text-[15px] leading-none text-primary sm:max-w-[160px]" style={getNameFontStyle("caveat")}>{profileName}</span>
+            <span className="flex h-9 max-w-[48px] items-center truncate text-[14px] sm:max-w-[160px] sm:text-[15px] leading-none text-primary" style={getNameFontStyle("caveat")}>{profileName}</span>
           </button>
           {profileOpen && !avatarPreview && (
             <div className="absolute right-0 top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-4 shadow-xl">

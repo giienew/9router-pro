@@ -341,7 +341,7 @@ function TemplateCard({ template, copiedId, onCopy, onEdit, onDelete, usageCount
   const isCopied = copiedId === `tpl:${template.id}`;
   return (
     <Card padding="xs" className="relative h-full min-w-0 snap-start overflow-hidden">
-      <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute -right-2 top-1/2 -translate-y-1/2 rotate-[-18deg] text-[64px] leading-none" style={{ color: "#C084FC", opacity: 0.13 }}>vaccines</span>
+      <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute -right-1 top-1/2 -translate-y-1/2 rotate-[-18deg] leading-none" style={{ color: "#C084FC", opacity: 0.2, fontSize: 64 }}>vaccines</span>
       <div className="relative flex h-full min-h-[86px] flex-col gap-1">
         <div className="flex items-center gap-2">
           <span
