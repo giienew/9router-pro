@@ -61,8 +61,13 @@ export function canonicalizeCustomProviders(adapter, registry = REGISTRY) {
     const normalized = normalizeBaseUrlForCompare(data.baseUrl);
     const target = normalized ? targets.get(normalized) : null;
     if (!target || target.id === row.id) continue;
-    // An Anthropic-format node only attaches to a Claude-format provider.
+    // Format must match the node's protocol: an Anthropic-format node
+    // only attaches to a Claude-format provider, and an OpenAI-format
+    // node never attaches to a Claude/Vertex/etc. transport that merely
+    // shares the host (api.anthropic.com/v1 as an OpenAI-compatible node
+    // would silently switch protocols and break every moved key).
     if (row.type === "anthropic-compatible" && target.format !== "claude") continue;
+    if (row.type === "openai-compatible" && target.format !== "openai" && target.format !== "openai-responses") continue;
     moves.push({ nodeId: row.id, prefix: data.prefix || null, target });
   }
   if (!moves.length) return { moved: 0, connections: 0 };
@@ -104,9 +109,11 @@ export function canonicalizeCustomProviders(adapter, registry = REGISTRY) {
       }
 
       // Custom models: key {nodeId}|{model}|{type} -> {builtinId}|...
+      // Escape LIKE wildcards: an imported/legacy node id containing
+      // "_" or "%" must not match (and delete) another provider's rows.
       const customRows = adapter.all(
-        `SELECT key, value FROM kv WHERE scope = 'customModels' AND key LIKE ?`,
-        [`${nodeId}|%`],
+        `SELECT key, value FROM kv WHERE scope = 'customModels' AND key LIKE ? ESCAPE '\\'`,
+        [`${nodeId.replace(/[%_\\]/g, "\\$&")}|%`],
       );
       for (const row of customRows) {
         const rest = row.key.slice(nodeId.length + 1);

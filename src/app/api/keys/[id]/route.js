@@ -48,6 +48,24 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: "Key not found" }, { status: 404 });
     }
 
+    // Validate the IP policy BEFORE any mutation: a 400 after
+    // updateApiKey/quota/limits already saved would report failure for a
+    // half-applied edit — and after a regenerate the new plaintext is
+    // hashed on write, so the caller would lose the rotated key.
+    if (ipPolicy !== undefined && ipPolicy !== null) {
+      const shapeOk = typeof ipPolicy === "object" && !Array.isArray(ipPolicy)
+        && (ipPolicy.blocked === undefined || Array.isArray(ipPolicy.blocked))
+        && (ipPolicy.allowed === undefined || Array.isArray(ipPolicy.allowed));
+      if (!shapeOk) {
+        return NextResponse.json({ error: "ipPolicy must be { blocked: [], allowed: [] } or null" }, { status: 400 });
+      }
+      const bad = [...(ipPolicy.blocked || []), ...(ipPolicy.allowed || [])]
+        .filter((e) => !normalizeIpEntry(e));
+      if (bad.length) {
+        return NextResponse.json({ error: `IP tidak valid: ${bad[0]}` }, { status: 400 });
+      }
+    }
+
     const updateData = {};
     // opt10: only fields actually present are touched — undefined leaves the
     // stored value alone, so the older access/quota/limits/expiry/isActive
@@ -142,15 +160,8 @@ export async function PUT(request, { params }) {
     }
     updated.limits = savedLimits;
     // Per-key IP policy (Admin): { blocked: [], allowed: [] } or null.
-    // Invalid entries are a 400, never silently dropped.
+    // Shape + entries were validated before any mutation above.
     if (ipPolicy !== undefined) {
-      if (ipPolicy !== null) {
-        const bad = [...(ipPolicy.blocked || []), ...(ipPolicy.allowed || [])]
-          .filter((e) => !normalizeIpEntry(e));
-        if (bad.length) {
-          return NextResponse.json({ error: `IP tidak valid: ${bad[0]}` }, { status: 400 });
-        }
-      }
       updated.ipPolicy = await setKeyIpPolicy(id, ipPolicy);
     } else {
       updated.ipPolicy = await getKeyIpPolicy(id);

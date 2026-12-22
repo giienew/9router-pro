@@ -117,6 +117,14 @@ describe("PATCH /api/settings — password change revokes pre-change sessions", 
     expect(mocks.store.data.tokenVersion).toBe(1);
   });
 
+  it("rejects re-setting the known default as the new password", async () => {
+    // Login with the default, then PATCH newPassword = default again:
+    // must not clear passwordMustChange and leave a public password.
+    const res = await PATCH(makeRequest({ currentPassword: "9routerpro", newPassword: "9routerpro" }));
+    expect(res.status).toBe(400);
+    expect(mocks.store.data.passwordMustChange).not.toBe(false);
+  });
+
   it("rejects a new password shorter than 8 characters", async () => {
     mocks.store.data.password = await bcrypt.hash("old-pass-123", 10);
     const res = await PATCH(makeRequest({ currentPassword: "old-pass-123", newPassword: "short" }));

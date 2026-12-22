@@ -10,6 +10,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Build outputs (gitignored): linting them reports minified-bundle
+    // noise and drowns real findings in src/.
+    ".next-cli-build/**",
+    "cli/app/**",
+    "cli/.build-home/**",
   ]),
 ]);
 

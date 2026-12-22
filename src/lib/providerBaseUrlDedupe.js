@@ -41,7 +41,9 @@ export function normalizeBaseUrlForCompare(raw) {
     return null;
   }
 
-  let host = url.hostname.toLowerCase().replace(/^www\./, "");
+  // Trailing dot is the same DNS name ("api.example.com." ≡
+  // "api.example.com") and must not bypass the duplicate guard.
+  let host = url.hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
   if (host === "localhost" || host === "[::1]" || host === "::1") host = "127.0.0.1";
 
   // Default ports carry no identity; a non-default port is a different
@@ -86,11 +88,18 @@ function builtinBaseUrls() {
       collectBaseUrls(entry[key], urls);
     }
     const name = entry.display?.name || entry.id;
+    // Same endpoint can back several registry entries (mimo-free noAuth
+    // and mmf apikey share one URL). A user adding that base URL wants
+    // the card they can put a key on, so apikey entries win the match
+    // regardless of registry order; oauth/free/noAuth stay matchable
+    // when no apikey entry shares the endpoint.
+    const rank = entry.category === "apikey" ? 0 : 1;
     for (const baseUrl of urls) {
       const normalized = normalizeBaseUrlForCompare(baseUrl);
-      if (normalized) rows.push({ name, providerId: entry.id, baseUrl, normalized });
+      if (normalized) rows.push({ name, providerId: entry.id, baseUrl, normalized, rank });
     }
   }
+  rows.sort((a, b) => a.rank - b.rank);
   builtinCache = rows;
   return rows;
 }

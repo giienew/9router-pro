@@ -127,7 +127,12 @@ export async function deleteProviderNode(id) {
     if (!row) return;
     removed = rowToNode(row);
     db.run(`DELETE FROM providerNodes WHERE id = ?`, [id]);
-    db.run(`DELETE FROM kv WHERE scope = 'customModels' AND key LIKE ?`, [`${id}|%`]);
+    // Escape LIKE wildcards so "_" / "%" in an id cannot delete another
+    // provider's custom-model rows.
+    db.run(
+      `DELETE FROM kv WHERE scope = 'customModels' AND key LIKE ? ESCAPE '\\'`,
+      [`${String(id).replace(/[%_\\]/g, "\\$&")}|%`],
+    );
   });
   return removed;
 }

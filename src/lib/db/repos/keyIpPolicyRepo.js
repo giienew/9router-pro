@@ -14,11 +14,18 @@ export function normalizeIpEntry(raw) {
   const [addr, prefix, ...rest] = s.split("/");
   if (rest.length) return null;
   if (prefix !== undefined && !/^\d{1,3}$/.test(prefix)) return null;
-  const v4 = addr.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  // v4-mapped v6 ("::ffff:203.0.113.7", as sockets/logs show it) is the
+  // same address as the plain v4 form ipMatchesEntry compares against.
+  const mapped = addr.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  const v4addr = mapped ? mapped[1] : addr;
+  const v4 = v4addr.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (v4) {
     if (v4.slice(1).some((o) => Number(o) > 255)) return null;
     if (prefix !== undefined && Number(prefix) > 32) return null;
-    return prefix === undefined ? addr : `${addr}/${Number(prefix)}`;
+    // Canonical octets: "010.0.0.1" stored verbatim would never match the
+    // "10.0.0.1" a socket reports, silently voiding a blocked entry.
+    const canonical = v4.slice(1).map((o) => Number(o)).join(".");
+    return prefix === undefined ? canonical : `${canonical}/${Number(prefix)}`;
   }
   // IPv6 exact only (no CIDR): hex groups and colons, must contain a colon.
   if (prefix === undefined && addr.includes(":") && /^[0-9a-f:]+$/.test(addr)) return addr;

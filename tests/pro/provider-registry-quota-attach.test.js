@@ -148,6 +148,34 @@ describe("custom node attach to built-in", () => {
     expect(canonicalizeCustomProviders(a)).toEqual({ moved: 0, connections: 0 });
   });
 
+  it("never attaches an OpenAI-format node to a Claude-format provider", () => {
+    const a = makeAdapter();
+    const now = new Date().toISOString();
+    a.run(`INSERT INTO providerNodes VALUES(?,?,?,?,?,?)`, [
+      "openai-compatible-chat-ddd", "openai-compatible", "anthropic-oai",
+      JSON.stringify({ prefix: "ao", apiType: "chat", baseUrl: "https://api.anthropic.com/v1" }), now, now,
+    ]);
+    expect(canonicalizeCustomProviders(a).moved).toBe(0);
+    expect(a.all(`SELECT id FROM providerNodes`).length).toBe(1);
+  });
+
+  it("LIKE wildcards in a node id do not move another provider's custom models", () => {
+    const a = makeAdapter();
+    const now = new Date().toISOString();
+    a.run(`INSERT INTO providerNodes VALUES(?,?,?,?,?,?)`, [
+      "legacy_node", "openai-compatible", "freepi",
+      JSON.stringify({ prefix: "freepi", apiType: "chat", baseUrl: "https://inference.freepi.ai/v1" }), now, now,
+    ]);
+    a.run(`INSERT INTO kv VALUES('customModels',?,?)`, [
+      "legacyXnode|other-model|llm",
+      JSON.stringify({ id: "other-model", providerAlias: "legacyXnode", type: "llm" }),
+    ]);
+    expect(canonicalizeCustomProviders(a).moved).toBe(1);
+    // The other provider's row survives untouched.
+    expect(a.get(`SELECT key FROM kv WHERE scope='customModels'`).key)
+      .toBe("legacyXnode|other-model|llm");
+  });
+
   it("never attaches community or embedding nodes", () => {
     const a = makeAdapter();
     const now = new Date().toISOString();

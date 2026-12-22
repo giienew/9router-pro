@@ -111,10 +111,18 @@ export async function getKeyUsageInWindow(rawKey, windowHours, since, absolute, 
     );
     return Number(row?.used) || 0;
   }
-  const rows = db.all(
-    `SELECT apiKey, promptTokens, completionTokens, meta FROM usageHistory WHERE timestamp >= ?`,
-    [cutoff]
-  );
+  // Plaintext key (the hot TPM path): prefilter by apiKey in SQL so a
+  // per-IP TPM check does not scan + hash every key's rows in the
+  // window on every request. Only a stored hash needs the full scan.
+  const rows = isHashedApiKey(rawKey)
+    ? db.all(
+      `SELECT apiKey, promptTokens, completionTokens, meta FROM usageHistory WHERE timestamp >= ?`,
+      [cutoff]
+    )
+    : db.all(
+      `SELECT apiKey, promptTokens, completionTokens, meta FROM usageHistory WHERE apiKey = ? AND timestamp >= ?`,
+      [rawKey, cutoff]
+    );
   let used = 0;
   for (const r of rows) {
     if (!r.apiKey || typeof r.apiKey !== "string") continue;

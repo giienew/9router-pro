@@ -62,6 +62,18 @@ describe("findDuplicateBaseUrl", () => {
       .toBeNull();
   });
 
+  it("trailing-dot host does not bypass the guard", () => {
+    expect(normalizeBaseUrlForCompare("https://api.example.com./v1"))
+      .toBe(normalizeBaseUrlForCompare("https://api.example.com/v1"));
+  });
+
+  it("shared endpoint resolves to the apikey card, not the noAuth one", () => {
+    // mimo-free (noAuth) and mmf (apikey) share one base URL; adding it
+    // must land on mmf, where a key can actually be attached.
+    const dup = findDuplicateBaseUrl("https://api.xiaomimimo.com/api/free-ai/openai/chat", { nodes: [] });
+    expect(dup?.providerId).toBe("mmf");
+  });
+
   it("returns null for a genuinely new base URL", () => {
     expect(findDuplicateBaseUrl("https://brand-new-gateway.example.org/v1", { nodes })).toBeNull();
   });

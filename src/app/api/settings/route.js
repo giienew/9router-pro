@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import {
+  DEFAULT_DASHBOARD_PASSWORD,
   ensurePasswordReady,
   getTokenVersion,
   setDashboardAuthCookie,
@@ -193,6 +194,12 @@ export async function PATCH(request) {
       // rule below is untouched — this only gates the new value).
       if (String(body.newPassword).length < 8) {
         return NextResponse.json({ error: "New password must be at least 8 characters" }, { status: 400 });
+      }
+      // The known default must never become the chosen password: re-setting
+      // it would clear passwordMustChange and leave a public password in
+      // place forever (the login UI blocks this, the API must too).
+      if (body.newPassword === DEFAULT_DASHBOARD_PASSWORD) {
+        return NextResponse.json({ error: "New password must be different from the default password" }, { status: 400 });
       }
       // First-boot/legacy migration first: a set INITIAL_PASSWORD is
       // hashed into settings.password, so current-password verification

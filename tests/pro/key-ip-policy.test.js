@@ -16,6 +16,10 @@ describe("cleanKeyIpPolicy", () => {
     assert.equal(normalizeIpEntry("203.0.113.0/33"), null);
     assert.equal(normalizeIpEntry("example.com"), null);
     assert.equal(normalizeIpEntry("2001:db8::1"), "2001:db8::1");
+    // Canonical form: leading zeros / v4-mapped v6 must match socket IPs.
+    assert.equal(normalizeIpEntry("010.0.0.1"), "10.0.0.1");
+    assert.equal(normalizeIpEntry("::ffff:203.0.113.7"), "203.0.113.7");
+    assert.equal(normalizeIpEntry("::ffff:203.0.113.0/24"), "203.0.113.0/24");
   });
 });
 
