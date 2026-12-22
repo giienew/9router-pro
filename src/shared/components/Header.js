@@ -224,6 +224,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   const [displayName, setDisplayName] = useState("");
   const [loginMethod, setLoginMethod] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState(false);
   const [profileStats, setProfileStats] = useState(null);
   const profileRef = useRef(null);
 
@@ -291,7 +292,15 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   if (pathname !== prevPathname) {
     setPrevPathname(pathname);
     setProfileOpen(false);
+    setAvatarPreview(false);
   }
+
+  useEffect(() => {
+    if (!avatarPreview) return;
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); setAvatarPreview(false); } };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [avatarPreview]);
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -471,8 +480,10 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             <div className="absolute right-0 top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-4 shadow-xl">
               <div className="flex items-center gap-3">
                 {profileAvatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={profileAvatar} alt={profileName} className="size-12 rounded-full object-cover border border-border" />
+                  <button type="button" onClick={() => setAvatarPreview(true)} aria-label="View profile photo" className="shrink-0 cursor-zoom-in rounded-full transition-transform hover:scale-105">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={profileAvatar} alt={profileName} className="size-12 rounded-full object-cover border border-border" />
+                  </button>
                 ) : (
                   <span className="flex size-12 items-center justify-center rounded-full border border-border bg-background text-primary text-lg font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
                 )}
@@ -505,6 +516,16 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
                 <Link href="/dashboard/profile" onClick={() => setProfileOpen(false)} className="flex-1 rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-white">Profile</Link>
                 <button type="button" onClick={() => { setProfileOpen(false); openNameEditor(); }} className="flex-1 rounded-lg border border-border px-3 py-2 text-sm text-text-main">Edit name</button>
               </div>
+            </div>
+          )}
+          {avatarPreview && profileAvatar && (
+            <div role="dialog" aria-modal="true" aria-label="Profile photo" onClick={() => setAvatarPreview(false)} className="fixed inset-0 z-50 flex cursor-zoom-out flex-col items-center justify-center gap-3 bg-black/85 p-6 backdrop-blur-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={profileAvatar} alt={profileName} className="max-h-[80vh] w-auto max-w-[min(90vw,480px)] rounded-3xl border border-white/20 object-contain shadow-2xl" />
+              <p className="max-w-[90vw] truncate text-xl leading-6 text-white" style={getNameFontStyle("caveat")}>{profileName}</p>
+              <button type="button" onClick={() => setAvatarPreview(false)} aria-label="Close photo preview" className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20">
+                <span className="material-symbols-outlined">close</span>
+              </button>
             </div>
           )}
         </div>
