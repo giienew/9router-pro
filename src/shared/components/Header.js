@@ -444,7 +444,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             ) : (
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-primary text-sm font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
             )}
-            <span className="flex h-9 max-w-[48px] items-center truncate text-[14px] sm:max-w-[160px] sm:text-[15px] leading-none text-primary" style={getNameFontStyle("caveat")}>{profileName}</span>
+            <span title={profileName} className="block h-9 max-w-[64px] truncate text-[15px] leading-9 sm:max-w-[160px] text-primary" style={getNameFontStyle("caveat")}>{profileName}</span>
           </button>
           {profileOpen && !avatarPreview && (
             <div className="absolute right-0 top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-4 shadow-xl">
