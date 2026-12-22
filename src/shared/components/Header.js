@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import PropTypes from "prop-types";
@@ -304,7 +305,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
 
   useEffect(() => {
     if (!profileOpen) return;
-    const onDown = (e) => { if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false); };
+    const onDown = (e) => { if (e.target.closest?.("[data-avatar-preview]")) return; if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false); };
     const onKey = (e) => { if (e.key === "Escape") setProfileOpen(false); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -476,7 +477,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
             )}
             <span className="flex h-9 max-w-[90px] items-center truncate text-[15px] leading-none text-primary sm:max-w-[160px]" style={getNameFontStyle("caveat")}>{profileName}</span>
           </button>
-          {profileOpen && (
+          {profileOpen && !avatarPreview && (
             <div className="absolute right-0 top-full z-30 mt-2 w-[280px] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-surface p-4 shadow-xl">
               <div className="flex items-center gap-3">
                 {profileAvatar ? (
@@ -518,15 +519,18 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
               </div>
             </div>
           )}
-          {avatarPreview && profileAvatar && (
-            <div role="dialog" aria-modal="true" aria-label="Profile photo" onClick={() => setAvatarPreview(false)} className="fixed inset-0 z-50 flex cursor-zoom-out flex-col items-center justify-center gap-3 bg-black/85 p-6 backdrop-blur-sm">
+          {avatarPreview && profileAvatar && createPortal(
+            // Portal to body: the header's backdrop-blur makes it the
+            // containing block for fixed descendants, clipping the preview.
+            <div data-avatar-preview role="dialog" aria-modal="true" aria-label="Profile photo" onClick={() => setAvatarPreview(false)} className="fixed inset-0 z-[100] flex cursor-zoom-out flex-col items-center justify-center gap-4 bg-black/90 px-6 py-16 backdrop-blur-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={profileAvatar} alt={profileName} className="max-h-[80vh] w-auto max-w-[min(90vw,480px)] rounded-3xl border border-white/20 object-contain shadow-2xl" />
-              <p className="max-w-[90vw] truncate text-xl leading-6 text-white" style={getNameFontStyle("caveat")}>{profileName}</p>
-              <button type="button" onClick={() => setAvatarPreview(false)} aria-label="Close photo preview" className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20">
+              <img src={profileAvatar} alt={profileName} className="max-h-[calc(100dvh-10rem)] w-auto max-w-[min(90vw,480px)] rounded-3xl border border-white/20 object-contain shadow-2xl" />
+              <p className="max-w-[90vw] truncate text-2xl leading-7 text-white" style={getNameFontStyle("caveat")}>{profileName}</p>
+              <button type="button" onClick={() => setAvatarPreview(false)} aria-label="Close photo preview" className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] flex size-11 items-center justify-center rounded-full border border-white/25 bg-black/60 text-white transition-colors hover:bg-white/20">
                 <span className="material-symbols-outlined">close</span>
               </button>
-            </div>
+            </div>,
+            document.body
           )}
         </div>
         <HeaderMenu onLogout={handleLogout} />
