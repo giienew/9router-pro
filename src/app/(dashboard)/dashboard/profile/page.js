@@ -87,6 +87,7 @@ export default function ProfilePage() {
   const [profileForm, setProfileForm] = useState({ name: "", avatar: "" });
   const [profileStatus, setProfileStatus] = useState({ type: "", message: "" });
   const [profileLoading, setProfileLoading] = useState(false);
+  const avatarFileRef = useRef(null);
   const [dbLoading, setDbLoading] = useState(false);
   const [dbStatus, setDbStatus] = useState({ type: "", message: "" });
   const [dbAuth, setDbAuth] = useState({ open: false, mode: "", password: "" });
@@ -298,6 +299,7 @@ export default function ProfilePage() {
 
   const handleAvatarFile = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) { setProfileStatus({ type: "error", message: "File must be an image" }); return; }
     const img = new Image();
@@ -1059,12 +1061,21 @@ export default function ProfilePage() {
         )}
         <Card>
           <div className="flex items-center gap-3 sm:gap-4 mb-4">
-            {profileForm.avatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={profileForm.avatar} alt="Avatar" className="size-12 rounded-full object-cover border border-border shrink-0" />
-            ) : (
-              <div className="size-12 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0 text-lg font-semibold">{(profileForm.name || "G").slice(0,1).toUpperCase()}</div>
-            )}
+            <button type="button" onClick={() => avatarFileRef.current?.click()} aria-label="Change avatar photo" title="Change photo" className="relative size-12 shrink-0 rounded-full group focus:outline-none focus:ring-2 focus:ring-primary/50">
+              {profileForm.avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={profileForm.avatar} alt="Avatar" className="size-12 rounded-full object-cover border border-border" />
+              ) : (
+                <span className="size-12 rounded-full bg-primary/10 text-primary flex items-center justify-center text-lg font-semibold">{(profileForm.name || "G").slice(0,1).toUpperCase()}</span>
+              )}
+              <span className="absolute inset-0 rounded-full bg-black/45 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity flex items-center justify-center">
+                <span className="material-symbols-outlined text-[20px]">photo_camera</span>
+              </span>
+              <span className="absolute -bottom-0.5 -right-0.5 size-5 rounded-full bg-primary text-white border-2 border-surface flex items-center justify-center">
+                <span className="material-symbols-outlined text-[12px]">photo_camera</span>
+              </span>
+            </button>
+            <input ref={avatarFileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarFile} className="hidden" />
             <div>
               <h2 className="text-lg sm:text-xl font-semibold">Profile</h2>
               <p className="text-sm text-text-muted">Nickname and avatar shown in the header</p>
@@ -1074,10 +1085,6 @@ export default function ProfilePage() {
             <div className="flex flex-col gap-1.5">
               <label className="text-xs sm:text-sm font-medium">Nickname</label>
               <input value={profileForm.name} maxLength={40} onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })} placeholder="Your nickname" className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus:outline-none focus:border-primary/50" />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs sm:text-sm font-medium">Avatar photo</label>
-              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarFile} className="text-sm text-text-muted" />
             </div>
             {profileStatus.message && <p className={`text-sm ${profileStatus.type === "error" ? "text-red-500" : "text-green-500"}`}>{profileStatus.message}</p>}
             <div className="flex gap-2">
