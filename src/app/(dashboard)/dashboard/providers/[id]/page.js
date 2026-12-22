@@ -27,7 +27,6 @@ import AddCustomModelModal from "./AddCustomModelModal";
 import BulkImportCodexModal from "./BulkImportCodexModal";
 import BulkImportGrokCliModal from "./BulkImportGrokCliModal";
 import CustomConfigCard from "./CustomConfigCard";
-import CommunityUsageCard from "./CommunityUsageCard";
 import AutoPingScheduleModal from "./AutoPingScheduleModal";
 import WebLoginButton, { WEB_LOGIN_PROVIDERS } from "../components/WebLoginButton.js";
 import MinimaxLeaseButton from "../components/MinimaxLeaseButton.js";
@@ -1433,9 +1432,19 @@ export default function ProviderDetailPage() {
               providerType={providerInfo.type}
             />
           </div>
-          <div className="min-w-0">
-            {/* Provider name already renders as the Header breadcrumb title
-                (G13) — no second large title here; keep the key link + count. */}
+          <div className="min-w-0 flex-1">
+            {providerInfo.community ? (
+              <>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <h1 className="truncate text-lg font-semibold leading-tight sm:text-xl">{providerInfo.name}</h1>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-500/10 px-2 py-0.5 text-[11px] font-medium text-green-600 dark:text-green-400">
+                    <span className="size-1.5 rounded-full bg-green-500" /> Ready
+                  </span>
+                  <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Free</span>
+                </div>
+                <p className="mt-1 truncate text-xs text-text-muted">Bantuan Komunitas · Supply by Nasir</p>
+              </>
+            ) : (
             <div className="flex items-center gap-3 flex-wrap">
               {(providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website) && (
                 <a
@@ -1449,6 +1458,7 @@ export default function ProviderDetailPage() {
                 </a>
               )}
             </div>
+            )}
             {!providerInfo.community && (
               <p className="text-text-muted">
                 {connTotal} connection{connTotal === 1 ? "" : "s"}
@@ -1543,8 +1553,6 @@ export default function ProviderDetailPage() {
           </div>
         </Card>
       )}
-
-      {providerInfo.community && <CommunityUsageCard providerId={providerId} />}
 
       {/* Connections */}
       {!isFreeNoAuth && <ProviderProxyCard providerId={providerId} onSaved={fetchConnections} />}
@@ -1801,9 +1809,9 @@ export default function ProviderDetailPage() {
 
       {/* Models */}
       <Card>
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-semibold">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <h2 className="truncate text-base font-semibold sm:text-lg">
               {"Available Models"}
             </h2>
             {providerThinkingLevels && (
