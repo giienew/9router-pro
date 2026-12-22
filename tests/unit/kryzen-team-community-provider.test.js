@@ -1,4 +1,4 @@
-// Kryzen Team (Free): community provider ("Bantuan Komunitas").
+// Kryzen Team Free: community provider ("Bantuan Komunitas").
 // No user credential and neither base URL nor API key may appear in
 // the registry entry (imported by client code) or the dashboard UI;
 // they live server-only in open-sse/providers/community.js.
@@ -14,7 +14,7 @@ describe("kryzen team community provider", () => {
   it("registry entry is no-auth community with auto-detect models", () => {
     const entry = read("open-sse/providers/registry/kryzen-team.js");
     expect(entry).toContain('id: "kryzen-team"');
-    expect(entry).toContain('name: "Kryzen Team (Free)"');
+    expect(entry).toContain('name: "Kryzen Team Free"');
     expect(entry).toContain("community: true");
     expect(entry).toContain("noAuth: true");
     expect(entry).toContain("passthroughModels: true");

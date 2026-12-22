@@ -1,4 +1,4 @@
-// Kryzen Team (Free) — community provider ("Bantuan Komunitas").
+// Kryzen Team Free — community provider ("Bantuan Komunitas").
 // Shared free lane from Kryzen Team: no user credential, and the base
 // URL / API key are intentionally NOT shown in the UI. They live in
 // open-sse/providers/community.js (server-only, never imported by
@@ -13,7 +13,7 @@ export default {
   aliases: ["kryzen-team-free"],
   uiAlias: "kryzen",
   display: {
-    name: "Kryzen Team (Free)",
+    name: "Kryzen Team Free",
     icon: "volunteer_activism",
     color: "#DC2626",
     textIcon: "KT",

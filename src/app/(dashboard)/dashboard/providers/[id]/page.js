@@ -27,6 +27,7 @@ import AddCustomModelModal from "./AddCustomModelModal";
 import BulkImportCodexModal from "./BulkImportCodexModal";
 import BulkImportGrokCliModal from "./BulkImportGrokCliModal";
 import CustomConfigCard from "./CustomConfigCard";
+import CommunityUsageCard from "./CommunityUsageCard";
 import AutoPingScheduleModal from "./AutoPingScheduleModal";
 import WebLoginButton, { WEB_LOGIN_PROVIDERS } from "../components/WebLoginButton.js";
 import MinimaxLeaseButton from "../components/MinimaxLeaseButton.js";
@@ -1448,9 +1449,11 @@ export default function ProviderDetailPage() {
                 </a>
               )}
             </div>
-            <p className="text-text-muted">
-              {connTotal} connection{connTotal === 1 ? "" : "s"}
-            </p>
+            {!providerInfo.community && (
+              <p className="text-text-muted">
+                {connTotal} connection{connTotal === 1 ? "" : "s"}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -1541,9 +1544,11 @@ export default function ProviderDetailPage() {
         </Card>
       )}
 
+      {providerInfo.community && <CommunityUsageCard providerId={providerId} />}
+
       {/* Connections */}
       {!isFreeNoAuth && <ProviderProxyCard providerId={providerId} onSaved={fetchConnections} />}
-      {isFreeNoAuth ? (
+      {providerInfo.community ? null : isFreeNoAuth ? (
         <ProviderProxyCard providerId={providerId} variant="noauth" />
       ) : (
         <Card>
@@ -1790,8 +1795,9 @@ export default function ProviderDetailPage() {
         </Card>
       )}
 
-      {/* Per-provider user overrides (custom headers / connect timeout) */}
-      <CustomConfigCard providerId={providerId} />
+      {/* Per-provider user overrides (custom headers / connect timeout).
+          Community supply lanes need neither — hidden for Kryzen. */}
+      {!providerInfo.community && <CustomConfigCard providerId={providerId} />}
 
       {/* Models */}
       <Card>

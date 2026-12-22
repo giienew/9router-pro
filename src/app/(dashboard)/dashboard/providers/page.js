@@ -880,6 +880,7 @@ export default function ProvidersPage() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
+            <span className="material-symbols-outlined text-[22px] text-violet-500">extension</span>
             Custom Providers (OpenAI/Anthropic Compatible){" "}
           </h2>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto">
@@ -912,6 +913,7 @@ export default function ProvidersPage() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
+            <span className="material-symbols-outlined text-[22px] text-blue-500">hub</span>
             All Connection Providers
             <Badge variant="success" size="sm">{allOnProviders.length} on</Badge>
             {offProviders > 0 && <Badge variant="default" size="sm">{offProviders} off</Badge>}
@@ -981,6 +983,7 @@ export default function ProvidersPage() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
+            <span className="material-symbols-outlined text-[22px] text-amber-500">tune</span>
             Provider Custom
           </h2>
           {(compatibleProviders.length > 0 ||
@@ -1050,6 +1053,7 @@ export default function ProvidersPage() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
+            <span className="material-symbols-outlined text-[22px] text-emerald-500">verified_user</span>
             OAuth Providers
           </h2>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
@@ -1116,6 +1120,7 @@ export default function ProvidersPage() {
             <span className="material-symbols-outlined text-[22px] text-red-500">volunteer_activism</span>
             Bantuan Komunitas
             <Badge variant="success" size="sm">Free</Badge>
+            <span className="text-xs font-normal text-text-muted">Supply by Nasir</span>
           </h2>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
@@ -1140,6 +1145,7 @@ export default function ProvidersPage() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
+            <span className="material-symbols-outlined text-[22px] text-green-500">savings</span>
             Free Tier Providers
           </h2>
           <button
@@ -1220,6 +1226,7 @@ export default function ProvidersPage() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 leading-tight">
+            <span className="material-symbols-outlined text-[22px] text-pink-500">vpn_key</span>
             API Key Providers{" "}
           </h2>
           <button
