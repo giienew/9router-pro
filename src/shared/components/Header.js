@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import PropTypes from "prop-types";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import HeaderMenu from "@/shared/components/HeaderMenu";
-import DonateModal from "@/shared/components/DonateModal";
 import { Modal, Input, Button } from "@/shared/components";
 import { getNameFontStyle, DEFAULT_NAME } from "@/shared/constants/nameStyles";
 import { cn } from "@/shared/utils/cn";
@@ -224,7 +223,9 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   const pathname = usePathname();
   const [displayName, setDisplayName] = useState("");
   const [loginMethod, setLoginMethod] = useState("");
-  const [donateOpen, setDonateOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileStats, setProfileStats] = useState(null);
+  const profileRef = useRef(null);
 
   // 9Router Pro: personal display name where the theme/accent icon buttons
   // used to sit (those moved into the header menu). Accent-colored text in a
@@ -284,6 +285,31 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onDown = (e) => { if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") setProfileOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    (async () => {
+      try {
+        const [k, pr, c] = await Promise.all([
+          fetch("/api/keys", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null),
+          fetch("/api/providers?summary=1", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null),
+          fetch("/api/combos", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null),
+        ]);
+        const stats = Object.values(pr?.stats || {});
+        setProfileStats({
+          keys: Array.isArray(k?.keys) ? k.keys.length : null,
+          providers: stats.filter((x) => (x?.total || 0) > 0).length,
+          connections: stats.reduce((a, x) => a + (x?.connected || 0), 0),
+          combos: Array.isArray(c?.combos) ? c.combos.length : null,
+        });
+      } catch { /* keep dashes */ }
+    })();
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [profileOpen]);
 
   const openNameEditor = () => {
     setNameDraft(profileName);
@@ -419,33 +445,50 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
           </div>
         )}
         <HeaderSearch />
-        <button
-          onClick={() => setDonateOpen(true)}
-          className="hidden sm:flex items-center gap-1.5 px-3 h-9 rounded-lg border border-pink-500/30 bg-pink-500/10 text-pink-600 dark:text-pink-400 hover:bg-pink-500/20 transition-colors text-sm font-medium"
-          aria-label="Donate"
-        >
-          <span className="material-symbols-outlined text-[18px]">volunteer_activism</span>
-          <span className="hidden sm:inline">Donate</span>
-        </button>
-        <Link href="/dashboard/profile" aria-label="Profile settings" className="shrink-0">
-          {profileAvatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={profileAvatar} alt={profileName} className="size-9 rounded-full object-cover border border-border" />
-          ) : (
-            <span className="flex size-9 items-center justify-center rounded-full border border-border bg-surface text-primary text-sm font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
+        <div className="relative" ref={profileRef}>
+          <button type="button" onClick={() => setProfileOpen((v) => !v)} aria-label="Profile" aria-expanded={profileOpen} className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition-colors hover:bg-black/5 dark:hover:bg-white/10">
+            {profileAvatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={profileAvatar} alt={profileName} className="size-9 rounded-full object-cover border border-border" />
+            ) : (
+              <span className="flex size-9 items-center justify-center rounded-full border border-border bg-surface text-primary text-sm font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
+            )}
+            <span className="max-w-[90px] truncate text-[15px] leading-6 text-primary sm:max-w-[160px]" style={getNameFontStyle("caveat")}>{profileName}</span>
+          </button>
+          {profileOpen && (
+            <div className="absolute right-0 top-full z-30 mt-2 w-[260px] rounded-2xl border border-border bg-surface p-4 shadow-xl">
+              <div className="flex items-center gap-3">
+                {profileAvatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={profileAvatar} alt={profileName} className="size-12 rounded-full object-cover border border-border" />
+                ) : (
+                  <span className="flex size-12 items-center justify-center rounded-full border border-border bg-background text-primary text-lg font-semibold">{profileName.slice(0,1).toUpperCase()}</span>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-lg leading-6 text-primary" style={getNameFontStyle("caveat")}>{profileName}</p>
+                  <p className="text-xs text-text-muted">9Router Pro</p>
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                {[["API Keys", profileStats?.keys], ["Providers", profileStats?.providers], ["Combos", profileStats?.combos]].map(([label, value]) => (
+                  <div key={label} className="rounded-xl bg-background/60 px-1 py-2">
+                    <p className="text-base font-semibold tabular-nums text-text-main">{value ?? "–"}</p>
+                    <p className="text-[11px] text-text-muted">{label}</p>
+                  </div>
+                ))}
+              </div>
+              {profileStats?.connections != null && (
+                <p className="mt-2 text-center text-[11px] text-text-muted">{profileStats.connections.toLocaleString()} connections</p>
+              )}
+              <div className="mt-3 flex gap-2">
+                <Link href="/dashboard/profile" onClick={() => setProfileOpen(false)} className="flex-1 rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-white">Profile</Link>
+                <button type="button" onClick={() => { setProfileOpen(false); openNameEditor(); }} className="flex-1 rounded-lg border border-border px-3 py-2 text-sm text-text-main">Edit name</button>
+              </div>
+            </div>
           )}
-        </Link>
-        <button
-          onClick={openNameEditor}
-          className="flex min-h-11 max-w-[110px] cursor-pointer items-center truncate px-1 text-[15px] leading-6 text-primary transition-opacity hover:opacity-75 sm:max-w-[180px]"
-          style={getNameFontStyle("caveat")}
-          title="Click to customize your name"
-        >
-          {profileName}
-        </button>
+        </div>
         <HeaderMenu onLogout={handleLogout} />
       </div>
-      <DonateModal isOpen={donateOpen} onClose={() => setDonateOpen(false)} />
       <Modal isOpen={nameOpen} onClose={() => setNameOpen(false)} title="Customize your name" size="xs" bodyClassName="p-4">
         <div className="flex flex-col gap-2.5">
           <Input
