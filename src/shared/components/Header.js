@@ -7,7 +7,6 @@ import Link from "next/link";
 import PropTypes from "prop-types";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import HeaderMenu from "@/shared/components/HeaderMenu";
-import { Modal, Input, Button } from "@/shared/components";
 import { getNameFontStyle, DEFAULT_NAME } from "@/shared/constants/nameStyles";
 import { cn } from "@/shared/utils/cn";
 import { useHeaderSearchStore, isHeaderSearchPath } from "@/store/headerSearchStore";
@@ -235,9 +234,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   // in settings (profileName) so it follows the user across devices.
   const [profileName, setProfileName] = useState(DEFAULT_NAME);
   const [profileAvatar, setProfileAvatar] = useState("");
-  const [nameOpen, setNameOpen] = useState(false);
-  const [nameDraft, setNameDraft] = useState("");
-  const [savingName, setSavingName] = useState(false);
 
   // Memoize page info to prevent unnecessary recalculations
   const pageInfo = useMemo(() => getPageInfo(pathname), [pathname]);
@@ -332,33 +328,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
     })();
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
   }, [profileOpen]);
-
-  const openNameEditor = () => {
-    setNameDraft(profileName);
-    setNameOpen(true);
-  };
-
-  const saveName = async () => {
-    const next = nameDraft.trim() || DEFAULT_NAME;
-    setSavingName(true);
-    try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profileName: next }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setProfileName(next);
-      setNameOpen(false);
-    } catch {
-      // Honest failure: keep the editor open and the old name in place
-      // instead of showing a name the server never saved.
-      const { useNotificationStore } = await import("@/store/notificationStore");
-      useNotificationStore.getState().error("Gagal menyimpan nama. Coba lagi.");
-    } finally {
-      setSavingName(false);
-    }
-  };
 
   const handleLogout = async () => {
     try {
@@ -513,10 +482,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
                   {new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(profileStats.tokensToday)} tokens today
                 </p>
               )}
-              <div className="mt-3 flex gap-2">
-                <Link href="/dashboard/profile" onClick={() => setProfileOpen(false)} className="flex-1 rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-white">Profile</Link>
-                <button type="button" onClick={() => { setProfileOpen(false); openNameEditor(); }} className="flex-1 rounded-lg border border-border px-3 py-2 text-sm text-text-main">Edit name</button>
-              </div>
             </div>
           )}
           {avatarPreview && profileAvatar && createPortal(
@@ -535,28 +500,6 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         </div>
         <HeaderMenu onLogout={handleLogout} />
       </div>
-      <Modal isOpen={nameOpen} onClose={() => setNameOpen(false)} title="Customize your name" size="xs" bodyClassName="p-4">
-        <div className="flex flex-col gap-2.5">
-          <Input
-            label="Name"
-            value={nameDraft}
-            onChange={(e) => setNameDraft(e.target.value)}
-            placeholder={DEFAULT_NAME}
-            maxLength={24}
-          />
-          <p style={getNameFontStyle("caveat")} className="truncate px-0.5 text-xl text-primary">
-            {nameDraft.trim() || DEFAULT_NAME}
-          </p>
-          <div className="flex gap-2">
-            <Button onClick={saveName} fullWidth disabled={savingName}>
-              {savingName ? "Saving…" : "Save"}
-            </Button>
-            <Button onClick={() => setNameOpen(false)} variant="ghost" fullWidth>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      </Modal>
     </header>
   );
 }
