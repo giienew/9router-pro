@@ -1946,7 +1946,15 @@ export default function PromptInjectionClient() {
                 }}
               />
             </Card>
-            <div className="flex flex-col gap-2">
+            {/* Injection list scrolls in its own container so a long
+                list never stretches the page. Editing a row lifts the
+                cap so the tall form is never trapped in nested scroll. */}
+            <div
+              data-injection-list
+              className={`custom-scrollbar flex flex-col gap-2 overscroll-contain pr-1.5 [scrollbar-gutter:stable] ${
+                editingCoordId ? "" : "max-h-[26rem] overflow-y-auto sm:max-h-[34rem]"
+              }`}
+            >
               {mainRows.map(renderRow)}
               {foldedRows.length > 0 && (
                 <details className="group" open={mainRows.length === 0}>
