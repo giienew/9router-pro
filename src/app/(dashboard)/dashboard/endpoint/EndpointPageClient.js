@@ -1087,23 +1087,23 @@ export default function APIPageClient({ machineId }) {
     if (t - Date.now() <= EXPIRING_SOON_MS) return "expiring";
     return "ok";
   };
-  // Usage line under the key name: quota first, then RPD, then daily
-  // spend cap; unlimited keys show today's request count on a green line.
-  const compactNum = (n) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Number(n) || 0);
+  // Usage line under the key name, per the key's own setting: token
+  // quota first, then RPD, then daily spend cap. Label is always
+  // used/limit (100/10000), or used/unlimited when no limit is set.
   const keyUsage = (key) => {
     const today = Number(key.limitsUsage?.requestsToday ?? 0) || 0;
     if (key.quota?.enabled && Number(key.quota?.limit) > 0) {
       const used = Number(key.quotaUsed) || 0;
-      return { pct: used / Number(key.quota.limit), label: `${compactNum(used)} / ${compactNum(key.quota.limit)}` };
+      return { pct: used / Number(key.quota.limit), label: `${Math.round(used)}/${Math.round(Number(key.quota.limit))}` };
     }
     if (Number(key.limits?.rpd) > 0) {
-      return { pct: today / Number(key.limits.rpd), label: `${compactNum(today)} / ${compactNum(key.limits.rpd)}` };
+      return { pct: today / Number(key.limits.rpd), label: `${Math.round(today)}/${Math.round(Number(key.limits.rpd))}` };
     }
     if (Number(key.dailyCapUsd) > 0) {
       const spent = Number(key.dailySpentUsd) || 0;
-      return { pct: spent / Number(key.dailyCapUsd), label: `$${spent.toFixed(2)} / $${Number(key.dailyCapUsd).toFixed(2)}` };
+      return { pct: spent / Number(key.dailyCapUsd), label: `$${spent.toFixed(2)}/$${Number(key.dailyCapUsd).toFixed(2)}` };
     }
-    return { pct: null, label: compactNum(today) };
+    return { pct: null, label: `${Math.round(today)}/unlimited` };
   };
   const filteredKeys = keys.filter((key) => {
     const q = keySearch.trim().toLowerCase();
@@ -1566,19 +1566,6 @@ export default function APIPageClient({ machineId }) {
                       )}
                     </span>
                   </div>
-                  {(() => {
-                    const u = keyUsage(key);
-                    const pct = u.pct === null ? null : Math.min(100, Math.max(u.pct > 0 ? 2 : 0, u.pct * 100));
-                    const color = u.pct !== null && u.pct >= 0.9 ? "bg-red-500" : u.pct !== null && u.pct >= 0.7 ? "bg-yellow-500" : "bg-green-500";
-                    return (
-                      <div className="mt-1.5 flex items-center gap-2" title={u.label}>
-                        <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
-                          <div className={`h-full rounded-full ${color}`} style={{ width: pct === null ? "100%" : `${pct}%`, opacity: pct === null ? 0.35 : 1 }} />
-                        </div>
-                        <span className="shrink-0 text-[11px] font-medium leading-none tabular-nums text-text-muted">{u.label}</span>
-                      </div>
-                    );
-                  })()}
                   </div>
                 <div className="flex shrink-0 items-center gap-1 pt-0.5">
                   <Toggle
@@ -1618,6 +1605,19 @@ export default function APIPageClient({ machineId }) {
                   </button>
                 </div>
                 </div>
+                {(() => {
+                  const u = keyUsage(key);
+                  const pct = u.pct === null ? null : Math.min(100, Math.max(u.pct > 0 ? 2 : 0, u.pct * 100));
+                  const color = u.pct !== null && u.pct >= 0.9 ? "bg-red-500" : u.pct !== null && u.pct >= 0.7 ? "bg-yellow-500" : "bg-green-500";
+                  return (
+                    <div className="flex items-center gap-2.5" title={u.label}>
+                      <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+                        <div className={`h-full rounded-full ${color}`} style={{ width: pct === null ? "100%" : `${pct}%`, opacity: pct === null ? 0.35 : 1 }} />
+                      </div>
+                      <span className="shrink-0 text-[11px] font-medium leading-none tabular-nums text-text-muted">{u.label}</span>
+                    </div>
+                  );
+                })()}
                 <div className="flex w-full min-w-0 items-center gap-1 rounded-lg bg-black/[0.03] py-1 pl-2.5 pr-1 dark:bg-white/[0.03]">
                     <code className={`min-w-0 flex-1 font-mono text-xs leading-relaxed text-text-muted ${visibleKeys.has(key.id) ? "break-all text-text-main" : "truncate"}`}>
                       {visibleKeys.has(key.id) ? (revealedKeys[key.id] || key.keyMasked || "********") : (key.keyMasked || maskKey(key.key))}
