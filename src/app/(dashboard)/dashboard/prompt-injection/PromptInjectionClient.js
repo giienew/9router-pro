@@ -234,11 +234,11 @@ function InjectEditor({ initial, onSave, onClear, onCancel, saving, clearLabel }
   );
 }
 
-function SectionTitle({ icon, title, children, action, info, accent = "#C084FC" }) {
+function SectionTitle({ icon, title, children, action, toolbar, info, accent = "#C084FC" }) {
   const [infoOpen, setInfoOpen] = useState(false);
   return (
     <div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="flex shrink-0 items-center gap-2 text-[15px] font-semibold uppercase tracking-tight">
           <span
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
@@ -259,7 +259,14 @@ function SectionTitle({ icon, title, children, action, info, accent = "#C084FC" 
             <span className="material-symbols-outlined text-[19px] leading-none">info</span>
           </button>
         )}
-        {action && <div className="ml-auto flex shrink-0 items-center gap-2">{action}</div>}
+        {toolbar && (
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 max-sm:order-3 max-sm:ml-0 max-sm:w-full max-sm:justify-end">
+            {toolbar}
+          </div>
+        )}
+        {action && (
+          <div className={`${toolbar ? "max-sm:ml-auto" : "ml-auto"} flex shrink-0 items-center gap-1.5`}>{action}</div>
+        )}
       </div>
       {children && <p className="mt-1 pl-9 text-xs leading-relaxed text-text-muted">{children}</p>}
       {info && infoOpen && (
@@ -285,7 +292,7 @@ function SectionTitle({ icon, title, children, action, info, accent = "#C084FC" 
 function EntryBadge({ entry }) {
   if (!entry) return null;
   return (
-    <span className="rounded-md bg-surface-3 px-2 py-0.5 text-[11px] font-medium text-text-muted">
+    <span className="shrink-0 whitespace-nowrap rounded-md bg-surface-3 px-2 py-0.5 text-[11px] font-medium text-text-muted">
       {entry.mode === "chat" ? `Chat · ${entry.turns?.length || 0} turns` : "Single prompt"}
       {entry.enabled === false ? " · off" : ""}
     </span>
@@ -1708,11 +1715,11 @@ export default function PromptInjectionClient() {
                           </p>
                         ) : coord.scope === "variant" ? (
                           <div className="min-w-0 flex-1">
-                            <p className="break-all text-sm font-semibold text-text-main">{coord.name}</p>
-                            <p className="break-all font-mono text-[12px] text-primary">{displayBacking(coord.model, nodePrefixes)}</p>
+                            <p title={coord.name} className="truncate text-sm font-semibold text-text-main">{coord.name}</p>
+                            <p title={displayBacking(coord.model, nodePrefixes)} className="truncate font-mono text-[12px] text-primary">{displayBacking(coord.model, nodePrefixes)}</p>
                           </div>
                         ) : (
-                          <p className="min-w-0 flex-1 break-all font-mono text-[13px] text-primary">{coord.model}</p>
+                          <p title={coord.model} className="min-w-0 flex-1 truncate font-mono text-[13px] text-primary">{coord.model}</p>
                         )}
                         <EntryBadge entry={entry} />
                       </div>
@@ -1732,7 +1739,7 @@ export default function PromptInjectionClient() {
                             {statsByName[coordId(coord)]?.fires || 0} fires · 14d
                           </span>
                         )}
-                        <span className="flex-1" />
+                        <span className="ml-auto flex shrink-0 items-center gap-0.5">
                         {coord.scope === "variant" && (
                           <button
                             type="button"
@@ -1763,6 +1770,7 @@ export default function PromptInjectionClient() {
                           onConfirm={() => deleteCoord(coord)}
                           disabled={saving === id}
                         />
+                        </span>
                       </div>
                     </div>
                     {isEditing && (
@@ -1792,36 +1800,6 @@ export default function PromptInjectionClient() {
 
   return (
     <>
-      <div className="mx-auto mb-3 flex w-full max-w-5xl flex-col gap-2 px-3 pt-3 sm:px-5 sm:pt-4">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-            style={{ backgroundColor: "#C084FC26", color: "#C084FC" }}
-          >
-            <span className="material-symbols-outlined text-[20px]">edit_note</span>
-          </span>
-          <div className="min-w-0 flex-1 basis-52">
-            <h1 className="truncate text-lg font-bold uppercase tracking-tight sm:text-xl">Prompt Injection</h1>
-          </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <Button variant="outline" size="sm" icon="download" onClick={exportInjections}>
-            Export
-          </Button>
-          <label className="inline-flex h-7 cursor-pointer items-center justify-center gap-2 rounded-full border border-border px-3 text-xs font-semibold text-text-main transition-all duration-150 hover:border-brand-500/40 hover:bg-surface-2 active:scale-[0.97]">
-            <span className="material-symbols-outlined text-[18px]">upload</span> Import
-            <input
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files?.[0]) importInjections(e.target.files[0]);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        </div>
-        </div>
-      </div>
       {msg && (
         <div className="fixed bottom-5 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2">
           <p className={`rounded-lg border border-border-subtle bg-surface px-4 py-2.5 text-sm shadow-[var(--shadow-elev)] ${msg.type === "error" ? "text-red-400" : msg.type === "info" ? "text-text-muted" : "text-emerald-400"}`}>
@@ -1837,10 +1815,10 @@ export default function PromptInjectionClient() {
       </datalist>
 
       {loading ? (
-        <p className="mx-auto w-full max-w-5xl px-3 text-sm text-text-muted sm:px-5">Loading…</p>
+        <p className="mx-auto w-full max-w-5xl px-3 pt-3 text-sm text-text-muted sm:px-5 sm:pt-4">Loading…</p>
       ) : (
         <>
-          <section className="mx-auto mb-4 flex w-full max-w-5xl scroll-mt-6 flex-col gap-2 px-3 sm:px-5">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl scroll-mt-6 flex-col gap-2 px-3 pt-3 sm:px-5 sm:pt-4">
             <SectionTitle
               icon="edit_note"
               accent="#C084FC"
@@ -1857,6 +1835,25 @@ export default function PromptInjectionClient() {
                   "To change a prompt everywhere, edit the template, then re-apply it to each injection.",
                 ],
               }}
+              toolbar={
+                <>
+                  <Button variant="outline" size="sm" icon="download" onClick={exportInjections} className="shrink-0 whitespace-nowrap">
+                    Export
+                  </Button>
+                  <label className="inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full border border-border px-3 text-xs font-semibold text-text-main transition-all duration-150 hover:border-brand-500/40 hover:bg-surface-2 active:scale-[0.97]">
+                    <span className="material-symbols-outlined text-[18px]">upload</span> Import
+                    <input
+                      type="file"
+                      accept="application/json"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files?.[0]) importInjections(e.target.files[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </>
+              }
               action={
                 <>
                   <a
@@ -1865,7 +1862,7 @@ export default function PromptInjectionClient() {
                     rel="noopener"
                     title="Referensi prompt"
                     aria-label="Referensi prompt"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:text-text-main"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:text-text-main"
                   >
                     <span className="material-symbols-outlined text-[18px]">open_in_new</span>
                   </a>
@@ -1903,7 +1900,7 @@ export default function PromptInjectionClient() {
             )}
           </section>
 
-          <section className="mx-auto mb-3 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
             <SectionTitle
               icon="input"
               accent="#F472B6"
@@ -1987,7 +1984,7 @@ export default function PromptInjectionClient() {
             </div>
           </section>
 
-          <section className="mx-auto mb-3 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
             <SectionTitle
               icon="layers"
               accent="#2DD4BF"
@@ -2065,7 +2062,7 @@ export default function PromptInjectionClient() {
             </Card>
           </section>
 
-          <section className="mx-auto mb-3 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
+          <section className="mx-auto mb-4 flex w-full max-w-5xl flex-col gap-2 px-3 sm:px-5">
             <SectionTitle
               icon="science"
               accent="#60A5FA"
