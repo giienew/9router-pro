@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import { errorText } from "@/shared/utils/errorText";
-import { Card, Button, Toggle, Input } from "@/shared/components";
+import { Card, Button, Toggle, Input, Select } from "@/shared/components";
+import { KEY_ROUTING_STRATEGIES } from "@/shared/constants/routingStrategies";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
 import LanguageSwitcher from "@/shared/components/LanguageSwitcher";
 import { cn } from "@/shared/utils/cn";
@@ -1890,88 +1891,18 @@ export default function ProfilePage() {
             <h3 className="text-base sm:text-lg font-semibold">Routing Strategy</h3>
           </div>
           <div className="flex flex-col gap-4">
-            <div className="flex items-start sm:items-center justify-between gap-4">
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm sm:text-base">Pro — Sticky Last 200</p>
-                <p className="text-xs sm:text-sm text-text-muted">
-                  The key that last returned 200 keeps serving; on error it moves to the next key until one returns 200
-                </p>
+            <div className="flex flex-col gap-2">
+              <div className="w-full sm:w-[340px] max-w-full">
+                <Select
+                  options={KEY_ROUTING_STRATEGIES}
+                  value={settings.fallbackStrategy || "balanced"}
+                  onChange={(e) => updateFallbackStrategy(e.target.value)}
+                  disabled={loading}
+                />
               </div>
-              <Toggle
-                checked={settings.fallbackStrategy === "pro"}
-                onChange={() => updateFallbackStrategy("pro")}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="flex items-start sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm sm:text-base">Balanced</p>
-                <p className="text-xs sm:text-sm text-text-muted">
-                  Healthiest accounts first, rested longest — optimal from a few accounts to tens of thousands
-                </p>
-              </div>
-              <Toggle
-                checked={settings.fallbackStrategy === "balanced"}
-                onChange={() => updateFallbackStrategy("balanced")}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="flex items-start sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm sm:text-base">Round Robin</p>
-                <p className="text-xs sm:text-sm text-text-muted">
-                  Cycle through accounts to distribute load
-                </p>
-              </div>
-              <Toggle
-                checked={settings.fallbackStrategy === "round-robin"}
-                onChange={() => updateFallbackStrategy("round-robin")}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="flex items-start sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm sm:text-base">Fill First</p>
-                <p className="text-xs sm:text-sm text-text-muted">
-                  Use accounts in priority order until one fails
-                </p>
-              </div>
-              <Toggle
-                checked={settings.fallbackStrategy === "fill-first"}
-                onChange={() => updateFallbackStrategy("fill-first")}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="flex items-start sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm sm:text-base">Sticky Random</p>
-                <p className="text-xs sm:text-sm text-text-muted">
-                  Stick to one working account until it fails, then pick another at random
-                </p>
-              </div>
-              <Toggle
-                checked={settings.fallbackStrategy === "sticky-random"}
-                onChange={() => updateFallbackStrategy("sticky-random")}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="flex items-start sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm sm:text-base">Least Busy</p>
-                <p className="text-xs sm:text-sm text-text-muted">
-                  Send each request to the account with the fewest live requests — spreads agent load across farmed keys
-                </p>
-              </div>
-              <Toggle
-                checked={settings.fallbackStrategy === "least-busy"}
-                onChange={() => updateFallbackStrategy("least-busy")}
-                disabled={loading}
-              />
+              <p className="text-xs sm:text-sm text-text-muted">
+                {KEY_ROUTING_STRATEGIES.find((o) => o.value === settings.fallbackStrategy)?.desc || ""}
+              </p>
             </div>
 
             {/* Sticky Round Robin Limit */}

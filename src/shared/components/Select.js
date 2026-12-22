@@ -126,8 +126,10 @@ export default function Select({
           data-select-menu
           className="fixed z-[120] overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-elevated)]"
           style={{
-            left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
-            width: rect.width,
+            // Menu may grow past a narrow trigger so long option labels
+            // (e.g. strategy names) stay readable instead of truncating.
+            left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.min(Math.max(rect.width, 340), window.innerWidth - 16) - 8)),
+            width: Math.min(Math.max(rect.width, 340), window.innerWidth - 16),
             maxHeight: 320,
             ...(flipUp ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
           }}

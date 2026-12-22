@@ -10,14 +10,15 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const read = (p) => fs.readFileSync(path.resolve(REPO_ROOT, p), "utf-8");
 
 describe("Profile Least Busy toggle", () => {
-  it("renders a Least Busy block mirroring Sticky Random", () => {
+  it("offers Least Busy in the routing strategy dropdown", () => {
     const page = read("src/app/(dashboard)/dashboard/profile/page.js");
-    expect(page).toContain("Least Busy");
-    expect(page).toContain(
+    expect(page).toContain("KEY_ROUTING_STRATEGIES");
+    expect(page).toContain("updateFallbackStrategy(e.target.value)");
+    const options = read("src/shared/constants/routingStrategies.js");
+    expect(options).toContain("Least Busy — fewest live requests");
+    expect(options).toContain(
       "Send each request to the account with the fewest live requests — spreads agent load across farmed keys"
     );
-    expect(page).toContain('checked={settings.fallbackStrategy === "least-busy"}');
-    expect(page).toContain('onChange={() => updateFallbackStrategy("least-busy")}');
   });
 
   it("names Least Busy in the Currently summary", () => {
@@ -28,7 +29,7 @@ describe("Profile Least Busy toggle", () => {
     );
   });
 
-  it("the backend honors the least-busy strategy the toggle saves", () => {
+  it("the backend honors the least-busy strategy the dropdown saves", () => {
     expect(read("src/sse/services/auth.js")).toContain('strategy === "least-busy"');
   });
 });

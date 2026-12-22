@@ -79,7 +79,10 @@ describe("internal service token", () => {
   it("isInternalApiToken is constant-time and fails closed", async () => {
     const token = await internalToken.getInternalApiToken();
     expect(await internalToken.isInternalApiToken(token)).toBe(true);
-    expect(await internalToken.isInternalApiToken(token.slice(0, -1) + "0")).toBe(false);
+    // Flip the last hex char deterministically: appending "0" is a no-op
+    // (and the assertion fails) whenever the random token already ends in 0.
+    const mutated = token.slice(0, -1) + (token.endsWith("0") ? "1" : "0");
+    expect(await internalToken.isInternalApiToken(mutated)).toBe(false);
     expect(await internalToken.isInternalApiToken("")).toBe(false);
     expect(await internalToken.isInternalApiToken(null)).toBe(false);
   });

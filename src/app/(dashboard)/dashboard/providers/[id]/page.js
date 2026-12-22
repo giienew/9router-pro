@@ -6,6 +6,7 @@ import Link from "next/link";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { Card, Button, Badge, Input, Modal, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, IFlowCookieModal, GitLabAuthModal, Toggle, Select, EditConnectionModal, ProviderProxyCard, ConfirmModal } from "@/shared/components";
+import { PROVIDER_STRATEGY_OPTIONS } from "@/shared/constants/routingStrategies";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
@@ -478,13 +479,6 @@ export default function ProviderDetailPage() {
     }
   };
 
-  const handleRoundRobinToggle = (enabled) => {
-    const strategy = enabled ? "round-robin" : null;
-    const sticky = enabled ? (providerStickyLimit || "1") : providerStickyLimit;
-    if (enabled && !providerStickyLimit) setProviderStickyLimit("1");
-    setProviderStrategy(strategy);
-    saveProviderStrategy(strategy, sticky);
-  };
 
   const handleStickyLimitChange = (value) => {
     setProviderStickyLimit(value);
@@ -1590,22 +1584,23 @@ export default function ProviderDetailPage() {
                   )}
                 </>
               )}
-              {/* Pro / Round Robin toggles */}
+              {/* Routing strategy dropdown — same themed Select as Combos */}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-text-muted font-medium">Pro</span>
-                <Toggle
-                  checked={providerStrategy === "pro"}
-                  onChange={(enabled) => {
-                    const strategy = enabled ? "pro" : null;
-                    setProviderStrategy(strategy);
-                    saveProviderStrategy(strategy, providerStickyLimit);
-                  }}
-                />
-                <span className="text-xs text-text-muted font-medium">Round Robin</span>
-                <Toggle
-                  checked={providerStrategy === "round-robin"}
-                  onChange={handleRoundRobinToggle}
-                />
+                <span className="text-xs text-text-muted font-medium">Strategy</span>
+                <div className="w-[260px] max-w-full">
+                  <Select
+                    options={PROVIDER_STRATEGY_OPTIONS}
+                    value={providerStrategy || ""}
+                    onChange={(e) => {
+                      const strategy = e.target.value || null;
+                      const sticky = strategy === "round-robin" ? (providerStickyLimit || "1") : providerStickyLimit;
+                      if (strategy === "round-robin" && !providerStickyLimit) setProviderStickyLimit("1");
+                      setProviderStrategy(strategy);
+                      saveProviderStrategy(strategy, sticky);
+                    }}
+                    selectClassName="py-1.5 text-xs"
+                  />
+                </div>
                 {providerStrategy === "round-robin" && (
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs text-text-muted">Sticky:</span>

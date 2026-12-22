@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import PropTypes from "prop-types";
 import { Card, Badge, Button, Modal, Select, Toggle, EditConnectionModal, ConfirmModal } from "@/shared/components";
+import { PROVIDER_STRATEGY_OPTIONS } from "@/shared/constants/routingStrategies";
 import WebLoginButton from "./WebLoginButton";
 
 // ── CooldownTimer ──────────────────────────────────────────────
@@ -421,25 +422,21 @@ export default function ConnectionsCard({ providerId, isOAuth, loginProviderId =
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
           <h2 className="text-lg font-semibold">Connections</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-text-muted font-medium">Pro</span>
-            <Toggle
-              checked={providerStrategy === "pro"}
-              onChange={(enabled) => {
-                const strategy = enabled ? "pro" : null;
-                setProviderStrategy(strategy);
-                saveStrategy(strategy, providerStickyLimit);
-              }}
-            />
-            <span className="text-xs text-text-muted font-medium">Round Robin</span>
-            <Toggle
-              checked={providerStrategy === "round-robin"}
-              onChange={(enabled) => {
-                const strategy = enabled ? "round-robin" : null;
-                setProviderStrategy(strategy);
-                if (enabled && !providerStickyLimit) setProviderStickyLimit("1");
-                saveStrategy(strategy, enabled ? (providerStickyLimit || "1") : providerStickyLimit);
-              }}
-            />
+            <span className="text-xs text-text-muted font-medium">Strategy</span>
+            <div className="w-[260px] max-w-full">
+              <Select
+                options={PROVIDER_STRATEGY_OPTIONS}
+                value={providerStrategy || ""}
+                onChange={(e) => {
+                  const strategy = e.target.value || null;
+                  const sticky = strategy === "round-robin" ? (providerStickyLimit || "1") : providerStickyLimit;
+                  if (strategy === "round-robin" && !providerStickyLimit) setProviderStickyLimit("1");
+                  setProviderStrategy(strategy);
+                  saveStrategy(strategy, sticky);
+                }}
+                selectClassName="py-1.5 text-xs"
+              />
+            </div>
             {providerStrategy === "round-robin" && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs text-text-muted">Sticky:</span>
