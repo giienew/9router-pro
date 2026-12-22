@@ -2,15 +2,20 @@ import PropTypes from "prop-types";
 import { CapacityBadges } from "@/shared/components";
 import { getStageLabel } from "@/shared/utils/testErrorStage";
 
-export default function ModelRow({ model, fullModel, alias, copied, onCopy, testStatus, testDetail, isCustom, isFree, onDeleteAlias, onTest, isTesting, onDisable, onEdit, caps, thinkingSuffix }) {
+export default function ModelRow({ model, fullModel, alias, copied, onCopy, testStatus, testDetail, isCustom, isFree, isAvailable, onDeleteAlias, onTest, isTesting, onDisable, onEdit, caps, thinkingSuffix }) {
   const displayModel = thinkingSuffix ? `${fullModel}(${thinkingSuffix})` : fullModel;
-  const borderColor = testStatus === "ok"
+  // Community supply lanes (Kryzen Team Free) auto-detect their models
+  // from the upstream catalogue, so a listed model is available by
+  // definition — green check like the old row, until a test says
+  // otherwise (error still wins and turns the row red).
+  const showCheck = testStatus === "ok" || (isAvailable && testStatus !== "error");
+  const borderColor = showCheck
     ? "border-green-500/40"
     : testStatus === "error"
     ? "border-red-500/40"
     : "border-border";
 
-  const iconColor = testStatus === "ok"
+  const iconColor = showCheck
     ? "#22c55e"
     : testStatus === "error"
     ? "#ef4444"
@@ -19,12 +24,14 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
   return (
     <div className={`group w-full sm:w-auto min-w-0 max-w-full rounded-xl border px-3 py-2.5 ${borderColor} hover:bg-sidebar/50`}>
       <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2.5">
-        <span className="max-sm:hidden shrink-0"><span
-          className="material-symbols-outlined text-lg"
+        <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
+        <span
+          className="material-symbols-outlined shrink-0 text-lg"
           style={iconColor ? { color: iconColor } : undefined}
+          aria-hidden="true"
         >
-          {testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"}
-        </span></span>
+          {showCheck ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"}
+        </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <code title={displayModel} className="block max-w-full truncate rounded-md bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px]">{displayModel}</code>
           <span className="flex min-w-0 items-center text-[11px] gap-1 pl-1">
@@ -34,6 +41,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
           {testStatus === "error" && testDetail?.message ? (
             <p className="text-xs text-red-500 break-words">{getStageLabel(testDetail.stage)}: {testDetail.message}{testDetail.latencyMs != null ? ` (${testDetail.latencyMs} ms)` : ""}</p>
           ) : null}
+        </div>
         </div>
         <div className="flex shrink-0 items-center justify-end gap-0.5 sm:gap-1">
           {onTest && (
@@ -114,6 +122,7 @@ ModelRow.propTypes = {
   testDetail: PropTypes.object,
   isCustom: PropTypes.bool,
   isFree: PropTypes.bool,
+  isAvailable: PropTypes.bool,
   onDeleteAlias: PropTypes.func,
   onTest: PropTypes.func,
   isTesting: PropTypes.bool,

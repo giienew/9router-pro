@@ -1272,6 +1272,7 @@ export default function ProviderDetailPage() {
             isTesting={testingModelIds.has(model.id)}
             isCustom
             isFree={false}
+            isAvailable={!!providerInfo.community}
             onEdit={() => openModelEditor(model.id)}
             caps={getCaps(`${providerId}/${model.id}`)}
             thinkingSuffix={resolveThinkingSuffix(model.id)}
@@ -1299,6 +1300,7 @@ export default function ProviderDetailPage() {
               onTest={connections.length > 0 || isFreeNoAuth ? () => handleTestModel(model.id) : undefined}
               isTesting={testingModelIds.has(model.id)}
               isFree={model.isFree}
+              isAvailable={!!providerInfo.community}
               onDisable={() => handleDisableModel(model.id)}
               onEdit={() => openModelEditor(model.id)}
               caps={getCaps(`${providerId}/${model.id}`)}
