@@ -2,24 +2,15 @@ import PropTypes from "prop-types";
 import { CapacityBadges } from "@/shared/components";
 import { getStageLabel } from "@/shared/utils/testErrorStage";
 
-export default function ModelRow({ model, fullModel, alias, copied, onCopy, testStatus, testDetail, isCustom, isFree, isAvailable, onDeleteAlias, onTest, isTesting, onDisable, onEdit, caps, thinkingSuffix }) {
+export default function ModelRow({ model, fullModel, alias, copied, onCopy, testStatus, testDetail, isCustom, isFree, onDeleteAlias, onTest, isTesting, onDisable, onEdit, caps, thinkingSuffix }) {
   const displayModel = thinkingSuffix ? `${fullModel}(${thinkingSuffix})` : fullModel;
-  // Community supply lanes (Kryzen Team Free) auto-detect their models
-  // from the upstream catalogue, so a listed model is available by
-  // definition — green check like the old row, until a test says
-  // otherwise (error still wins and turns the row red).
-  const showCheck = testStatus === "ok" || (isAvailable && testStatus !== "error");
-  const borderColor = showCheck
-    ? "border-green-500/40"
-    : testStatus === "error"
-    ? "border-red-500/40"
-    : "border-border";
+  // Old row indicator: a model listed under Available Models is active
+  // (green check); a failed test turns it into a red cross. Disabled
+  // models live in their own section with a cross.
+  const showCheck = testStatus !== "error";
+  const borderColor = showCheck ? "border-green-500/40" : "border-red-500/40";
 
-  const iconColor = showCheck
-    ? "#22c55e"
-    : testStatus === "error"
-    ? "#ef4444"
-    : undefined;
+  const iconColor = showCheck ? "#22c55e" : "#ef4444";
 
   return (
     <div className={`group w-full sm:w-auto min-w-0 max-w-full rounded-xl border px-3 py-2.5 ${borderColor} hover:bg-sidebar/50`}>
@@ -30,7 +21,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
           style={iconColor ? { color: iconColor } : undefined}
           aria-hidden="true"
         >
-          {showCheck ? "check_circle" : testStatus === "error" ? "cancel" : "smart_toy"}
+          {showCheck ? "check_circle" : "cancel"}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <code title={displayModel} className="block max-w-full truncate rounded-md bg-sidebar px-1.5 py-0.5 font-mono text-xs text-text-muted sm:max-w-[360px]">{displayModel}</code>
@@ -122,7 +113,6 @@ ModelRow.propTypes = {
   testDetail: PropTypes.object,
   isCustom: PropTypes.bool,
   isFree: PropTypes.bool,
-  isAvailable: PropTypes.bool,
   onDeleteAlias: PropTypes.func,
   onTest: PropTypes.func,
   isTesting: PropTypes.bool,

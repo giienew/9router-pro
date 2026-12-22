@@ -1272,7 +1272,6 @@ export default function ProviderDetailPage() {
             isTesting={testingModelIds.has(model.id)}
             isCustom
             isFree={false}
-            isAvailable={!!providerInfo.community}
             onEdit={() => openModelEditor(model.id)}
             caps={getCaps(`${providerId}/${model.id}`)}
             thinkingSuffix={resolveThinkingSuffix(model.id)}
@@ -1300,7 +1299,6 @@ export default function ProviderDetailPage() {
               onTest={connections.length > 0 || isFreeNoAuth ? () => handleTestModel(model.id) : undefined}
               isTesting={testingModelIds.has(model.id)}
               isFree={model.isFree}
-              isAvailable={!!providerInfo.community}
               onDisable={() => handleDisableModel(model.id)}
               onEdit={() => openModelEditor(model.id)}
               caps={getCaps(`${providerId}/${model.id}`)}
@@ -1390,8 +1388,9 @@ export default function ProviderDetailPage() {
                   onClick={() => handleEnableModel(m.id)}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-black/10 dark:border-white/10 text-xs text-text-muted hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors"
                   title="Restore model"
+                  aria-label={`Restore model ${m.id}`}
                 >
-                  <span className="material-symbols-outlined text-[13px]">add</span>
+                  <span className="material-symbols-outlined text-[13px] text-red-500/80" aria-hidden="true">cancel</span>
                   {m.id}
                 </button>
               ))}
