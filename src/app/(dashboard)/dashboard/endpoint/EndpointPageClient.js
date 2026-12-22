@@ -1610,11 +1610,11 @@ export default function APIPageClient({ machineId }) {
                   const pct = u.pct === null ? null : Math.min(100, Math.max(u.pct > 0 ? 2 : 0, u.pct * 100));
                   const color = u.pct !== null && u.pct >= 0.9 ? "bg-red-500" : u.pct !== null && u.pct >= 0.7 ? "bg-yellow-500" : "bg-green-500";
                   return (
-                    <div className="flex items-center gap-2.5" title={u.label}>
-                      <div className="h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+                    <div title={u.label}>
+                      <div className="h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
                         <div className={`h-full rounded-full ${color}`} style={{ width: pct === null ? "100%" : `${pct}%`, opacity: pct === null ? 0.35 : 1 }} />
                       </div>
-                      <span className="shrink-0 text-[11px] font-medium leading-none tabular-nums text-text-muted">{u.label}</span>
+                      <div className="mt-1 text-right text-[11px] font-medium leading-none tabular-nums text-text-muted">{u.label}</div>
                     </div>
                   );
                 })()}
