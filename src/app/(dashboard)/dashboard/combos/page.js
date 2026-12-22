@@ -51,6 +51,7 @@ function normalizeCapEntry(entry) {
 }
 
 const STRATEGY_OPTIONS = [
+  { value: "pro", label: "Pro — sticky last 200, instant failover" },
   { value: "fallback", label: "Fallback — try in order" },
   { value: "round-robin", label: "Round Robin — rotate" },
   { value: "smart", label: "Smart Router — System One" },

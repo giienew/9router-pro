@@ -23,8 +23,8 @@ import { parseModel } from "open-sse/services/model.js";
  * @param {number} [opts.now] - ms epoch (test seam)
  * @returns {string[]} the same members, capacity-ordered (stable)
  */
-export function orderModelsByCapacity(models, connections = [], { resolveBacking = null, now = Date.now() } = {}) {
-  if (!Array.isArray(models) || models.length <= 1) return models;
+export function capacityScores(models, connections = [], { resolveBacking = null, now = Date.now() } = {}) {
+  if (!Array.isArray(models)) return [];
   const byProvider = new Map();
   for (const conn of connections) {
     if (!conn?.provider || conn.isActive === false) continue;
@@ -46,8 +46,12 @@ export function orderModelsByCapacity(models, connections = [], { resolveBacking
     }
     return clean * 100 + available;
   };
-  return models
-    .map((m, i) => ({ m, i, s: scoreOf(m) }))
+  return models.map((m, i) => ({ m, i, s: scoreOf(m) }));
+}
+
+export function orderModelsByCapacity(models, connections = [], opts = {}) {
+  if (!Array.isArray(models) || models.length <= 1) return models;
+  return capacityScores(models, connections, opts)
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .map((x) => x.m);
 }

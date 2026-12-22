@@ -421,6 +421,15 @@ export default function ConnectionsCard({ providerId, isOAuth, loginProviderId =
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
           <h2 className="text-lg font-semibold">Connections</h2>
           <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-text-muted font-medium">Pro</span>
+            <Toggle
+              checked={providerStrategy === "pro"}
+              onChange={(enabled) => {
+                const strategy = enabled ? "pro" : null;
+                setProviderStrategy(strategy);
+                saveStrategy(strategy, providerStickyLimit);
+              }}
+            />
             <span className="text-xs text-text-muted font-medium">Round Robin</span>
             <Toggle
               checked={providerStrategy === "round-robin"}

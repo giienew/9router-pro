@@ -1892,7 +1892,21 @@ export default function ProfilePage() {
           <div className="flex flex-col gap-4">
             <div className="flex items-start sm:items-center justify-between gap-4">
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-sm sm:text-base">Balanced (Pro)</p>
+                <p className="font-medium text-sm sm:text-base">Pro — Sticky Last 200</p>
+                <p className="text-xs sm:text-sm text-text-muted">
+                  The key that last returned 200 keeps serving; on error it moves to the next key until one returns 200
+                </p>
+              </div>
+              <Toggle
+                checked={settings.fallbackStrategy === "pro"}
+                onChange={() => updateFallbackStrategy("pro")}
+                disabled={loading}
+              />
+            </div>
+
+            <div className="flex items-start sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
+              <div className="flex-1 min-w-0">
+                <p className="font-medium text-sm sm:text-base">Balanced</p>
                 <p className="text-xs sm:text-sm text-text-muted">
                   Healthiest accounts first, rested longest — optimal from a few accounts to tens of thousands
                 </p>
@@ -2018,7 +2032,9 @@ export default function ProfilePage() {
             )}
 
             <p className="text-xs text-text-muted italic pt-2 border-t border-border/50">
-              {settings.fallbackStrategy === "balanced"
+              {settings.fallbackStrategy === "pro"
+                ? "Currently sticking to the key that last returned 200 (Pro) — on error it moves to the next key until one returns 200."
+                : settings.fallbackStrategy === "balanced"
                 ? "Currently spreading requests across the healthiest accounts first (Balanced) — accounts rest between uses, from a few accounts to tens of thousands."
                 : settings.fallbackStrategy === "round-robin"
                   ? `Currently distributing requests across all available accounts with ${settings.stickyRoundRobinLimit || 3} calls per account.`

@@ -67,8 +67,8 @@ const NUMBER_SETTING_RANGES = {
   pxpipeTimeoutMs: [100, 300000],
 };
 const ENUM_SETTING_VALUES = {
-  fallbackStrategy: ["balanced", "round-robin", "fill-first", "sticky-random", "least-busy", "fallback"],
-  comboStrategy: ["auto", "fallback", "round-robin", "capacity", "fusion", "smart"],
+  fallbackStrategy: ["balanced", "round-robin", "fill-first", "sticky-random", "least-busy", "fallback", "pro"],
+  comboStrategy: ["auto", "fallback", "round-robin", "capacity", "fusion", "smart", "pro"],
   authMode: ["password", "sso", "both", "oidc", "saml"],
   ssoType: ["oidc", "saml"],
 };

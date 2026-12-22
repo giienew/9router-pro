@@ -13,6 +13,7 @@
 import { resolveComboStrategy } from "./pairStrategy.js";
 import { resolveComboMemberAttemptCap } from "./memberFailover.js";
 import { orderModelsByCapacity } from "./capacityOrder.js";
+import { orderModelsPro, recordProSuccess } from "./proStrategy.js";
 import { resolveSmartChoice } from "./systemoneRouter.js";
 import { filterAdapterModels } from "./keyAccess.js";
 import { recordProviderSuccess } from "./providerBreaker.js";
@@ -72,9 +73,12 @@ export const withBreakerSuccess = (fn, backingOf) => async (b, m, ...rest) => {
 // back in that order — rotation must not reshuffle it, so the combo
 // runs as "fallback" over the capacity-ordered list.
 export async function applyCapacityStrategy({ comboStrategy, models, getCapacityConnections, variantBacking, log, comboName }) {
-  if (comboStrategy !== "capacity") return { effectiveStrategy: comboStrategy, orderedModels: models };
-  const orderedModels = orderModelsByCapacity(models, await getCapacityConnections(), { resolveBacking: variantBacking });
-  log?.info?.("CHAT", `Combo "${comboName}" capacity order → [${orderedModels.join(", ")}]`);
+  if (comboStrategy !== "capacity" && comboStrategy !== "pro") return { effectiveStrategy: comboStrategy, orderedModels: models };
+  const connections = await getCapacityConnections();
+  const orderedModels = comboStrategy === "pro"
+    ? orderModelsPro(models, connections, { comboName, resolveBacking: variantBacking })
+    : orderModelsByCapacity(models, connections, { resolveBacking: variantBacking });
+  log?.info?.("CHAT", `Combo "${comboName}" ${comboStrategy} order → [${orderedModels.join(", ")}]`);
   return { effectiveStrategy: "fallback", orderedModels };
 }
 
@@ -155,8 +159,19 @@ export async function dispatchCombo({
   const comboStickyLimit = settings.comboStickyRoundRobinLimit;
   const comboCfg = comboStrategies[comboName] || {};
   log?.info?.("CHAT", `Combo "${comboName}" with ${orderedModels.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
-  const inner = (b, m, signal) =>
+  const rawInner = (b, m, signal) =>
     handleSingleModel(b, m, clientRawRequest, request, apiKey, null, memberInjectName(m), cap(), signal, pinFor(m), comboPrompt, variantDepth);
+  // Pro sticky: the last member to return 200 in this request is the
+  // winner handleComboChat commits to (attempts are sequential and it
+  // stops at the first good response), so record it as next request's
+  // first try. A failed sticky re-pins through the same failover.
+  const inner = comboStrategy === "pro"
+    ? async (b, m, signal) => {
+        const r = await rawInner(b, m, signal);
+        if (r?.ok) recordProSuccess(comboName, m);
+        return r;
+      }
+    : rawInner;
   return handleComboChat({
     body,
     models: orderedModels,

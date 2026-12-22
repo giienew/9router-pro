@@ -391,6 +391,27 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
           consecutiveUseCount: isFreshPick ? 1 : (connection.consecutiveUseCount || 0) + 1
         });
       }
+    } else if (strategy === "pro") {
+      // Pro (9Router Pro signature, owner pattern): the key that last
+      // returned 200 keeps serving — sticky healthy. clearAccountError
+      // records it on success; markAccountUnavailable drops it the
+      // moment it locks, and the caller's failover (exclude set) moves
+      // straight to the next key until one returns 200, which then
+      // becomes the new sticky. Fresh pick (no sticky yet): first
+      // clean-tier key in priority order, never a random dead-ish key.
+      const routeKey = stickyRouteKey(providerId, model);
+      const stickyId = stickyCurrentByRoute.get(routeKey);
+      connection = stickyId ? availableConnections.find((c) => c.id === stickyId) : undefined;
+      if (!connection) {
+        const now = Date.now();
+        const clean = availableConnections.filter(c => connectionHealthTier(c, now, SUSPECT_PROBATION_MS) === 0);
+        connection = (clean.length > 0 ? clean : availableConnections)[0];
+      }
+      if (connection) {
+        const now = Date.now();
+        stampLastUsedOverlay(connection.id, now);
+        scheduleLastUsedFlush(connection.id, new Date(now).toISOString(), 1);
+      }
     } else if (strategy === "least-busy") {
       // Least-busy (9Router Pro): within the clean tier, pick the
       // connection carrying the fewest live requests, with recent
@@ -659,6 +680,12 @@ export async function clearAccountError(connectionId, currentConnection, model =
   // which is exactly the load least-busy must see).
   noteLeastBusyRelease(connectionId, true);
   const conn = currentConnection._connection || currentConnection;
+  // Pro sticky: a 200 makes this key the current one for its route.
+  // Recorded before the early returns below — a clean key with no
+  // error state still has to become sticky.
+  if (conn?.provider) {
+    stickyCurrentByRoute.set(stickyRouteKey(resolveProviderId(conn.provider), model), connectionId);
+  }
   const now = Date.now();
   const allLockKeys = Object.keys(conn).filter(k => k.startsWith("modelLock_"));
 
