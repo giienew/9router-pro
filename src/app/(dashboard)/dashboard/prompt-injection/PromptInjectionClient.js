@@ -1950,9 +1950,9 @@ export default function PromptInjectionClient() {
                 }}
               />
             </Card>
-            <p className="px-1 pt-1 text-[11px] font-bold tracking-[0.14em] text-text-muted">
-              LIST JAILBREAK MODEL
-            </p>
+            <div className="pt-1">
+              <SectionTitle icon="skull" accent="#FBBF24" title="LIST JAILBREAK MODEL" />
+            </div>
             {/* Injection list scrolls in its own container so a long
                 list never stretches the page. Editing a row lifts the
                 cap so the tall form is never trapped in nested scroll.
