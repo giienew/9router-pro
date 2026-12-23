@@ -1,8 +1,7 @@
 "use client";
-// 9Router Pro — TEMPORARY Christmas theme (owner order 2026-12-23).
-// Active only 20–26 Dec (local time); auto-off after Christmas, back to
-// the original theme with zero code change. Full removal = revert the
-// commit that added this file. Pure decoration: pointer-events none,
+// 9Router Pro — TEMPORARY Christmas theme, refined edition (owner order
+// 2026-12-23: premium, elegant, not tacky). Active only 20–26 Dec local
+// time; auto-off after Christmas. Pure decoration: pointer-events none,
 // respects prefers-reduced-motion, no layout impact.
 import { useEffect, useState } from "react";
 
@@ -16,20 +15,20 @@ function rand(seed) {
   return x - Math.floor(x);
 }
 
-const FLAKES = Array.from({ length: 70 }, (_, i) => ({
+// Sparse, fine snow — no glow, slow fall.
+const FLAKES = Array.from({ length: 26 }, (_, i) => ({
   left: rand(i + 1) * 100,
-  size: 3 + rand(i + 101) * 6,
-  delay: -rand(i + 201) * 18,
-  duration: 9 + rand(i + 301) * 10,
-  drift: (rand(i + 401) - 0.5) * 90,
-  opacity: 0.35 + rand(i + 501) * 0.6,
+  size: 2 + rand(i + 101) * 2.5,
+  delay: -rand(i + 201) * 24,
+  duration: 14 + rand(i + 301) * 12,
+  drift: (rand(i + 401) - 0.5) * 40,
+  opacity: 0.14 + rand(i + 501) * 0.3,
 }));
 
-const BULB_COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#38bdf8", "#f472b6", "#facc15"];
-const BULBS = Array.from({ length: 36 }, (_, i) => ({
-  color: BULB_COLORS[i % BULB_COLORS.length],
-  delay: (i % 6) * 0.28,
-  sag: Math.sin((i / 35) * Math.PI * 6) * 7,
+// Warm champagne dots on a hairline — no rainbow, no halo.
+const DOTS = Array.from({ length: 28 }, (_, i) => ({
+  delay: (i % 7) * 0.6,
+  sag: Math.sin((i / 27) * Math.PI * 5) * 3,
 }));
 
 export default function ChristmasTheme() {
@@ -40,14 +39,11 @@ export default function ChristmasTheme() {
     setOn(active);
     document.documentElement.classList.toggle("xmas", active);
     if (!active) return;
-    const prevTitle = document.title;
-    if (!prevTitle.startsWith("🎄")) document.title = `🎄 ${prevTitle}`;
     const icon = document.querySelector('link[rel="icon"]');
     const prevIcon = icon?.getAttribute("href");
     if (icon) icon.setAttribute("href", "/favicon-xmas.svg");
     return () => {
       document.documentElement.classList.remove("xmas");
-      document.title = prevTitle;
       if (icon && prevIcon) icon.setAttribute("href", prevIcon);
     };
   }, []);
@@ -56,21 +52,56 @@ export default function ChristmasTheme() {
 
   return (
     <div className="xmas-overlay" aria-hidden="true">
-      {/* Garland lights across the top */}
+      {/* Hairline garland with warm gold dots */}
       <div className="xmas-garland">
-        {BULBS.map((b, i) => (
+        {DOTS.map((d, i) => (
           <span
             key={i}
-            className="xmas-bulb"
-            style={{
-              background: b.color,
-              color: b.color,
-              animationDelay: `${b.delay}s`,
-              transform: `translateY(${b.sag}px)`,
-            }}
+            className="xmas-dot"
+            style={{ animationDelay: `${d.delay}s`, transform: `translateY(${d.sag}px)` }}
           />
         ))}
       </div>
+
+      {/* Santa's sleigh — fine gold line art, slow traverse */}
+      <svg className="xmas-sleigh" viewBox="0 0 240 82" fill="currentColor">
+        {/* stars */}
+        <circle cx="124" cy="8" r="1.1" opacity=".7" />
+        <circle cx="148" cy="15" r=".9" opacity=".5" />
+        <circle cx="102" cy="13" r=".9" opacity=".5" />
+        {/* reins */}
+        <g fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+          <path d="M74 32 Q118 18 196 26" opacity=".65" />
+          <path d="M74 37 Q122 32 194 33" opacity=".45" />
+        </g>
+        {/* sack + gift */}
+        <path d="M34 45 q-10-19 6-24 q14 1 12 24 z" />
+        <path d="M82 41 v-10 h12 v10 z M86 31 h4 v10 h-4 z" opacity=".9" />
+        {/* Santa */}
+        <circle cx="60" cy="22" r="6.5" />
+        <path d="M53 19 q6-12 19-8 q-10 1-12 8 z" />
+        <circle cx="72" cy="12" r="2.4" />
+        <path d="M50 46 q1-17 12-17 q12 0 14 17 z" />
+        {/* sleigh body + runner */}
+        <path d="M28 38 q38 17 74 3 l-8 14 q-32 9-58-4 z" />
+        <g fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+          <path d="M28 38 q-12-1-11-12 q1-9 11-8" />
+          <path d="M16 66 q50 9 94-2 q12-2 10-12" />
+          <path d="M38 56 l-6 9 M80 56 l6 7" strokeWidth="2" />
+        </g>
+        {/* reindeer silhouette */}
+        <path d="M148 36 q6-10 24-11 q16-1 26 4 l10-13 q2-3 6-2 l14 5 q3 1 1 4 l-8 6 q-4 2-9 1 l-6 10 q-3 7-14 9 q-24 4-38-3 q-8-4-6-10 z" />
+        <path d="M149 35 l-11-7 3 12 z" />
+        <g fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round">
+          <path d="M196 47 q11 8 22 8" />
+          <path d="M190 49 q4 11-3 19" />
+          <path d="M158 48 q-11 7-22 5" />
+          <path d="M163 50 q-4 11-13 16" />
+        </g>
+        <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d="M212 16 q2-11 11-15 M216 9 q7-3 11 0 M213 13 q0-8-6-12" />
+        </g>
+      </svg>
 
       {/* Falling snow */}
       {FLAKES.map((f, i) => (
@@ -89,33 +120,17 @@ export default function ChristmasTheme() {
         />
       ))}
 
-      {/* Tree + gifts, bottom-right corner */}
-      <svg className="xmas-tree" viewBox="0 0 140 170" fill="none">
-        <polygon points="70,8 96,52 44,52" fill="#15803d" />
-        <polygon points="70,34 106,86 34,86" fill="#16a34a" />
-        <polygon points="70,64 116,122 24,122" fill="#15803d" />
-        <rect x="62" y="122" width="16" height="16" rx="2" fill="#92400e" />
-        <path d="M70 0l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L70 16.5l-6.5 3.4 1.3-7.2-5.3-5.1 7.3-1z" fill="#facc15" />
-        {[
-          [70, 44, "#ef4444"], [56, 66, "#facc15"], [84, 70, "#38bdf8"],
-          [48, 98, "#f472b6"], [70, 92, "#ef4444"], [92, 102, "#facc15"],
-          [60, 114, "#38bdf8"], [82, 118, "#f472b6"],
-        ].map(([cx, cy, fill], i) => (
-          <circle key={i} cx={cx} cy={cy} r="4" fill={fill} className="xmas-ornament" style={{ animationDelay: `${i * 0.3}s` }} />
-        ))}
-        {/* gifts */}
-        <g>
-          <rect x="8" y="140" width="30" height="24" rx="3" fill="#dc2626" />
-          <rect x="20" y="140" width="6" height="24" fill="#facc15" />
-          <rect x="8" y="149" width="30" height="5" fill="#facc15" />
-          <rect x="100" y="144" width="26" height="20" rx="3" fill="#2563eb" />
-          <rect x="110" y="144" width="6" height="20" fill="#f8fafc" />
-          <rect x="100" y="152" width="26" height="4" fill="#f8fafc" />
-        </g>
-        <ellipse cx="70" cy="166" rx="62" ry="5" fill="#f8fafc" opacity="0.85" />
+      {/* Fine line tree + gift, bottom-right */}
+      <svg className="xmas-tree" viewBox="0 0 80 104" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M40 6 l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="currentColor" stroke="none" opacity=".9" />
+        <path d="M40 20 L56 44 H47 L62 66 H50 L66 86 H14 L30 66 H18 L33 44 H24 Z" />
+        <path d="M40 86 v8 M30 98 h20" />
+        <circle cx="40" cy="38" r="1.6" fill="currentColor" stroke="none" />
+        <circle cx="33" cy="58" r="1.6" fill="currentColor" stroke="none" opacity=".75" />
+        <circle cx="48" cy="60" r="1.6" fill="currentColor" stroke="none" opacity=".75" />
+        <circle cx="40" cy="76" r="1.6" fill="currentColor" stroke="none" opacity=".6" />
+        <path d="M58 98 v-11 h14 v11 M65 87 v11 M58 92.5 h14" opacity=".85" />
       </svg>
-
-      <div className="xmas-greeting">🎅 Merry Christmas 🎁</div>
     </div>
   );
 }

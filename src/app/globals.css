@@ -1344,67 +1344,47 @@ html[data-accent="violet"] .overview-hero {
 }
 
 /* ============================================================
-   TEMPORARY Christmas theme (owner order 2026-12-23).
-   html.xmas is set by ChristmasTheme.js only on 20–26 Dec;
+   TEMPORARY Christmas theme, refined (owner order 2026-12-23:
+   premium, elegant, not tacky). html.xmas only on 20-26 Dec;
    after that the original theme returns automatically.
-   Revert = remove this block + ChristmasTheme.js.
+   Palette: deep pine, muted burgundy, champagne gold, ivory.
    ============================================================ */
 html.xmas {
-  --color-brand-50: #fef2f2;
-  --color-brand-100: #fee2e2;
-  --color-brand-200: #fecaca;
-  --color-brand-300: #fca5a5;
-  --color-brand-400: #f87171;
-  --color-brand-500: #dc2626;
-  --color-brand-600: #b91c1c;
-  --color-brand-700: #991b1b;
-  --color-brand-800: #7f1d1d;
-  --color-brand-900: #450a0a;
-  --color-primary: #dc2626;
-  --color-primary-hover: #b91c1c;
-  --shadow-focus: 0 0 0 3px rgba(220, 38, 38, 0.22);
+  --color-brand-50: #faf3f3;
+  --color-brand-100: #f3e2e2;
+  --color-brand-200: #e5c4c6;
+  --color-brand-300: #d29ea2;
+  --color-brand-400: #b96a71;
+  --color-brand-500: #9f3a44;
+  --color-brand-600: #86303a;
+  --color-brand-700: #6e2831;
+  --color-brand-800: #552027;
+  --color-brand-900: #3a161c;
+  --color-primary: #9f3a44;
+  --color-primary-hover: #86303a;
+  --shadow-focus: 0 0 0 3px rgba(159, 58, 68, 0.2);
 }
 html.xmas:not(.dark) {
-  --color-bg: #e7f2e9;
-  --color-bg-alt: #d9ecdd;
-  --color-surface-2: #f2f8f3;
-  --color-surface-3: #e2efe4;
-  --color-border: #cfe3d2;
-  --color-border-subtle: #e0efe2;
+  --color-bg: #f6f4ee;
+  --color-bg-alt: #efece2;
+  --color-surface-2: #fbfaf6;
+  --color-surface-3: #f0ede3;
+  --color-border: #e2ddcf;
+  --color-border-subtle: #eae6d9;
 }
 html.dark.xmas {
-  --color-bg: #0a1410;
-  --color-bg-alt: #07100c;
-  --color-surface: #101c15;
-  --color-surface-2: #16241b;
-  --color-surface-3: #1e3024;
-  --color-sidebar: #08120d;
-  --color-border: #24382a;
-  --color-border-subtle: #1a2b20;
+  --color-bg: #0c100e;
+  --color-bg-alt: #090d0b;
+  --color-surface: #121714;
+  --color-surface-2: #171e1a;
+  --color-surface-3: #1e2721;
+  --color-sidebar: #0a0f0c;
+  --color-border: #263029;
+  --color-border-subtle: #1c251f;
 }
-html.xmas ::selection { background: #16a34a; color: #fff; }
-html.dark.xmas .bg-brand-500,
-html.dark.xmas .bg-primary,
-html.xmas:not(.dark) .bg-brand-500,
-html.xmas:not(.dark) .bg-primary {
-  background: linear-gradient(135deg, #dc2626, #b91c1c 55%, #15803d) !important;
-}
+html.xmas ::selection { background: #2e4a3a; color: #f6f4ee; }
 html.xmas button[role="switch"][aria-checked="true"] {
-  background: linear-gradient(135deg, #16a34a, #15803d) !important;
-}
-/* Santa hat on the sidebar logo */
-.xmas-hat { display: none; }
-html.xmas .xmas-hat {
-  display: block;
-  position: absolute;
-  top: -13px;
-  right: -9px;
-  font-size: 26px;
-  line-height: 1;
-  transform: rotate(18deg);
-  pointer-events: none;
-  filter: drop-shadow(0 2px 3px rgba(0,0,0,.35));
-  z-index: 2;
+  background: #2e4a3a !important;
 }
 
 .xmas-overlay {
@@ -1413,74 +1393,74 @@ html.xmas .xmas-hat {
   z-index: 60;
   pointer-events: none;
   overflow: hidden;
+  color: #c9a45c;
 }
+html:not(.dark) .xmas-overlay { color: #a9823f; }
 .xmas-garland {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 26px;
+  top: 0; left: 0; right: 0;
+  height: 14px;
   display: flex;
   justify-content: space-between;
-  padding: 3px 6px 0;
-  border-top: 2px solid rgba(21, 128, 61, 0.55);
+  padding: 5px 10px 0;
+  border-top: 1px solid rgba(46, 74, 58, 0.5);
 }
-.xmas-bulb {
-  width: 9px;
-  height: 13px;
-  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
-  box-shadow: 0 0 10px 2px currentColor;
-  animation: xmas-twinkle 1.7s ease-in-out infinite alternate;
+.xmas-dot {
+  width: 3.5px; height: 3.5px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: xmas-breathe 4.2s ease-in-out infinite alternate;
   flex: none;
 }
-@keyframes xmas-twinkle {
-  from { opacity: 0.35; filter: brightness(0.75); }
-  to { opacity: 1; filter: brightness(1.35); }
+@keyframes xmas-breathe {
+  from { opacity: 0.35; }
+  to { opacity: 0.95; }
+}
+/* Santa's sleigh: slow, quiet traverse across the top */
+.xmas-sleigh {
+  position: absolute;
+  top: 64px;
+  left: 0;
+  width: 190px;
+  height: auto;
+  opacity: 0.55;
+  animation: xmas-traverse 80s linear infinite;
+  will-change: transform;
+}
+@keyframes xmas-traverse {
+  0% { transform: translate3d(-220px, 0, 0); }
+  50% { transform: translate3d(calc(50vw - 95px), -10px, 0); }
+  100% { transform: translate3d(calc(100vw + 40px), 0, 0); }
 }
 .xmas-flake {
   position: absolute;
-  top: -12px;
+  top: -8px;
   border-radius: 9999px;
-  background: #fff;
-  box-shadow: 0 0 6px rgba(255,255,255,.8);
+  background: #f6f4ee;
   animation-name: xmas-snowfall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
-html:not(.dark) .xmas-flake { background: #cbd5e1; box-shadow: 0 0 5px rgba(148,163,184,.7); }
+html:not(.dark) .xmas-flake { background: #b8c4bb; }
 @keyframes xmas-snowfall {
-  0% { transform: translate3d(0, -12px, 0); }
+  0% { transform: translate3d(0, -8px, 0); }
   50% { transform: translate3d(calc(var(--xmas-drift) * 0.6), 52vh, 0); }
   100% { transform: translate3d(var(--xmas-drift), 105vh, 0); }
 }
 .xmas-tree {
   position: absolute;
-  right: 10px;
-  bottom: 16px;
-  width: 104px;
+  right: 18px;
+  bottom: 18px;
+  width: 54px;
   height: auto;
-  opacity: 0.95;
-  filter: drop-shadow(0 8px 16px rgba(0,0,0,.35));
+  opacity: 0.7;
 }
 @media (max-width: 640px) {
-  .xmas-tree { width: 72px; right: 4px; bottom: 12px; opacity: 0.9; }
-  .xmas-bulb { width: 7px; height: 10px; }
-}
-.xmas-ornament { animation: xmas-twinkle 1.4s ease-in-out infinite alternate; }
-.xmas-greeting {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  padding: 6px 14px;
-  border-radius: 9999px;
-  font-family: var(--font-pacifico), cursive;
-  font-size: 15px;
-  color: #fff;
-  background: linear-gradient(135deg, rgba(185,28,28,.92), rgba(21,128,61,.92));
-  box-shadow: 0 8px 20px rgba(0,0,0,.35);
-  border: 1px solid rgba(250,204,21,.65);
+  .xmas-tree { width: 42px; right: 12px; bottom: 14px; opacity: 0.6; }
+  .xmas-sleigh { width: 140px; top: 76px; opacity: 0.45; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .xmas-flake, .xmas-bulb, .xmas-ornament { animation: none; }
+  .xmas-flake, .xmas-dot, .xmas-sleigh { animation: none; }
   .xmas-flake { display: none; }
+  .xmas-sleigh { transform: translate3d(calc(100vw - 230px), 0, 0); }
 }
