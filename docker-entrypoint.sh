@@ -34,7 +34,7 @@ if [ -z "${NODE_OPTIONS:-}" ] || ! printf '%s' "$NODE_OPTIONS" | grep -q "max-ol
         ;;
     esac
   fi
-  NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=${HEAP_MB} --max-semi-space-size=4"
+  NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=${HEAP_MB} --max-semi-space-size=2"
   export NODE_OPTIONS
 fi
 

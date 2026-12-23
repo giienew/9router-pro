@@ -554,7 +554,7 @@ function startServer(updatePromise) {
     // clamped 384-1536MB; override NINEROUTER_MAX_OLD_SPACE_MB.
     const heapMb = Math.min(1536, Math.max(384,
       Number(process.env.NINEROUTER_MAX_OLD_SPACE_MB) || Math.floor(os.totalmem() * 0.35 / 1048576)));
-    const child = spawn(RUNTIME, ["--dns-result-order=ipv4first", `--max-old-space-size=${heapMb}`, "--max-semi-space-size=4", serverPath], {
+    const child = spawn(RUNTIME, ["--dns-result-order=ipv4first", `--max-old-space-size=${heapMb}`, "--max-semi-space-size=2", serverPath], {
       cwd: standaloneDir,
       stdio: showLog ? "inherit" : ["ignore", "ignore", "pipe"],
       detached: true,

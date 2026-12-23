@@ -202,6 +202,10 @@ func (s *sidecar) ensureNode(ctx context.Context) error {
 
 // stopNode SIGTERMs the Node process group, escalating to SIGKILL.
 func (s *sidecar) stopNode(reason string) {
+	// Serialize with ensureNode so a wake arriving mid-stop spawns a
+	// fresh Node after the old one is gone, never against a dying port.
+	s.wakeMu.Lock()
+	defer s.wakeMu.Unlock()
 	s.mu.Lock()
 	cmd, done := s.cmd, s.cmdDone
 	s.mu.Unlock()

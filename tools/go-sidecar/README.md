@@ -62,3 +62,15 @@ instances rarely idle long enough to sleep. Best for personal /
 small-VPS installs. Leave unset when PM2/systemd already manages Node.
 
 Build small: `go build -ldflags="-s -w" -o 9router-sidecar .` (~5.9MB).
+
+**Sleep-mode caveats (read before enabling):** PM2/systemd must manage
+the Go binary only — if it also manages Node it will resurrect it and
+fight the supervisor. If Node owns your Cloudflare tunnel/MITM, sleeping
+kills the tunnel (quick-tunnel URLs rotate on wake): point the tunnel at
+the sidecar port and run cloudflared separately, or keep sleep off.
+Per-key rate-limit windows and login lockouts are in-memory and reset
+on sleep (DB token quota still holds) — key sellers should keep sleep
+off or use a long idle timeout. An open dashboard tab holds an SSE
+stream and correctly prevents sleep; external monitors must poll
+`/healthz`, never `/api/health` (that wakes Node). Docker healthchecks
+must target the sidecar `/healthz` in sleep mode.
