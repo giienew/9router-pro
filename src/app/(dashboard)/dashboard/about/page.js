@@ -197,7 +197,7 @@ export default function AboutPage() {
             tumbuh bersama penggunanya.
           </p>
           <div className="mt-6 flex items-center justify-center gap-4">
-            <span className="xmas-logo"><img
+            <img
               src="/logo-pro-v4.png"
               alt="9Router Pro"
               width={72}
@@ -205,7 +205,7 @@ export default function AboutPage() {
               loading="lazy"
               decoding="async"
               className="size-[72px] rounded-2xl object-cover ring-1 ring-black/10 dark:ring-white/15"
-            /></span>
+            />
             <span aria-hidden="true" className="text-lg font-bold text-text-muted">&times;</span>
             <img
               src="/kryzen-team-logo.webp"

@@ -4,7 +4,6 @@ import "./fonts/material-symbols-outlined-subset.css";
 import "./globals.css";
 import { ThemeProvider } from "@/shared/components/ThemeProvider";
 import { ChunkSelfHeal } from "@/shared/components/ChunkSelfHeal";
-import ChristmasTheme from "@/shared/components/ChristmasTheme";
 import "@/lib/network/initOutboundProxy"; // Auto-initialize outbound proxy env
 import "@/shared/services/bootstrap"; // Auto-run initializeApp (watchdog, auto-resume tunnel)
 import { initConsoleLogCapture } from "@/lib/consoleLogBuffer";
@@ -110,7 +109,6 @@ export default function RootLayout({ children }) {
       </head>
       <body className={`${inter.variable} ${spaceGrotesk.variable} ${playfair.variable} ${pacifico.variable} ${poppins.variable} ${montserrat.variable} ${bebas.variable} ${anton.variable} ${orbitron.variable} ${lobster.variable} ${bangers.variable} ${zilla.variable} ${vibes.variable} ${caveat.variable} ${jetbrains.variable} ${special.variable} ${pixel.variable} ${audiowide.variable} ${monoton.variable} ${glitch.variable} ${michroma.variable} ${vt323.variable} ${nunito.variable} font-sans antialiased`}>
         <ChunkSelfHeal />
-        <ChristmasTheme />
         <ThemeProvider>
           <RuntimeI18nProvider>
             {children}
