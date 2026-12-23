@@ -5,6 +5,7 @@ import { getAdapter } from "@/lib/db/driver.js";
 import { buildCacheKey, cacheableResponse, getCached, putCached } from "@/lib/responseCache.js";
 import { getRamHit, putRamHit } from "@/lib/exactPromptRamCache.js";
 import { isSemanticCacheable, extractPromptText, scopeForKey, findSemanticHit, putSemanticEntry, DEFAULT_SEMANTIC_THRESHOLD } from "@/lib/semanticCache.js";
+import { recordChatRequest, recordCacheEvent } from "@/lib/prometheusMetrics.js";
 
 let initialized = false;
 
@@ -55,8 +56,8 @@ export async function POST(request) {
       const body = await request.clone().json();
       cacheBody = body;
       const auth = request.headers.get("authorization") || "";
-      rawKey = auth.startsWith("Bearer ") ? auth.slice(7) : null;
-      cacheKey = buildCacheKey(body);
+      rawKey = auth.startsWith("Bearer ") ? auth.slice(7) : (request.headers.get("x-api-key") || null);
+      cacheKey = buildCacheKey(body, scopeForKey(rawKey));
       if (cacheCfg.semantic?.enabled && isSemanticCacheable(body)) {
         semanticBody = body;
         semanticScope = scopeForKey(rawKey);
@@ -69,6 +70,7 @@ export async function POST(request) {
     try {
       const ramHit = getRamHit(rawKey, cacheBody);
       if (ramHit) {
+        recordChatRequest(200); recordCacheEvent("ram");
         return new Response(JSON.stringify(ramHit), {
           status: 200,
           headers: { "Content-Type": "application/json", "X-9Router-Cache": "RAM" },
@@ -82,6 +84,7 @@ export async function POST(request) {
       const db = await getAdapter();
       const hit = await getCached(db, cacheKey);
       if (hit) {
+        recordChatRequest(200); recordCacheEvent("exact");
         return new Response(JSON.stringify(hit), {
           status: 200,
           headers: { "Content-Type": "application/json", "X-9Router-Cache": "HIT" },
@@ -97,6 +100,7 @@ export async function POST(request) {
       const prompt = extractPromptText(semanticBody);
       const hit = prompt ? await findSemanticHit(db, semanticScope, semanticBody.model, prompt, cacheCfg.semantic.threshold ?? DEFAULT_SEMANTIC_THRESHOLD) : null;
       if (hit) {
+        recordChatRequest(200); recordCacheEvent("semantic");
         return new Response(JSON.stringify(hit.response), {
           status: 200,
           headers: { "Content-Type": "application/json", "X-9Router-Cache": "SEMANTIC" },
@@ -106,6 +110,8 @@ export async function POST(request) {
   }
 
   const res = await handleChat(request);
+  recordChatRequest(res.status);
+  if (cacheKey) recordCacheEvent("miss");
 
   // R2 failed-request events: server errors only, fire-and-forget.
   if (!res.ok && res.status >= 500) {

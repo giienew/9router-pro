@@ -148,3 +148,44 @@ func TestHealthMetricsLocalOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestMetricsPrometheusAndJSON(t *testing.T) {
+	s := testSidecar(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{}`)
+	}), 4, time.Second)
+	resp, err := http.Post(s.URL+"/v1/chat/completions", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	resp, err = http.Get(s.URL + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	text := string(body)
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Fatalf("metrics content type %q", ct)
+	}
+	for _, want := range []string{
+		`ninerouter_sidecar_requests_total{route="chat",status_class="2xx"} 1`,
+		"ninerouter_sidecar_request_duration_seconds_bucket{le=\"+Inf\"} 1",
+		"ninerouter_sidecar_inflight 0",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("metrics missing %q in:\n%s", want, text)
+		}
+	}
+
+	resp, err = http.Get(s.URL + "/metrics?format=json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(body), `"inflight"`) {
+		t.Fatalf("json metrics shape lost: %s", body)
+	}
+}

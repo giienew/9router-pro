@@ -110,6 +110,15 @@ type sidecar struct {
 	total    atomic.Uint64
 	shed     atomic.Uint64
 	errors   atomic.Uint64
+	started  time.Time
+
+	// Prometheus counters. Labels are fixed enums (route group x status
+	// class) so cardinality never grows with models, keys or paths.
+	metricsMu  sync.Mutex
+	reqCounts  map[string]uint64
+	durBuckets [len(durationBuckets)]uint64
+	durSum     float64
+	durCount   uint64
 
 	// supervisor state (only used when cfg.nodeCmd != "")
 	wakeMu     sync.Mutex
@@ -266,7 +275,7 @@ func newSidecar(cfg config) *sidecar {
 		ExpectContinueTimeout: time.Second,
 		ForceAttemptHTTP2:     false, // Node upstream is HTTP/1.1
 	}
-	s := &sidecar{cfg: cfg, sem: make(chan struct{}, cfg.maxInflight)}
+	s := &sidecar{cfg: cfg, sem: make(chan struct{}, cfg.maxInflight), started: time.Now(), reqCounts: make(map[string]uint64)}
 	s.proxy = &httputil.ReverseProxy{
 		Transport:     transport,
 		FlushInterval: -1, // flush every write: SSE tokens leave immediately
@@ -325,10 +334,14 @@ func (s *sidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/metrics":
 		if localOnly(r) {
-			s.metrics(w)
+			s.metrics(w, r)
 			return
 		}
 	}
+	start := time.Now()
+	sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+	w = sw
+	defer func() { s.recordRequest(r.URL.Path, sw.status, time.Since(start)) }()
 	s.total.Add(1)
 	s.activeReq.Add(1)
 	s.lastActive.Store(time.Now().UnixNano())
@@ -415,17 +428,123 @@ func (s *sidecar) health(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *sidecar) metrics(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"inflight":     s.inflight.Load(),
-		"total":        s.total.Load(),
-		"shed":         s.shed.Load(),
-		"errors":       s.errors.Load(),
-		"max":          s.cfg.maxInflight,
-		"node_running": s.nodeRunning(),
-		"node_spawns":  s.spawns.Load(),
-	})
+// durationBuckets are histogram upper bounds in seconds. Chat streams
+// legitimately run minutes, so the tail buckets are wide.
+var durationBuckets = [...]float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if !w.wrote {
+		w.status = code
+		w.wrote = true
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if !w.wrote {
+		w.wrote = true
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// Flush keeps SSE immediate through the wrapper; Unwrap lets
+// http.ResponseController reach the real writer.
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func routeGroup(path string) string {
+	switch {
+	case isHotPath(path):
+		return "chat"
+	case strings.HasSuffix(path, "/models") || path == "/v1/models":
+		return "models"
+	case strings.HasPrefix(path, "/api/"):
+		return "api"
+	case strings.HasPrefix(path, "/dashboard"):
+		return "dashboard"
+	default:
+		return "other"
+	}
+}
+
+func (s *sidecar) recordRequest(path string, status int, dur time.Duration) {
+	key := routeGroup(path) + "|" + strconv.Itoa(status/100) + "xx"
+	secs := dur.Seconds()
+	s.metricsMu.Lock()
+	s.reqCounts[key]++
+	for i, bound := range durationBuckets {
+		if secs <= bound {
+			s.durBuckets[i]++
+		}
+	}
+	s.durSum += secs
+	s.durCount++
+	s.metricsMu.Unlock()
+}
+
+// metrics serves Prometheus text by default; ?format=json keeps the
+// original small JSON shape for scripts that already parse it.
+func (s *sidecar) metrics(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("format") == "json" {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"inflight":     s.inflight.Load(),
+			"total":        s.total.Load(),
+			"shed":         s.shed.Load(),
+			"errors":       s.errors.Load(),
+			"max":          s.cfg.maxInflight,
+			"node_running": s.nodeRunning(),
+			"node_spawns":  s.spawns.Load(),
+		})
+		return
+	}
+	s.metricsMu.Lock()
+	counts := make(map[string]uint64, len(s.reqCounts))
+	for k, v := range s.reqCounts {
+		counts[k] = v
+	}
+	buckets := s.durBuckets
+	durSum, durCount := s.durSum, s.durCount
+	s.metricsMu.Unlock()
+
+	nodeRunning := 0
+	if s.nodeRunning() {
+		nodeRunning = 1
+	}
+	var b strings.Builder
+	b.WriteString("# HELP ninerouter_sidecar_up 1 when the Go sidecar is serving.\n# TYPE ninerouter_sidecar_up gauge\nninerouter_sidecar_up 1\n")
+	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_uptime_seconds Seconds since the sidecar started.\n# TYPE ninerouter_sidecar_uptime_seconds gauge\nninerouter_sidecar_uptime_seconds %g\n", time.Since(s.started).Seconds())
+	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_inflight Hot-path requests currently holding a concurrency slot.\n# TYPE ninerouter_sidecar_inflight gauge\nninerouter_sidecar_inflight %d\n", s.inflight.Load())
+	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_max_inflight Configured concurrency guard limit.\n# TYPE ninerouter_sidecar_max_inflight gauge\nninerouter_sidecar_max_inflight %d\n", s.cfg.maxInflight)
+	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_requests_total Proxied requests by route group and status class.\n# TYPE ninerouter_sidecar_requests_total counter\n")
+	for _, route := range []string{"chat", "models", "api", "dashboard", "other"} {
+		for _, class := range []string{"2xx", "3xx", "4xx", "5xx"} {
+			fmt.Fprintf(&b, "ninerouter_sidecar_requests_total{route=%q,status_class=%q} %d\n", route, class, counts[route+"|"+class])
+		}
+	}
+	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_shed_total Hot-path requests shed with 503 by the concurrency guard.\n# TYPE ninerouter_sidecar_shed_total counter\nninerouter_sidecar_shed_total %d\n", s.shed.Load())
+	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_upstream_errors_total Upstream proxy errors.\n# TYPE ninerouter_sidecar_upstream_errors_total counter\nninerouter_sidecar_upstream_errors_total %d\n", s.errors.Load())
+	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_node_running 1 when the supervised Node process is running.\n# TYPE ninerouter_sidecar_node_running gauge\nninerouter_sidecar_node_running %d\n", nodeRunning)
+	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_node_spawns_total Node spawns by the idle-sleep supervisor.\n# TYPE ninerouter_sidecar_node_spawns_total counter\nninerouter_sidecar_node_spawns_total %d\n", s.spawns.Load())
+	b.WriteString("# HELP ninerouter_sidecar_request_duration_seconds Proxied request duration.\n# TYPE ninerouter_sidecar_request_duration_seconds histogram\n")
+	for i, bound := range durationBuckets {
+		fmt.Fprintf(&b, "ninerouter_sidecar_request_duration_seconds_bucket{le=%q} %d\n", strconv.FormatFloat(bound, 'g', -1, 64), buckets[i])
+	}
+	fmt.Fprintf(&b, "ninerouter_sidecar_request_duration_seconds_bucket{le=\"+Inf\"} %d\n", durCount)
+	fmt.Fprintf(&b, "ninerouter_sidecar_request_duration_seconds_sum %g\nninerouter_sidecar_request_duration_seconds_count %d\n", durSum, durCount)
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	_, _ = w.Write([]byte(b.String()))
 }
 
 func main() {

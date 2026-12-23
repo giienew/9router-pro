@@ -14,14 +14,18 @@ export function stableStringify(value) {
 
 // Cacheable = a plain chat-completions body that will not stream and asks
 // for no tools. Everything else returns null (caller passes through).
-export function buildCacheKey(body) {
+// The key is scoped to the caller (scope = hash of their API key): two
+// buyers sending the identical body must never replay each other's
+// answer — prompt injection and model access differ per key. Entries
+// written before scoping simply expire unused.
+export function buildCacheKey(body, scope = "nokey") {
   if (!body || typeof body !== "object") return null;
   if (body.stream === true) return null;
   if (body.tools || body.tool_choice || body.functions) return null;
   if (typeof body.model !== "string" || !body.model) return null;
   if (!Array.isArray(body.messages) || body.messages.length === 0) return null;
   const { stream, ...rest } = body;
-  return createHash("sha256").update(stableStringify(rest)).digest("hex");
+  return createHash("sha256").update(`${scope}|${stableStringify(rest)}`).digest("hex");
 }
 
 export function cacheableResponse(json) {

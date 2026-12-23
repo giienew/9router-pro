@@ -43,8 +43,12 @@ never leak publicly.
 | `SIDECAR_MAX_INFLIGHT` | `256` | concurrent chat requests |
 | `SIDECAR_QUEUE_WAIT` | `5s` | wait for a slot before 503 |
 
-`GET /healthz` reports sidecar + upstream health, `GET /metrics`
-reports inflight/total/shed/error counters.
+`GET /healthz` reports sidecar + upstream health. `GET /metrics`
+(local-only) serves Prometheus text: request counters by route group
+and status class, shed/upstream-error counters, inflight gauge and a
+request-duration histogram. `GET /metrics?format=json` keeps the small
+JSON shape. Node itself exposes `GET /api/metrics` for fleet, usage,
+breaker, cache and process gauges.
 
 ## Idle-sleep supervisor (opt-in, lightest idle)
 

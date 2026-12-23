@@ -44,7 +44,7 @@ By **Gienetic × Kryzen Team**
 
 | 🎛️ Control | ⚡ Performance | 🛡️ Operations |
 |---|---|---|
-| Prompt Injection per user, model, combo, or globally | Optional Go sidecar on the hot chat path | Admin monitoring, spam ranking & IP controls |
+| Prompt Injection per user, model, combo, or globally | Optional Go sidecar on the hot chat path | Admin monitoring, spam ranking, IP controls & Prometheus metrics |
 | Token quotas and rate limits per API key | Connection pooling + instant SSE flushing | Encrypted provider credentials at rest |
 | Combos with sticky, instant failover | Docker memory caps — no 2–3 GB containers | Backup, restore, health checks & maintenance tools |
 
@@ -61,6 +61,7 @@ By **Gienetic × Kryzen Team**
 - **15 new built-in providers with icons**, auto-detected models, and per-key quota wherever the upstream exposes a quota API — honestly labelled where it doesn't.
 - **Endpoint & Admin, refined** — shared or per-IP key limits, per-key IP allow/block lists, minimalist key cards, usage lines that follow each key's own setting.
 - **Auth & profile** — default password with forced first change, avatar + nickname in the navbar, profile popup, CLI password tools.
+- **Prometheus metrics** — `GET /api/metrics` (dashboard session, CLI token, or `METRICS_TOKEN` for scrapers): process memory, fleet/key/combo counts, breaker states, cache sizes, usage today, chat/cache counters. The Go sidecar exposes its own local-only `/metrics` with route/status counters and a latency histogram. Labels are fixed enums, so cardinality stays bounded at any fleet size.
 - **CLI hardened** — fixed `pro.N` update checks, unknown arguments no longer start a server, masked password/key input, correct doctor/setup port.
 
 <details>

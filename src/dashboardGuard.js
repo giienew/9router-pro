@@ -19,6 +19,20 @@ async function hasValidCliToken(request) {
   return token === await getCliToken();
 }
 
+// Prometheus scrapers cannot hold a dashboard session. When the operator
+// sets METRICS_TOKEN, a matching Bearer token opens /api/metrics only —
+// every other route still needs the session/CLI token. Unset = no bypass.
+function hasValidMetricsToken(request) {
+  const expected = process.env.METRICS_TOKEN;
+  if (!expected) return false;
+  const auth = request.headers.get("authorization") || "";
+  const presented = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!presented || presented.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= presented.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
+
 // Public API paths — no auth required (LLM API has its own key auth inside handler).
 const PUBLIC_API_PATHS = [
   "/api/health",
@@ -214,6 +228,7 @@ export async function proxy(request) {
 
   // Deny-by-default for /api/* — public allow-list bypasses, everything else requires auth.
   if (pathname.startsWith("/api/")) {
+    if (pathname === "/api/metrics" && hasValidMetricsToken(request)) return NextResponse.next();
     if (isPublicApi(pathname)) return NextResponse.next();
     if (await hasValidCliToken(request) || await isAuthenticated(request))
       return NextResponse.next();
