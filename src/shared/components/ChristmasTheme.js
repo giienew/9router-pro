@@ -120,7 +120,27 @@ export default function ChristmasTheme() {
         />
       ))}
 
-      {/* Fine line tree + gift, bottom-right */}
+      {/* Snow piles — soft ivory drifts along the bottom edge, fuller at
+          the corners, barely a whisper in the centre. Static, no glow. */}
+      <svg className="xmas-snow-pile" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="xmas-snow-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fdfcf8" />
+            <stop offset="100%" stopColor="#e9e7db" />
+          </linearGradient>
+        </defs>
+        <path className="xmas-snow-back" d="M0 120 L0 58 C140 38 260 66 420 84 C580 100 860 100 1020 84 C1180 66 1300 38 1440 54 L1440 120 Z" />
+        <path className="xmas-snow-mid" d="M0 120 L0 78 C180 58 340 88 560 102 C760 112 980 104 1160 88 C1290 76 1370 64 1440 72 L1440 120 Z" />
+        <path className="xmas-snow-front" fill="url(#xmas-snow-grad)" d="M0 120 L0 96 C200 82 420 106 720 110 C1020 106 1240 82 1440 92 L1440 120 Z" />
+        <g fill="#c9a45c">
+          <circle cx="150" cy="94" r="1.6" opacity=".55" />
+          <circle cx="330" cy="100" r="1.2" opacity=".4" />
+          <circle cx="1120" cy="98" r="1.2" opacity=".4" />
+          <circle cx="1300" cy="90" r="1.6" opacity=".55" />
+        </g>
+      </svg>
+
+      {/* Fine line tree + gift, bottom-right, planted in the drift */}
       <svg className="xmas-tree" viewBox="0 0 80 104" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M40 6 l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="currentColor" stroke="none" opacity=".9" />
         <path d="M40 20 L56 44 H47 L62 66 H50 L66 86 H14 L30 66 H18 L33 44 H24 Z" />

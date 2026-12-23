@@ -1447,16 +1447,39 @@ html:not(.dark) .xmas-flake { background: #b8c4bb; }
   50% { transform: translate3d(calc(var(--xmas-drift) * 0.6), 52vh, 0); }
   100% { transform: translate3d(var(--xmas-drift), 105vh, 0); }
 }
+/* Snow piles: layered ivory drifts, low and quiet, fuller at corners */
+.xmas-snow-pile {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  width: 100%;
+  height: 72px;
+  display: block;
+}
+.xmas-snow-back { fill: #cdd8cc; opacity: 0.5; }
+.xmas-snow-mid { fill: #eef0e6; opacity: 0.72; }
+.xmas-snow-front { opacity: 0.94; }
+/* Light mode: ivory on ivory needs a soft pine edge to read */
+html:not(.dark) .xmas-snow-pile {
+  filter: drop-shadow(0 -6px 14px rgba(46, 74, 58, 0.2));
+}
+html:not(.dark) .xmas-snow-back { fill: #c3d0bf; opacity: 0.8; }
+html:not(.dark) .xmas-snow-mid { fill: #e6ead9; opacity: 0.95; }
+html:not(.dark) .xmas-snow-front {
+  stroke: rgba(46, 74, 58, 0.28);
+  stroke-width: 1.2;
+}
+html:not(.dark) #xmas-snow-grad stop:last-child { stop-color: #e0ddcb; }
 .xmas-tree {
   position: absolute;
   right: 18px;
-  bottom: 18px;
+  bottom: 34px;
   width: 54px;
   height: auto;
   opacity: 0.7;
 }
 @media (max-width: 640px) {
-  .xmas-tree { width: 42px; right: 12px; bottom: 14px; opacity: 0.6; }
+  .xmas-snow-pile { height: 44px; }
+  .xmas-tree { width: 42px; right: 12px; bottom: 22px; opacity: 0.6; }
   .xmas-sleigh { width: 140px; top: 76px; opacity: 0.45; }
 }
 @media (prefers-reduced-motion: reduce) {
