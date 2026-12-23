@@ -77,9 +77,10 @@ RUN mkdir -p /app/data && chown -R node:node /app && \
 # healthcheck (slim ships neither).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       gosu ffmpeg wget ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && printf '#!/bin/sh\nmkdir -p "${DATA_DIR:-/app/data}" /app/data-home 2>/dev/null\nchown -R node:node "${DATA_DIR:-/app/data}" /app/data-home 2>/dev/null\nexec gosu node "$@"\n' > /entrypoint.sh \
-    && chmod +x /entrypoint.sh
+    && rm -rf /var/lib/apt/lists/*
+
+COPY docker-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 
 EXPOSE 20127
 

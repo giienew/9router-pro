@@ -12,6 +12,10 @@ services:
     container_name: 9router-pro
     restart: unless-stopped
     stop_grace_period: 30s
+    # Hard cap so a burst cannot eat the host. The entrypoint sizes the
+    # Node heap from this limit (55%); raise both together if you run a
+    # huge fleet. Without a cap V8 grows RSS to 2-3GB on big hosts.
+    mem_limit: 1g
     ports:
       - "20127:20127"
     volumes:

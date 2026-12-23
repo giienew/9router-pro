@@ -549,7 +549,12 @@ function startServer(updatePromise) {
   function spawnServer() {
     serverStartTime = Date.now();
     crashLog = [];
-    const child = spawn(RUNTIME, ["--dns-result-order=ipv4first", "--max-old-space-size=6144", serverPath], {
+    // Heap cap sized to the machine: 6144 let RSS balloon to GBs on small
+    // VPS/Docker hosts (V8 collects lazily up to the cap). 35% of RAM,
+    // clamped 384-1536MB; override NINEROUTER_MAX_OLD_SPACE_MB.
+    const heapMb = Math.min(1536, Math.max(384,
+      Number(process.env.NINEROUTER_MAX_OLD_SPACE_MB) || Math.floor(os.totalmem() * 0.35 / 1048576)));
+    const child = spawn(RUNTIME, ["--dns-result-order=ipv4first", `--max-old-space-size=${heapMb}`, "--max-semi-space-size=4", serverPath], {
       cwd: standaloneDir,
       stdio: showLog ? "inherit" : ["ignore", "ignore", "pipe"],
       detached: true,

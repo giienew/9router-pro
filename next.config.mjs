@@ -30,8 +30,13 @@ const nextConfig = {
     root: tracingRoot
   },
   outputFileTracingRoot: tracingRoot,
+  poweredByHeader: false,
+  // Cap the in-memory ISR/fetch cache (Next default 50MB) — Docker users on
+  // small VPSes reported 2-3GB RSS; every retained MB counts there.
+  cacheMaxMemorySize: 32 * 1024 * 1024,
   outputFileTracingExcludes: {
-    "*": ["./gitbook/**/*"]
+    // images.unoptimized below: sharp/@img (~19.6MB) never runs at runtime.
+    "*": ["./gitbook/**/*", "./node_modules/@img/**/*", "./node_modules/sharp/**/*"]
   },
   images: {
     unoptimized: true

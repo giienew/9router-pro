@@ -35,3 +35,30 @@ it forwards the real client IP via `X-Forwarded-For`, which
 
 `GET /healthz` reports sidecar + upstream health, `GET /metrics`
 reports inflight/total/shed/error counters.
+
+## Idle-sleep supervisor (opt-in, lightest idle)
+
+Set `SIDECAR_NODE_CMD` and the sidecar owns Node's lifecycle: it spawns
+Node on the first request and stops it after `SIDECAR_IDLE_TIMEOUT`
+with zero requests in flight. Idle RAM is then the sidecar alone
+(~10MB, soft-capped by `SIDECAR_MEM_LIMIT_MB`, default 64) instead of
+Node+sidecar (~160-205MB). The waking request pays one Node cold start
+(~1-2s). `/healthz` reports `"node":"asleep"` without waking it, so
+container healthchecks do not restart-loop or keep Node awake.
+
+```sh
+SIDECAR_LISTEN=0.0.0.0:20127 \
+SIDECAR_UPSTREAM=http://127.0.0.1:20128 \
+SIDECAR_NODE_CMD="node custom-server.js" \
+SIDECAR_NODE_DIR=/app \
+SIDECAR_IDLE_TIMEOUT=10m \
+PORT=20128 HOSTNAME=127.0.0.1 ./9router-sidecar
+```
+
+Trade-offs, honestly: background token refresh pauses while asleep
+(resumes on wake — a token may need its first refresh on the waking
+request), in-memory sticky routing resets, and busy API-selling
+instances rarely idle long enough to sleep. Best for personal /
+small-VPS installs. Leave unset when PM2/systemd already manages Node.
+
+Build small: `go build -ldflags="-s -w" -o 9router-sidecar .` (~5.9MB).

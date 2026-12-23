@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Card, Button, Input } from "@/shared/components";
+import Card from "@/shared/components/Card";
+import Button from "@/shared/components/Button";
+import Input from "@/shared/components/Input";
 import ModderSocials from "@/shared/components/ModderSocials";
 
 // SSO routes redirect back here with ?error=<code>. Known codes get a

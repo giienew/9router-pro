@@ -14,6 +14,7 @@ initConsoleLogCapture();
 
 const inter = Inter({
   subsets: ["latin"],
+  preload: false,
   variable: "--font-inter",
 });
 
