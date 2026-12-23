@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { getAdapter } from "@/lib/db/driver.js";
-import { getProviderConnections } from "@/lib/localDb";
 import { getProviderBreakerSnapshot } from "@/sse/services/providerBreaker.js";
+
+// Monitors poll this route; with thousands of stored connections the old
+// getProviderConnections() load+decrypt per hit could pin the event loop.
+// A COUNT query plus a short cache keeps health checks near-free.
+let cachedCounts = null;
+let cachedAt = 0;
+const COUNTS_TTL_MS = 10_000;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -34,11 +40,17 @@ export async function GET() {
 
   let connections = { total: 0, active: 0 };
   try {
-    const rows = await getProviderConnections();
-    connections = {
-      total: rows.length,
-      active: rows.filter((c) => c.isActive !== false).length,
-    };
+    if (cachedCounts && Date.now() - cachedAt < COUNTS_TTL_MS) {
+      connections = cachedCounts;
+    } else {
+      const adapter = await getAdapter();
+      const row = adapter.get(
+        "SELECT COUNT(*) AS total, SUM(CASE WHEN isActive IS NULL OR isActive != 0 THEN 1 ELSE 0 END) AS active FROM providerConnections",
+      );
+      connections = { total: row?.total ?? 0, active: row?.active ?? 0 };
+      cachedCounts = connections;
+      cachedAt = Date.now();
+    }
   } catch {
     // A connection-list failure is itself a DB problem; db already says so.
     connections = { total: 0, active: 0 };
