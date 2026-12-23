@@ -26,6 +26,16 @@ Keep it on loopback (or behind your existing reverse proxy / tunnel):
 it forwards the real client IP via `X-Forwarded-For`, which
 `custom-server.js` only trusts from a loopback peer.
 
+It can also front the whole router as the main public path: point your
+tunnel/reverse-proxy ingress for the router hostname at
+`127.0.0.1:20130` instead of `:20127`. Dashboard, API and chat all
+proxy through (only chat POSTs hit the concurrency guard), the real
+client IP survives (first `X-Forwarded-For` entry + `CF-Connecting-IP`
+pass through untouched), and rollback is pointing the ingress back at
+`:20127`. `/healthz` and `/metrics` answer only direct loopback
+requests — through the tunnel they fall through to Node, so counters
+never leak publicly.
+
 | Env | Default | Meaning |
 | --- | --- | --- |
 | `SIDECAR_LISTEN` | `127.0.0.1:20130` | listen address |

@@ -298,14 +298,36 @@ func newSidecar(cfg config) *sidecar {
 	return s
 }
 
+// localOnly reports whether a request reached the sidecar directly on
+// loopback instead of through the public tunnel/reverse proxy. Tunnel
+// peers are also loopback, but they always carry forwarding headers
+// (X-Forwarded-For / CF-Connecting-IP) that a local curl never sends —
+// so /healthz and /metrics stay local even when the sidecar fronts the
+// whole router on the public hostname.
+func localOnly(r *http.Request) bool {
+	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("CF-Connecting-IP") != "" {
+		return false
+	}
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	parsed := net.ParseIP(ip)
+	return parsed != nil && parsed.IsLoopback()
+}
+
 func (s *sidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/healthz":
-		s.health(w, r)
-		return
+		if localOnly(r) {
+			s.health(w, r)
+			return
+		}
 	case "/metrics":
-		s.metrics(w)
-		return
+		if localOnly(r) {
+			s.metrics(w)
+			return
+		}
 	}
 	s.total.Add(1)
 	s.activeReq.Add(1)

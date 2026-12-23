@@ -116,3 +116,35 @@ func TestNonHotPathNotGuarded(t *testing.T) {
 		t.Fatalf("dashboard proxy status %d", resp.StatusCode)
 	}
 }
+
+func TestHealthMetricsLocalOnly(t *testing.T) {
+	s := testSidecar(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "node")
+	}), 4, time.Second)
+	// Direct loopback: sidecar answers itself.
+	resp, err := http.Get(s.URL + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"sidecar"`) {
+		t.Fatalf("local healthz status %d body %s", resp.StatusCode, body)
+	}
+	// Through the public tunnel (forwarding headers present): must not
+	// leak sidecar health/metrics, falls through to Node instead.
+	for _, path := range []string{"/healthz", "/metrics"} {
+		req, _ := http.NewRequest("GET", s.URL+path, nil)
+		req.Header.Set("X-Forwarded-For", "203.0.113.7")
+		req.Header.Set("CF-Connecting-IP", "203.0.113.7")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if strings.Contains(string(body), `"sidecar"`) || strings.Contains(string(body), `"inflight"`) {
+			t.Fatalf("public %s leaked sidecar data: %s", path, body)
+		}
+	}
+}
