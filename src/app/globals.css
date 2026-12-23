@@ -1342,3 +1342,145 @@ html[data-accent="violet"] progress::-moz-progress-bar {
 html[data-accent="violet"] .overview-hero {
   background-image: linear-gradient(150deg, #7C3AED, #C026D3 55%, #4C1D95);
 }
+
+/* ============================================================
+   TEMPORARY Christmas theme (owner order 2026-12-23).
+   html.xmas is set by ChristmasTheme.js only on 20–26 Dec;
+   after that the original theme returns automatically.
+   Revert = remove this block + ChristmasTheme.js.
+   ============================================================ */
+html.xmas {
+  --color-brand-50: #fef2f2;
+  --color-brand-100: #fee2e2;
+  --color-brand-200: #fecaca;
+  --color-brand-300: #fca5a5;
+  --color-brand-400: #f87171;
+  --color-brand-500: #dc2626;
+  --color-brand-600: #b91c1c;
+  --color-brand-700: #991b1b;
+  --color-brand-800: #7f1d1d;
+  --color-brand-900: #450a0a;
+  --color-primary: #dc2626;
+  --color-primary-hover: #b91c1c;
+  --shadow-focus: 0 0 0 3px rgba(220, 38, 38, 0.22);
+}
+html.xmas:not(.dark) {
+  --color-bg: #e7f2e9;
+  --color-bg-alt: #d9ecdd;
+  --color-surface-2: #f2f8f3;
+  --color-surface-3: #e2efe4;
+  --color-border: #cfe3d2;
+  --color-border-subtle: #e0efe2;
+}
+html.dark.xmas {
+  --color-bg: #0a1410;
+  --color-bg-alt: #07100c;
+  --color-surface: #101c15;
+  --color-surface-2: #16241b;
+  --color-surface-3: #1e3024;
+  --color-sidebar: #08120d;
+  --color-border: #24382a;
+  --color-border-subtle: #1a2b20;
+}
+html.xmas ::selection { background: #16a34a; color: #fff; }
+html.dark.xmas .bg-brand-500,
+html.dark.xmas .bg-primary,
+html.xmas:not(.dark) .bg-brand-500,
+html.xmas:not(.dark) .bg-primary {
+  background: linear-gradient(135deg, #dc2626, #b91c1c 55%, #15803d) !important;
+}
+html.xmas button[role="switch"][aria-checked="true"] {
+  background: linear-gradient(135deg, #16a34a, #15803d) !important;
+}
+/* Santa hat on the sidebar logo */
+.xmas-hat { display: none; }
+html.xmas .xmas-hat {
+  display: block;
+  position: absolute;
+  top: -13px;
+  right: -9px;
+  font-size: 26px;
+  line-height: 1;
+  transform: rotate(18deg);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.35));
+  z-index: 2;
+}
+
+.xmas-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+}
+.xmas-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 6px 0;
+  border-top: 2px solid rgba(21, 128, 61, 0.55);
+}
+.xmas-bulb {
+  width: 9px;
+  height: 13px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  box-shadow: 0 0 10px 2px currentColor;
+  animation: xmas-twinkle 1.7s ease-in-out infinite alternate;
+  flex: none;
+}
+@keyframes xmas-twinkle {
+  from { opacity: 0.35; filter: brightness(0.75); }
+  to { opacity: 1; filter: brightness(1.35); }
+}
+.xmas-flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(255,255,255,.8);
+  animation-name: xmas-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+html:not(.dark) .xmas-flake { background: #cbd5e1; box-shadow: 0 0 5px rgba(148,163,184,.7); }
+@keyframes xmas-snowfall {
+  0% { transform: translate3d(0, -12px, 0); }
+  50% { transform: translate3d(calc(var(--xmas-drift) * 0.6), 52vh, 0); }
+  100% { transform: translate3d(var(--xmas-drift), 105vh, 0); }
+}
+.xmas-tree {
+  position: absolute;
+  right: 10px;
+  bottom: 16px;
+  width: 104px;
+  height: auto;
+  opacity: 0.95;
+  filter: drop-shadow(0 8px 16px rgba(0,0,0,.35));
+}
+@media (max-width: 640px) {
+  .xmas-tree { width: 72px; right: 4px; bottom: 12px; opacity: 0.9; }
+  .xmas-bulb { width: 7px; height: 10px; }
+}
+.xmas-ornament { animation: xmas-twinkle 1.4s ease-in-out infinite alternate; }
+.xmas-greeting {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-family: var(--font-pacifico), cursive;
+  font-size: 15px;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(185,28,28,.92), rgba(21,128,61,.92));
+  box-shadow: 0 8px 20px rgba(0,0,0,.35);
+  border: 1px solid rgba(250,204,21,.65);
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-flake, .xmas-bulb, .xmas-ornament { animation: none; }
+  .xmas-flake { display: none; }
+}
