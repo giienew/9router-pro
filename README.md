@@ -1,6 +1,9 @@
 <div align="center">
   <img src="./public/banner-about-v1.webp" alt="9Router Pro by Gienetic × Kryzen Team" width="880"/>
 
+<p align="center"><img src="public/logo-pro-v4.png" alt="9Router Pro" width="72" height="72" /> &nbsp;&times;&nbsp; <img src="public/kryzen-team-logo.webp" alt="Kryzen Team" width="72" height="72" /></p>
+<p align="center"><strong>9Router Pro</strong> by Gienetic &times; Kryzen Team</p>
+
   # 9Router Pro
 
   **One endpoint for every AI provider, model, and API key you own — with Prompt Injection, per-key quotas and limits, fleet-grade fallback, and a dashboard made to be shown off.**
@@ -23,6 +26,18 @@
   <img src="./images/pro-dashboard.png" alt="9Router Pro — Monitoring Dashboard" width="800"/>
 
 </div>
+
+## 🆕 What's new in pro.41
+
+- **Kryzen Team Free** — a community provider (Supply by NasirXML) that is ready with zero setup: no key or base URL to enter, models auto-detected, total usage on the Quota page. Supply is served through a community proxy with per-IP limits; if supply runs out you get a clear message instead of a raw upstream error.
+- **JS + Go** — Pro now ships an optional Go sidecar (`tools/go-sidecar/`): Node stays the brain (auth, quotas, combos, Prompt Injection), Go guards the hot chat path with connection pooling, instant SSE flushing, slow-client isolation and a concurrency guard. Optional idle-sleep supervision drops idle memory to a few MB. Measured on our live box: health/chat rejection throughput roughly doubled through the sidecar (285–307 req/s vs 135–139 direct).
+- **Lighter everywhere** — Docker heap is capped from the cgroup limit (no more 2–3 GB containers), `/api/health` no longer decrypts every connection, lazy-loaded charts, and a slimmer standalone build.
+- **9Router Pro strategy** — *Sticky Last Active Instant Failover*: whichever provider/key last returned 200 keeps serving; on error it fails over instantly until something returns 200 again. Available at combo, connection and global level, always last in the dropdown.
+- **15 new built-in providers with icons** (Freepi, Malibu, Maikaverse, Bansos Gratis, Ascnd, QzRouter, 100M Seek, 60db, CanTrustAI, Easy GonkaAI, OneOver, Oxion, Poenix, Regolo, SmartsProxy), auto-detected models, and per-key quota on the Quota page wherever the upstream exposes a quota API — honest "no quota API" where it doesn't. Adding a base URL that already exists attaches to the existing provider instead of creating a double card.
+- **Endpoint & Admin** — per-key limits can be shared (Semua) or per-IP; Admin gains per-key IP allow/block lists; minimalist key cards with a usage line that follows each key's own setting; search by name or key; full sideways key reveal.
+- **Auth & profile** — default password `9routerpro` works from domain or localhost with a forced change on first login; avatar + nickname in the navbar with a profile popup; CLI Change/Reset Password.
+- **CLI hardened** — update check fixed for `pro.N` versions, unknown arguments no longer start (and kill) a server, `--help` no longer installs anything, doctor/setup use the real port, passwords/keys are masked while typing.
+- **Prompt Injection page** — consistent uppercase section titles, Export/Import on the Templates row, scrollable injections list, cleaner template cards.
 
 ## ⚖️ Pro vs the Go port (9router-go) — measured, honestly
 
