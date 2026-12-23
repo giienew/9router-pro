@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 // One continuous cap draped OVER the navbar top edge, like the snow
 // caps in the owner's reference: it follows the top edge, wraps the
 // rounded corners, and hangs down the front face with an irregular
-// underside and icicle drips — blue-grey shading on the underside,
+// underside and soft, blunt rounded drips (never pointed icicles —
+// owner 2026-12-23: "kok runcing runcing") — blue-grey shading below,
 // white ridge highlight on top, contact shadow cast onto the pill.
 // NOT separate mounds sitting on top (those read as clouds).
 // The path is generated for the measured navbar width so icicles keep
@@ -46,27 +47,40 @@ function buildCap(w) {
   }
   top.push([w - 28, 11], [w - 10, 15], [w, 21]);
 
-  // Underside hanging on the front face: shallow scoops with icicle
-  // drips at irregular intervals.
+  // Underside hanging on the front face: shallow scoops with soft,
+  // blunt snow drips at irregular intervals. Each drip is a wide,
+  // shallow lobe traced through several points around a rounded
+  // bottom (like the drips in the owner's reference), never a
+  // single pointed tip.
   const icicles = [0.13, 0.3, 0.47, 0.63, 0.79, 0.92]
-    .map((f, i) => ({ x: w * f, tip: 37 + ((i * 7) % 4) }))
-    .filter((ic) => ic.x > 44 && ic.x < w - 44);
-  const bottom = [];
-  for (let x = 16; x <= w - 16; x += 16) {
-    bottom.push([x, 28.5 + 2.1 * Math.sin(x * 0.045) + 1.3 * Math.sin(x * 0.013 + 2)]);
-  }
+    .map((f, i) => ({ x: w * f, tip: 35.2 + ((i * 7) % 3) * 0.9 }))
+    .filter((ic) => ic.x > 52 && ic.x < w - 52);
+  // Only lobe + scoop points (no dense sine samples — interleaving
+  // those with lobe points made small sharp teeth along the edge).
+  const bottom = [[16, 29]];
+  let prevX = 16;
   for (const ic of icicles) {
-    bottom.push([ic.x - 8, 28], [ic.x, ic.tip], [ic.x + 8, 28]);
+    bottom.push([(prevX + ic.x - 19) / 2, 27.4]); // shallow scoop
+    bottom.push(
+      [ic.x - 19, 28.2],
+      [ic.x - 12, 31.2],
+      [ic.x - 6, ic.tip - 1.4],
+      [ic.x, ic.tip],
+      [ic.x + 6, ic.tip - 1.4],
+      [ic.x + 12, 31.2],
+      [ic.x + 19, 28.2],
+    );
+    prevX = ic.x + 19;
   }
-  bottom.sort((a, b) => a[0] - b[0]);
+  bottom.push([(prevX + w - 16) / 2, 27.4], [w - 16, 29]);
   const bottomRtl = [...bottom].reverse();
 
   const cap =
     `M${top[0][0]},${top[0][1]} ${smooth(top)} ` +
-    `C${w + 1},27 ${w - 3},33 ${w - 9},35 ` + // right corner wrap + drip
-    `C${w - 13},32 ${w - 14},30 ${bottomRtl[0][0].toFixed(1)},${bottomRtl[0][1].toFixed(1)} ` +
+    `C${w + 1},26 ${w - 2},31.5 ${w - 8},33 ` + // right corner wrap, rounded
+    `C${w - 13},31.5 ${w - 14},30 ${bottomRtl[0][0].toFixed(1)},${bottomRtl[0][1].toFixed(1)} ` +
     `${smooth(bottomRtl)} ` +
-    `C14,30 13,32 9,35 C3,33 ${-1},27 0,21 Z`;
+    `C14,30 13,31.5 8,33 C2,31.5 ${-1},26 0,21 Z`;
 
   const topLine = `M${top[0][0]},${top[0][1] + 2} ${smooth(top.map(([x, y]) => [x, y + 2]))}`;
   const bottomLine =
@@ -119,6 +133,7 @@ export default function NavbarSnow() {
             fill="url(#navbar-snowcap-body)"
             stroke="rgba(130,165,220,0.5)"
             strokeWidth="0.7"
+            strokeLinejoin="round"
           />
           <g clipPath="url(#navbar-snowcap-clip)">
             {/* Blue-grey underside shading along the hanging edge */}
@@ -145,12 +160,13 @@ export default function NavbarSnow() {
                 strokeLinecap="round"
               />
             ))}
-            {/* Icicle shading */}
+            {/* Drip shading: short soft curve, stops well above the
+                rounded bottom so it never reads as a spike */}
             {cap.icicles.map((ic) => (
               <path
                 key={ic.x}
-                d={`M${ic.x.toFixed(1)},27 L${ic.x.toFixed(1)},${(ic.tip - 2).toFixed(1)}`}
-                stroke="rgba(140,175,225,0.55)"
+                d={`M${(ic.x - 3).toFixed(1)},28.5 C${(ic.x - 2).toFixed(1)},30.5 ${(ic.x + 2).toFixed(1)},30.5 ${(ic.x + 3).toFixed(1)},28.5`}
+                stroke="rgba(140,175,225,0.45)"
                 strokeWidth="1.4"
                 strokeLinecap="round"
               />
