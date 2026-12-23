@@ -9,6 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
+const { parsePort, DEFAULT_PORT } = require("../utils/args");
 
 const HELP = `
 Usage: 9router setup [--force] [--port <n>]
@@ -20,13 +21,39 @@ Guided first-run setup: port + dashboard password, previewed before writing.
   9router setup --force       # overwrite an existing .env.local
 `;
 
-function ask(rl, question) {
-  return new Promise((resolve) => rl.question(question, (a) => resolve(a.trim())));
+// Line queue over one readline: piped stdin delivers every line at once,
+// and rl.question drops lines that arrive while no question is pending.
+function makeAsker(rl) {
+  const lines = [];
+  const waiters = [];
+  let closed = false;
+  rl.on("line", (line) => {
+    const w = waiters.shift();
+    if (w) w.resolve(line.trim());
+    else lines.push(line.trim());
+  });
+  rl.on("close", () => {
+    closed = true;
+    while (waiters.length) {
+      waiters.shift().reject(new Error("Setup aborted: input ended (EOF) before an answer was given. Nothing was written."));
+    }
+  });
+  return {
+    ask(question) {
+      process.stdout.write(question);
+      if (lines.length) return Promise.resolve(lines.shift());
+      if (closed) return Promise.reject(new Error("Setup aborted: input ended (EOF) before an answer was given. Nothing was written."));
+      return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
+    },
+  };
 }
 
 // Masked prompt: echoes '*' per keystroke (raw mode), restores on done.
-function askSecret(rl, question) {
-  return new Promise((resolve) => {
+function askSecret(rl, asker, question) {
+  // Piped stdin has no echo to mask — read a plain line through readline
+  // (the raw-mode path below would race readline's buffering and hang).
+  if (!process.stdin.isTTY) return asker.ask(question);
+  return new Promise((resolve, reject) => {
     const stdin = process.stdin;
     const stdout = process.stdout;
     stdout.write(question);
@@ -57,6 +84,14 @@ function askSecret(rl, question) {
         }
       }
     };
+    const onEnd = () => {
+      stdin.removeListener("data", onData);
+      if (stdin.isTTY) stdin.setRawMode(!!wasRaw);
+      reject(new Error("Setup aborted: input ended (EOF) before an answer was given. Nothing was written."));
+    };
+    stdin.once("end", onEnd);
+    const origResolve = resolve;
+    resolve = (v) => { stdin.removeListener("end", onEnd); origResolve(v); };
     stdin.on("data", onData);
     rl.pause();
   });
@@ -68,9 +103,7 @@ async function run(argv) {
     const a = argv[i];
     if (a === "--force") opts.force = true;
     else if (a === "--port") {
-      const v = Number(argv[++i]);
-      if (!Number.isFinite(v) || v <= 0) throw new Error("Invalid --port value");
-      opts.port = v;
+      opts.port = parsePort(argv[++i]);
     } else if (a === "-h" || a === "--help") { console.log(HELP); return 0; }
     else throw new Error(`Unknown option: ${a}`);
   }
@@ -82,15 +115,16 @@ async function run(argv) {
   }
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const asker = makeAsker(rl);
   console.log("\n9Router Pro setup — guided wizard (nothing is written until you confirm).\n");
   let port = opts.port;
   if (!port) {
-    const answer = await ask(rl, "Server port [3000]: ");
-    port = answer ? Number(answer) : 3000;
-    if (!Number.isFinite(port) || port <= 0) { rl.close(); throw new Error("Invalid port"); }
+    const answer = await asker.ask(`Server port [${DEFAULT_PORT}]: `);
+    try {
+      port = answer ? parsePort(answer, "port") : DEFAULT_PORT;
+    } catch (err) { rl.close(); throw err; }
   }
-  const password = await askSecret(rl, "Dashboard password (empty = keep the built-in default, change it later from the dashboard): ");
-  rl.close();
+  const password = await askSecret(rl, asker, "Dashboard password (empty = keep the built-in default, change it later from the dashboard): ");
 
   const lines = [`PORT=${port}`];
   if (password) lines.push(`INITIAL_PASSWORD=<your password, as typed>`);
@@ -102,9 +136,12 @@ async function run(argv) {
   console.log(content.trim());
   console.log("---");
 
-  const confirmRl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const confirm = await ask(confirmRl, "Write this file? [y/N]: ");
-  confirmRl.close();
+  let confirm;
+  try {
+    confirm = await asker.ask("Write this file? [y/N]: ");
+  } finally {
+    rl.close();
+  }
   if (confirm.toLowerCase() !== "y" && confirm.toLowerCase() !== "yes") {
     console.log("Aborted — nothing was written.");
     return 0;

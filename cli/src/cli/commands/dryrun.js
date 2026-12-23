@@ -12,8 +12,8 @@ Usage: 9router dry-run [tool…] [--url <server>] [--model <model>] [--json]
 
 Preview what '9router connect' would write, without writing anything.
 
-  9router dry-run claude --url http://localhost:3000
-  9router dry-run --url http://localhost:3000 --model my-combo
+  9router dry-run claude --url http://localhost:20127
+  9router dry-run --url http://localhost:20127 --model my-combo
 
 Tools: ${TOOL_IDS.join(", ")}, all
 `;

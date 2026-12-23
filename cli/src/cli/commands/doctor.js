@@ -15,6 +15,7 @@ const fs = require("fs");
 const net = require("net");
 const os = require("os");
 const path = require("path");
+const { parsePort } = require("../utils/args");
 
 const HELP = `
 Usage: 9router doctor [--port <n>] [--json]
@@ -23,7 +24,7 @@ Diagnose this machine's 9Router Pro setup. Read-only, no writes, no keys printed
 Checks: Node, package, data dir (+ writability), runtime dir, DB, env file,
 port, socket owner, pid, pid files, failed-bind marker, server health.
 
-  9router doctor               # defaults: port from PORT env or 3000
+  9router doctor               # defaults: port from PORT env or 20127
   9router doctor --port 20127  # check a different server port
   9router doctor --json        # machine-readable output
 
@@ -243,13 +244,11 @@ async function health(port) {
 }
 
 async function run(argv) {
-  const opts = { port: Number(process.env.PORT) || 3000, json: false };
+  const opts = { port: Number(process.env.PORT) || 20127, json: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--port") {
-      const v = Number(argv[++i]);
-      if (!Number.isFinite(v) || v <= 0) throw new Error("Invalid --port value");
-      opts.port = v;
+      opts.port = parsePort(argv[++i]);
     } else if (a === "--json") opts.json = true;
     else if (a === "-h" || a === "--help") { console.log(HELP); return 0; }
     else throw new Error(`Unknown option: ${a}`);

@@ -1,5 +1,5 @@
 const api = require("../api/client");
-const { confirm, pause, prompt } = require("../utils/input");
+const { confirm, pause, promptSecret } = require("../utils/input");
 const { showStatus } = require("../utils/display");
 const { showMenuWithBack } = require("../utils/menuHelper");
 
@@ -32,7 +32,7 @@ async function showSettingsMenu(breadcrumb = []) {
         lines.push(`  Endpoint: ${COLORS.green}${tunnel.publicUrl}/v1${COLORS.reset}`);
         lines.push(`  Tunnel:   ${COLORS.green}ON${COLORS.reset} ${COLORS.dim}(${tunnel.shortId})${COLORS.reset}`);
       } else {
-        lines.push(`  Endpoint: http://localhost:20127/v1`);
+        lines.push(`  Endpoint: http://localhost:${api.getConfig().port}/v1`);
         lines.push(`  Tunnel:   ${COLORS.red}OFF${COLORS.reset} ${COLORS.dim}(local only)${COLORS.reset}`);
       }
 
@@ -209,14 +209,14 @@ async function resetPassword() {
 }
 
 async function changePassword() {
-  const currentPassword = await prompt("Current password: ");
-  const newPassword = await prompt("New password (min 8 chars): ");
+  const currentPassword = await promptSecret("Current password: ");
+  const newPassword = await promptSecret("New password (min 8 chars): ");
   if (!newPassword || newPassword.length < 8) {
     showStatus("New password must be at least 8 characters.", "error");
     await pause();
     return;
   }
-  const confirmPassword = await prompt("Confirm new password: ");
+  const confirmPassword = await promptSecret("Confirm new password: ");
   if (newPassword !== confirmPassword) {
     showStatus("Passwords do not match.", "error");
     await pause();

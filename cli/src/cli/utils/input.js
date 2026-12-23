@@ -47,12 +47,60 @@ function suspendRawFor(fn) {
 }
 
 async function prompt(question) {
+  if (!process.stdin.isTTY && (process.stdin.readableEnded || process.stdin.destroyed)) {
+    process.stdout.write(question);
+    return "";
+  }
   return suspendRawFor(() => new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question(question, (answer) => {
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
       rl.close();
-      resolve((answer || "").trim());
-    });
+      resolve(value);
+    };
+    // EOF (Ctrl-D / closed pipe): resolve empty instead of leaving the
+    // promise pending forever — callers treat empty as cancel/back.
+    rl.on("close", () => finish(""));
+    rl.question(question, (answer) => finish((answer || "").trim()));
+  }));
+}
+
+// Masked secret prompt (passwords, API keys): echoes '*' per keystroke in
+// a TTY, never the secret itself. Piped stdin has no echo, so it reads a
+// plain line. EOF resolves empty (= cancel), like prompt().
+async function promptSecret(question) {
+  if (!process.stdin.isTTY) return prompt(question);
+  return suspendRawFor(() => new Promise((resolve) => {
+    const stdin = process.stdin;
+    const stdout = process.stdout;
+    stdout.write(question);
+    let value = "";
+    const wasRaw = stdin.isRaw;
+    stdin.setRawMode(true);
+    stdin.resume();
+    const finish = (v) => {
+      stdin.removeListener("data", onData);
+      stdin.removeListener("end", onEnd);
+      try { stdin.setRawMode(!!wasRaw); } catch {}
+      resolve(v);
+    };
+    const onEnd = () => { stdout.write("\n"); finish(""); };
+    const onData = (chunk) => {
+      for (const ch of chunk.toString("utf8")) {
+        if (ch === "\r" || ch === "\n") { stdout.write("\n"); finish(value); return; }
+        if (ch === "\u0003") { try { stdin.setRawMode(!!wasRaw); } catch {} process.exit(130); }
+        if (ch === "\u007f" || ch === "\b") {
+          if (value.length) { value = value.slice(0, -1); stdout.write("\b \b"); }
+        } else if (ch >= " ") {
+          value += ch;
+          stdout.write("*");
+        }
+      }
+    };
+    stdin.on("data", onData);
+    stdin.once("end", onEnd);
   }));
 }
 
@@ -61,6 +109,7 @@ async function select(question, options) {
   options.forEach((opt, i) => console.log(`  ${i + 1}. ${opt}`));
   while (true) {
     const answer = await prompt("\nSelect option (number): ");
+    if (answer === "") return -1;
     const num = parseInt(answer, 10);
     if (!isNaN(num) && num >= 1 && num <= options.length) return num - 1;
     console.log(`Invalid selection. Please enter a number between 1 and ${options.length}`);
@@ -72,7 +121,7 @@ async function confirm(question) {
     const answer = await prompt(`${question} (y/n): `);
     const lower = answer.toLowerCase();
     if (lower === "y" || lower === "yes") return true;
-    if (lower === "n" || lower === "no") return false;
+    if (lower === "n" || lower === "no" || lower === "") return false;
     console.log("Please answer 'y' or 'n'");
   }
 }
@@ -80,7 +129,10 @@ async function confirm(question) {
 async function pause(message = "Press Enter to continue...") {
   return suspendRawFor(() => new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question(message, () => { rl.close(); resolve(); });
+    let done = false;
+    const finish = () => { if (!done) { done = true; rl.close(); resolve(); } };
+    rl.on("close", finish);
+    rl.question(message, finish);
   }));
 }
 
@@ -148,6 +200,7 @@ async function selectMenu(title, items, defaultIndex = 0, subtitle = "", headerC
 
 module.exports = {
   prompt,
+  promptSecret,
   select,
   confirm,
   pause,

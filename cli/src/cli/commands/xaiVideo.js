@@ -12,6 +12,7 @@ const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const path = require("path");
+const { parsePort } = require("../utils/args");
 
 const DEFAULT_PORT = 20127;
 const DEFAULT_HOST = "127.0.0.1";
@@ -68,7 +69,7 @@ function parseArgs(argv) {
     else if (a === "--resolution") opts.resolution = next();
     else if (a === "--image") opts.image = next();
     else if (a === "--timeout") opts.timeoutSec = parseInt(next(), 10) || DEFAULT_TIMEOUT_SEC;
-    else if (a === "--port" || a === "-p") opts.port = parseInt(next(), 10) || DEFAULT_PORT;
+    else if (a === "--port" || a === "-p") opts.port = parsePort(next());
     else if (a === "--host" || a === "-H") opts.host = next() || DEFAULT_HOST;
     else if (a === "--api-key") opts.apiKey = next();
     else if (a === "--poll-interval-ms") opts.pollIntervalMs = parseInt(next(), 10) || DEFAULT_POLL_INTERVAL_MS;

@@ -1,5 +1,5 @@
 const api = require("../api/client");
-const { prompt, confirm, pause } = require("../utils/input");
+const { prompt, promptSecret, confirm, pause } = require("../utils/input");
 const { clearScreen, showStatus, showHeader } = require("../utils/display");
 const { formatDate, getRelativeTime } = require("../utils/format");
 const { showMenuWithBack } = require("../utils/menuHelper");
@@ -446,7 +446,7 @@ async function handleAddApiKeyConnection(providerId) {
     return;
   }
   
-  const apiKey = await prompt("API Key: ");
+  const apiKey = await promptSecret("API Key: ");
   if (!apiKey) {
     showStatus("Cancelled", "warning");
     await pause();
@@ -779,7 +779,7 @@ async function handleAddCustomNodeConnection(node) {
   const name = await prompt("Connection Name: ");
   if (!name) { showStatus("Cancelled", "warning"); await pause(); return; }
 
-  const apiKey = await prompt("API Key: ");
+  const apiKey = await promptSecret("API Key: ");
   if (!apiKey) { showStatus("Cancelled", "warning"); await pause(); return; }
 
   showStatus("Creating connection...", "info");

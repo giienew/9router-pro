@@ -1,4 +1,5 @@
-const { selectMenu } = require("./input");
+const { selectMenu, pause } = require("./input");
+const { showStatus } = require("./display");
 
 /**
  * Show a menu with back button at top and handle selection
@@ -67,10 +68,17 @@ async function showMenuWithBack(config) {
     const item = items[actionIndex];
     
     if (item && item.action) {
-      const shouldContinue = await item.action(refreshedData);
-      // If action returns false, exit menu
-      if (shouldContinue === false) {
-        return;
+      try {
+        const shouldContinue = await item.action(refreshedData);
+        // If action returns false, exit menu
+        if (shouldContinue === false) {
+          return;
+        }
+      } catch (err) {
+        // One failing action must not crash the whole CLI (and orphan
+        // the server it launched) — report and stay in the menu.
+        showStatus(`Failed: ${err?.message || err}`, "error");
+        await pause();
       }
     }
   }
@@ -136,7 +144,8 @@ async function showListMenu(config) {
 
     // Create action
     if (createAction && selected === 1) {
-      await createAction.action();
+      try { await createAction.action(); }
+      catch (err) { showStatus(`Failed: ${err?.message || err}`, "error"); await pause(); }
       continue;
     }
 
@@ -145,7 +154,8 @@ async function showListMenu(config) {
     const itemIndex = selected - offset;
     
     if (itemIndex >= 0 && itemIndex < items.length) {
-      await onSelect(items[itemIndex]);
+      try { await onSelect(items[itemIndex]); }
+      catch (err) { showStatus(`Failed: ${err?.message || err}`, "error"); await pause(); }
     }
   }
 }

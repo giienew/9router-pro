@@ -12,6 +12,8 @@ const os = require("os");
 const { waitServerReady, serverNotReadyLines, portFreeHintLines } = require("./src/cli/utils/readiness");
 const { killProcessOnPort, collectAppPids } = require("./src/cli/utils/portCleanup");
 const { createRestartBudget } = require("./src/cli/utils/restartBudget");
+const { compareVersions } = require("./src/cli/utils/version");
+const { parseLauncherArgs, DEFAULT_PORT, DEFAULT_HOST } = require("./src/cli/utils/args");
 
 // Native spinner - no external dependency
 function createSpinner(text) {
@@ -87,68 +89,22 @@ if (args[0] === "connect" || args[0] === "show" || args[0] === "doctor" || args[
   return;
 }
 
-// Self-heal SQLite runtime deps (sql.js + better-sqlite3) into ~/.9router/runtime
-// so the server can resolve them via NODE_PATH. Best-effort — sql.js is required,
-// better-sqlite3 is optional. Logs to stderr only on failure.
-try { ensureSqliteRuntime({ silent: true }); } catch {}
-
-// Self-heal tray runtime (systray for macOS/Linux only). Windows skipped.
-try { ensureTrayRuntime({ silent: true }); } catch {}
-
-// Configuration constants
-const APP_NAME = pkg.name; // Use from package.json
-const INSTALL_CMD_LATEST = `npm i -g ${APP_NAME}@latest --prefer-online`;
-
-const DEFAULT_PORT = 20127;
-const DEFAULT_HOST = "0.0.0.0";
-
-// First non-internal IPv4 — the address remote peers actually reach when bound to 0.0.0.0.
-function getLanIp() {
-  for (const ifaces of Object.values(os.networkInterfaces())) {
-    for (const i of ifaces || []) {
-      if (i.family === "IPv4" && !i.internal) return i.address;
-    }
-  }
-  return null;
+// Parse + validate launcher args BEFORE self-heal installs, process
+// cleanup, or server spawn: --help/--version must print instantly on a
+// fresh machine, and a typo must never kill the running instance.
+let port, host, noBrowser, skipUpdate, showLog, trayMode, helpRequested, versionRequested;
+try {
+  ({ port, host, noBrowser, skipUpdate, showLog, trayMode, help: helpRequested, version: versionRequested } = parseLauncherArgs(args));
+} catch (err) {
+  console.error(`❌ ${err.message}`);
+  console.error(`Run '${pkg.name} --help' for usage.`);
+  process.exit(2);
 }
+if (trayMode) process.env.TRAY_MODE = "1";
 
-// Local URL stays "localhost"; warn separately when bound to all interfaces (network-exposed).
-function getDisplayHost() {
-  return host === DEFAULT_HOST ? "localhost" : host;
-}
-const MAX_PORT_ATTEMPTS = 10;
-// Identifiers for killAllAppProcesses - only kill 9router specifically
-const PROCESS_IDENTIFIERS = [
-  '9router'  // Only package name - avoid killing other apps
-];
-
-// Parse arguments
-let port = DEFAULT_PORT;
-let host = DEFAULT_HOST;
-let noBrowser = false;
-let skipUpdate = false;
-let showLog = false;
-let trayMode = false;
-
-for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--port" || args[i] === "-p") {
-    port = parseInt(args[i + 1], 10) || DEFAULT_PORT;
-    i++;
-  } else if (args[i] === "--host" || args[i] === "-H") {
-    host = args[i + 1] || DEFAULT_HOST;
-    i++;
-  } else if (args[i] === "--no-browser" || args[i] === "-n") {
-    noBrowser = true;
-  } else if (args[i] === "--log" || args[i] === "-l") {
-    showLog = true;
-  } else if (args[i] === "--skip-update") {
-    skipUpdate = true;
-  } else if (args[i] === "--tray" || args[i] === "-t") {
-    trayMode = true;
-    process.env.TRAY_MODE = "1";
-  } else if (args[i] === "--help" || args[i] === "-h") {
-    console.log(`
-Usage: ${APP_NAME} [options]
+if (helpRequested) {
+  console.log(`
+Usage: ${pkg.name} [options]
 
 Options:
   -p, --port <port>   Port to run the server (default: ${DEFAULT_PORT})
@@ -170,14 +126,46 @@ Commands:
   dry-run --url <u>   Preview what 'connect' would write, without writing
   xai video --prompt "..." --output video.mp4
                       Generate a Grok Imagine video via the running gateway
-                      (see: ${APP_NAME} xai video --help)
+                      (see: ${pkg.name} xai video --help)
 `);
-    process.exit(0);
-  } else if (args[i] === "--version" || args[i] === "-v") {
-    console.log(pkg.version);
-    process.exit(0);
-  }
+  process.exit(0);
 }
+if (versionRequested) {
+  console.log(pkg.version);
+  process.exit(0);
+}
+
+// Self-heal SQLite runtime deps (sql.js + better-sqlite3) into ~/.9router/runtime
+// so the server can resolve them via NODE_PATH. Best-effort — sql.js is required,
+// better-sqlite3 is optional. Logs to stderr only on failure.
+try { ensureSqliteRuntime({ silent: true }); } catch {}
+
+// Self-heal tray runtime (systray for macOS/Linux only). Windows skipped.
+try { ensureTrayRuntime({ silent: true }); } catch {}
+
+// Configuration constants
+const APP_NAME = pkg.name; // Use from package.json
+const INSTALL_CMD_LATEST = `npm i -g ${APP_NAME}@latest --prefer-online`;
+
+// First non-internal IPv4 — the address remote peers actually reach when bound to 0.0.0.0.
+function getLanIp() {
+  for (const ifaces of Object.values(os.networkInterfaces())) {
+    for (const i of ifaces || []) {
+      if (i.family === "IPv4" && !i.internal) return i.address;
+    }
+  }
+  return null;
+}
+
+// Local URL stays "localhost"; warn separately when bound to all interfaces (network-exposed).
+function getDisplayHost() {
+  return host === DEFAULT_HOST ? "localhost" : host;
+}
+const MAX_PORT_ATTEMPTS = 10;
+// Identifiers for killAllAppProcesses - only kill 9router specifically
+const PROCESS_IDENTIFIERS = [
+  '9router'  // Only package name - avoid killing other apps
+];
 
 // Auto-relaunch after update: detached process has no TTY → fallback to tray
 if (skipUpdate && !trayMode && !process.stdin.isTTY) {
@@ -187,17 +175,6 @@ if (skipUpdate && !trayMode && !process.stdin.isTTY) {
 
 // Always use Node.js runtime with absolute path
 const RUNTIME = process.execPath;
-
-// Compare semver versions: returns 1 if a > b, -1 if a < b, 0 if equal
-function compareVersions(a, b) {
-  const partsA = a.split(".").map(Number);
-  const partsB = b.split(".").map(Number);
-  for (let i = 0; i < 3; i++) {
-    if (partsA[i] > partsB[i]) return 1;
-    if (partsA[i] < partsB[i]) return -1;
-  }
-  return 0;
-}
 
 // Get app data dir (matches app/src/lib/dataDir.js convention)
 function getAppDataDir() {
@@ -607,22 +584,17 @@ function startServer(updatePromise) {
     if (isCleaningUp) return;
     isCleaningUp = true;
     try {
-      // Kill tray if running
-      try {
-        const { killTray } = require("./src/cli/tray/tray");
-        killTray();
-      } catch (e) { }
-      // Kill MIT server (privileged process) via PID file
-      killProxyByPidFile();
-      // Kill cloudflared/tailscale via PID file (only this app's tunnel)
-      killTunnelByPidFile();
-      // Kill server process directly
-      if (server.pid) {
-        process.kill(server.pid, "SIGKILL");
-      }
-      // Also try to kill process group
-      process.kill(-server.pid, "SIGKILL");
+      const { killTray } = require("./src/cli/tray/tray");
+      killTray();
     } catch (e) { }
+    try { killProxyByPidFile(); } catch (e) { }
+    try { killTunnelByPidFile(); } catch (e) { }
+    if (server.pid) {
+      // Group first: custom-server forks next-server, and killing only
+      // the parent orphans next-server holding the port.
+      try { process.kill(-server.pid, "SIGKILL"); } catch (e) { }
+      try { process.kill(server.pid, "SIGKILL"); } catch (e) { }
+    }
   }
 
   // Suppress all errors during shutdown (systray lib throws JSON parse errors)
@@ -715,6 +687,7 @@ function startServer(updatePromise) {
     const latestVersion = await latestVersionPromise;
     // Start tray icon alongside TUI
     initTrayIcon();
+    if (!noBrowser) openBrowser(url);
 
     try {
       while (true) {

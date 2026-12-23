@@ -76,6 +76,10 @@ function configure(options = {}) {
   config = { ...config, ...options };
 }
 
+function getConfig() {
+  return { ...config };
+}
+
 /**
  * Make HTTP request to API
  * @param {string} method - HTTP method
@@ -174,7 +178,9 @@ function makeRequest(method, path, body = null) {
  * @returns {Promise<Object>} { success, data: { connections } }
  */
 async function getProviders() {
-  return makeRequest("GET", "/api/providers");
+  // ?lite=1: the server rejects the bare full dump (tens of thousands of
+  // rows); lite carries id/provider/name/email/testStatus the TUI needs.
+  return makeRequest("GET", "/api/providers?lite=1");
 }
 
 /**
@@ -508,6 +514,7 @@ async function disableTunnel() {
 
 module.exports = {
   configure,
+  getConfig,
   
   // Providers
   getProviders,
