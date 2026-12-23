@@ -7,6 +7,7 @@ import Link from "next/link";
 import PropTypes from "prop-types";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import HeaderMenu from "@/shared/components/HeaderMenu";
+import NavbarSnow from "@/shared/components/NavbarSnow";
 import { getNameFontStyle, DEFAULT_NAME } from "@/shared/constants/nameStyles";
 import { cn } from "@/shared/utils/cn";
 import { useHeaderSearchStore, isHeaderSearchPath } from "@/store/headerSearchStore";
@@ -353,6 +354,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
 
   return (
     <header className={`shrink-0 flex h-[68px] lg:h-[76px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-8 border-b border-border-subtle bg-surface/60 backdrop-blur-xl lg:bg-transparent lg:backdrop-blur-none z-20 ${navbarSnow ? "navbar-snow" : ""}`}>
+      {navbarSnow && <NavbarSnow />}
       {/* Mobile menu button */}
       <div className="flex items-center gap-2 lg:hidden shrink-0">
         {showMenuButton && (

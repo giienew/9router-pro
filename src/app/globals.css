@@ -1343,48 +1343,61 @@ html[data-accent="violet"] .overview-hero {
   background-image: linear-gradient(150deg, #7C3AED, #C026D3 55%, #4C1D95);
 }
 
-/* Temporary Christmas navbar snow (owner 2026-12-23): three small snow
-   piles resting on the navbar top edge — left corner, centre, right
-   corner — like snow settled on a button. Navbar only; the original
-   theme is untouched and the class is only added Dec 20-26 (Header.js),
-   so removing this block + that class restores the exact original. */
+/* Temporary Christmas navbar snow (owner 2026-12-23): three volumetric
+   snow piles resting on the navbar top edge (NavbarSnow.js SVG — crest
+   highlight, shaded belly, contact shadow), like snow settled on a
+   Christmas button. Navbar only; original theme untouched, rendered
+   Dec 20-26 only (Header.js), so removing this block + that component
+   restores the exact original. */
 .dashboard-shell header.navbar-snow {
   position: relative;
 }
-.dashboard-shell header.navbar-snow::before {
-  content: "";
+.navbar-snow-piles {
   position: absolute;
-  top: -10px;
-  left: 0;
-  right: 0;
-  height: 20px;
-  z-index: 5;
+  inset: 0;
+  z-index: 6;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 16px 8px at 40px 11px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
-    radial-gradient(ellipse 22px 10px at 58px 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
-    radial-gradient(ellipse 13px 7px at 76px 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
-    radial-gradient(ellipse 18px 8px at calc(50% - 26px) 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
-    radial-gradient(ellipse 28px 11px at 50% 11px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
-    radial-gradient(ellipse 16px 8px at calc(50% + 28px) 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
-    radial-gradient(ellipse 13px 7px at calc(100% - 76px) 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
-    radial-gradient(ellipse 22px 10px at calc(100% - 58px) 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
-    radial-gradient(ellipse 16px 8px at calc(100% - 40px) 11px, #ffffff 64%, rgba(255, 255, 255, 0) 65%);
-  filter: drop-shadow(0 1px 1px rgba(30, 41, 59, 0.22));
+}
+.navbar-snow-pile {
+  position: absolute;
+  top: -13px;
+  width: 104px;
+  height: 22px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgba(10, 18, 38, 0.28));
+}
+.navbar-snow-pile-left { left: 10px; }
+.navbar-snow-pile-centre {
+  left: 50%;
+  width: 122px;
+  height: 26px;
+  top: -15px;
+  transform: translateX(-50%);
+}
+.navbar-snow-pile-right { right: 10px; }
+@media (max-width: 640px) {
+  .navbar-snow-pile { width: 86px; height: 19px; top: -10px; }
+  .navbar-snow-pile-left { left: 4px; }
+  .navbar-snow-pile-centre { width: 100px; height: 22px; top: -12px; }
+  .navbar-snow-pile-right { right: 4px; }
 }
 
-/* Falling snow layer (see ChristmasSnow.js). Fixed, click-through,
-   above page content but below toasts/modals. */
+/* Falling snow (see ChristmasSnow.js), after the FreeFrontend "CSS
+   Snowfall Effect with Sass Generator": three flake sizes combining a
+   fall animation (chaotic vw drift + rotation) with a flicker opacity
+   animation. Fixed, click-through, above content, below toasts/modals.
+   Kept moderate so the dashboard never looks crowded. */
 .christmas-snow {
   position: fixed;
   inset: 0;
   z-index: 40;
   overflow: hidden;
   pointer-events: none;
+  contain: strict;
 }
 .christmas-flake {
   position: absolute;
-  top: -12px;
+  top: -14px;
   animation-name: christmas-snow-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
@@ -1395,19 +1408,26 @@ html[data-accent="violet"] .overview-hero {
   width: 100%;
   height: 100%;
   border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 0 4px rgba(255, 255, 255, 0.55);
-  animation-name: christmas-snow-sway;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #eef4ff 55%, rgba(203, 220, 248, 0.85) 100%);
+  box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
+  animation-name: christmas-snow-flicker;
   animation-timing-function: ease-in-out;
   animation-direction: alternate;
   animation-iteration-count: infinite;
 }
 @keyframes christmas-snow-fall {
-  to { transform: translateY(calc(100dvh + 24px)); }
+  0% { transform: translate3d(0, -4dvh, 0) rotate(0deg); }
+  25% { transform: translate3d(calc(var(--snow-drift, 2vw) * 0.45), 27dvh, 0) rotate(calc(var(--snow-spin, 120deg) * 0.3)); }
+  55% { transform: translate3d(calc(var(--snow-drift, 2vw) * -0.35), 58dvh, 0) rotate(calc(var(--snow-spin, 120deg) * 0.62)); }
+  100% { transform: translate3d(var(--snow-drift, 2vw), 106dvh, 0) rotate(var(--snow-spin, 120deg)); }
 }
-@keyframes christmas-snow-sway {
-  from { transform: translateX(-9px); }
-  to { transform: translateX(9px); }
+@keyframes christmas-snow-flicker {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+@media (max-width: 640px) {
+  /* Fewer flakes on phones — secukupnya, jangan ramai. */
+  .christmas-flake:nth-child(n + 31) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .christmas-snow { display: none; }
