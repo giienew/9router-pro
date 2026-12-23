@@ -227,6 +227,14 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   const [avatarPreview, setAvatarPreview] = useState(false);
   const [profileStats, setProfileStats] = useState(null);
   const profileRef = useRef(null);
+  // Temporary Christmas touch (owner 2026-12-23): small snow piles on the
+  // navbar top edge only, original theme untouched. Active Dec 20-26
+  // local time, then the navbar is exactly as before with no deploy.
+  const [navbarSnow, setNavbarSnow] = useState(false);
+  useEffect(() => {
+    const now = new Date();
+    setNavbarSnow(now.getMonth() === 11 && now.getDate() >= 20 && now.getDate() <= 26);
+  }, []);
 
   // 9Router Pro: personal display name where the theme/accent icon buttons
   // used to sit (those moved into the header menu). Accent-colored text in a
@@ -344,7 +352,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
   };
 
   return (
-    <header className="shrink-0 flex h-[68px] lg:h-[76px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-8 border-b border-border-subtle bg-surface/60 backdrop-blur-xl lg:bg-transparent lg:backdrop-blur-none z-20">
+    <header className={`shrink-0 flex h-[68px] lg:h-[76px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-8 border-b border-border-subtle bg-surface/60 backdrop-blur-xl lg:bg-transparent lg:backdrop-blur-none z-20 ${navbarSnow ? "navbar-snow" : ""}`}>
       {/* Mobile menu button */}
       <div className="flex items-center gap-2 lg:hidden shrink-0">
         {showMenuButton && (

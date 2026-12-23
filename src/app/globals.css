@@ -1342,3 +1342,73 @@ html[data-accent="violet"] progress::-moz-progress-bar {
 html[data-accent="violet"] .overview-hero {
   background-image: linear-gradient(150deg, #7C3AED, #C026D3 55%, #4C1D95);
 }
+
+/* Temporary Christmas navbar snow (owner 2026-12-23): three small snow
+   piles resting on the navbar top edge — left corner, centre, right
+   corner — like snow settled on a button. Navbar only; the original
+   theme is untouched and the class is only added Dec 20-26 (Header.js),
+   so removing this block + that class restores the exact original. */
+.dashboard-shell header.navbar-snow {
+  position: relative;
+}
+.dashboard-shell header.navbar-snow::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  height: 20px;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 16px 8px at 40px 11px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(ellipse 22px 10px at 58px 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(ellipse 13px 7px at 76px 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(ellipse 18px 8px at calc(50% - 26px) 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(ellipse 28px 11px at 50% 11px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(ellipse 16px 8px at calc(50% + 28px) 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(ellipse 13px 7px at calc(100% - 76px) 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(ellipse 22px 10px at calc(100% - 58px) 12px, #ffffff 64%, rgba(255, 255, 255, 0) 65%),
+    radial-gradient(ellipse 16px 8px at calc(100% - 40px) 11px, #ffffff 64%, rgba(255, 255, 255, 0) 65%);
+  filter: drop-shadow(0 1px 1px rgba(30, 41, 59, 0.22));
+}
+
+/* Falling snow layer (see ChristmasSnow.js). Fixed, click-through,
+   above page content but below toasts/modals. */
+.christmas-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+}
+.christmas-flake {
+  position: absolute;
+  top: -12px;
+  animation-name: christmas-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+.christmas-flake > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.55);
+  animation-name: christmas-snow-sway;
+  animation-timing-function: ease-in-out;
+  animation-direction: alternate;
+  animation-iteration-count: infinite;
+}
+@keyframes christmas-snow-fall {
+  to { transform: translateY(calc(100dvh + 24px)); }
+}
+@keyframes christmas-snow-sway {
+  from { transform: translateX(-9px); }
+  to { transform: translateX(9px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .christmas-snow { display: none; }
+}

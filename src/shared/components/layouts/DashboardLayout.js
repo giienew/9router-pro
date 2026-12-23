@@ -6,6 +6,7 @@ import { useNotificationStore } from "@/store/notificationStore";
 import Sidebar from "../Sidebar";
 import Header from "../Header";
 import WelcomeModal, { WELCOME_STORAGE_KEY } from "../WelcomeModal";
+import ChristmasSnow from "../ChristmasSnow";
 
 function getToastStyle(type) {
   if (type === "success") {
@@ -172,6 +173,7 @@ export default function DashboardLayout({ children }) {
           )}
         </div>
       </main>
+      <ChristmasSnow />
       <WelcomeModal isOpen={welcomeOpen} onClose={closeWelcome} />
     </div>
   );
