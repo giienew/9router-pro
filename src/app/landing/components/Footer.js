@@ -9,7 +9,7 @@ export default function Footer() {
           {/* Brand */}
           <div className="col-span-2 lg:col-span-2">
             <div className="flex items-center gap-3 mb-6">
-              <img src="/logo-pro-v4.png" alt="" width={32} height={32} className="size-8 rounded" />
+              <span className="xmas-logo"><img src="/logo-pro-v4.png" alt="" width={32} height={32} className="size-8 rounded" /></span>
               <span className="text-white text-lg font-bold">9Router Pro</span>
             </div>
             <p className="text-gray-400 text-sm max-w-xs mb-6">

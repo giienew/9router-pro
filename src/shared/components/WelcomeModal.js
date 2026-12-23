@@ -54,11 +54,11 @@ export default function WelcomeModal({ isOpen, onClose }) {
       >
         {/* Header — Pro logo + name */}
         <div className="flex flex-col items-center pt-7 pb-2 px-6 text-center">
-          <img
+          <span className="xmas-logo"><img
             src="/logo-pro-v4.png"
             alt="9Router Pro"
             className="size-16 rounded-2xl shadow-lg"
-          />
+          /></span>
           <h2 className="mt-3 text-xl font-bold text-text-main">
             9Router <span className="bg-gradient-to-r from-violet-500 to-pink-500 bg-clip-text text-transparent">Pro</span>
           </h2>

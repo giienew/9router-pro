@@ -14,7 +14,7 @@ export default function Navigation() {
           className="flex items-center gap-3 rounded-lg"
           aria-label="9Router Pro home"
         >
-          <img src="/logo-pro-v4.png" alt="" width={40} height={40} className="size-10 rounded" />
+          <span className="xmas-logo"><img src="/logo-pro-v4.png" alt="" width={40} height={40} className="size-10 rounded" /></span>
           <span className="text-white text-xl font-bold tracking-tight">9Router Pro</span>
         </a>
 
