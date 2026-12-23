@@ -1,88 +1,174 @@
 "use client";
 
-// Temporary Christmas snow piles on the navbar (owner 2026-12-23).
-// Three volumetric (3D-shaded) drifts resting ON the navbar top edge —
-// left, centre, right — like snow settled on a Christmas button: bright
-// crest highlight, blue-grey shaded belly, soft contact shadow where the
-// pile meets the pill, and a few sparkles. Rendered only Dec 20-26
-// (Header.js gates it); the original theme is untouched otherwise.
+import { useEffect, useRef, useState } from "react";
 
-function SnowPile({ className = "", flip = false }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 132 34"
-      className={className}
-      style={flip ? { transform: "scaleX(-1)" } : undefined}
-      fill="none"
-    >
-      <defs>
-        <linearGradient id="navbar-snow-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="42%" stopColor="#f2f7ff" />
-          <stop offset="78%" stopColor="#d7e5fa" />
-          <stop offset="100%" stopColor="#aec6ea" />
-        </linearGradient>
-        <radialGradient id="navbar-snow-crest" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-        </radialGradient>
-        <filter id="navbar-snow-soft" x="-20%" y="-60%" width="140%" height="220%">
-          <feGaussianBlur stdDeviation="2.2" />
-        </filter>
-      </defs>
+// Temporary Christmas snow cap on the navbar (owner 2026-12-23).
+// One continuous cap draped OVER the navbar top edge, like the snow
+// caps in the owner's reference: it follows the top edge, wraps the
+// rounded corners, and hangs down the front face with an irregular
+// underside and icicle drips — blue-grey shading on the underside,
+// white ridge highlight on top, contact shadow cast onto the pill.
+// NOT separate mounds sitting on top (those read as clouds).
+// The path is generated for the measured navbar width so icicles keep
+// their real proportions on phone and laptop alike. Rendered only
+// Dec 20-26 (Header.js gates it); the original theme is untouched.
 
-      {/* Contact shadow on the navbar surface */}
-      <ellipse cx="66" cy="29.5" rx="58" ry="4.2" fill="rgba(10,18,38,0.42)" filter="url(#navbar-snow-soft)" />
+const H = 42; // svg height; positioned top:-14px, so drips hang ~24px into the pill
 
-      {/* Drift body: irregular mounds, wavy settled base overlapping the edge */}
-      <path
-        d="M4 27
-           C2 21 8 18.5 14 19.5
-           C16 13 24 10.5 30 13.5
-           C34 6.5 44 4 51 8
-           C57 2.8 68 2.8 74 7.5
-           C82 4.5 92 7 95 12.5
-           C103 10 112 13 114 18
-           C121 17.5 128 20.5 128 25
-           C128 28.5 122 29.5 116 28.6
-           C110 30.4 102 29.8 97 28.4
-           C91 30.6 82 30.4 76 28.8
-           C69 30.8 60 30.6 54 29
-           C47 30.8 38 30.6 32 29
-           C25 30.6 16 30.2 11 28.8
-           C6.5 29.4 4.4 29 4 27 Z"
-        fill="url(#navbar-snow-body)"
-        stroke="rgba(139,171,221,0.55)"
-        strokeWidth="0.8"
-      />
+// Catmull-Rom -> cubic Bezier smoothing through points.
+function smooth(points) {
+  if (points.length < 3) return points.map((p) => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+  let d = "";
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)} `;
+  }
+  return d;
+}
 
-      {/* Shaded belly creases between mounds */}
-      <path d="M31 14.5 C33 18 33 21 31.5 24" stroke="rgba(148,180,226,0.5)" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M75 9 C77 13 77 17 75.5 21" stroke="rgba(148,180,226,0.45)" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M101 14 C103 17.5 103 20.5 101.5 23.5" stroke="rgba(148,180,226,0.4)" strokeWidth="1.4" strokeLinecap="round" />
+function buildCap(w) {
+  // Top edge: droops at the rounded corners, broad flat undulation
+  // along the top (no puffy bumps).
+  const top = [
+    [0, 21],
+    [10, 15],
+    [28, 11],
+  ];
+  const topSteps = Math.max(4, Math.round(w / 92));
+  for (let i = 1; i < topSteps; i++) {
+    const x = 28 + ((w - 56) * i) / topSteps;
+    top.push([x, 9.5 + 3.4 * Math.sin(i * 1.7 + 0.6)]);
+  }
+  top.push([w - 28, 11], [w - 10, 15], [w, 21]);
 
-      {/* Crest highlights */}
-      <ellipse cx="48" cy="8.5" rx="17" ry="4.6" fill="url(#navbar-snow-crest)" />
-      <ellipse cx="70" cy="6.8" rx="13" ry="3.8" fill="url(#navbar-snow-crest)" />
-      <ellipse cx="25" cy="14.5" rx="9" ry="3" fill="url(#navbar-snow-crest)" opacity="0.8" />
-      <ellipse cx="104" cy="15" rx="9" ry="3" fill="url(#navbar-snow-crest)" opacity="0.75" />
+  // Underside hanging on the front face: shallow scoops with icicle
+  // drips at irregular intervals.
+  const icicles = [0.13, 0.3, 0.47, 0.63, 0.79, 0.92]
+    .map((f, i) => ({ x: w * f, tip: 37 + ((i * 7) % 4) }))
+    .filter((ic) => ic.x > 44 && ic.x < w - 44);
+  const bottom = [];
+  for (let x = 16; x <= w - 16; x += 16) {
+    bottom.push([x, 28.5 + 2.1 * Math.sin(x * 0.045) + 1.3 * Math.sin(x * 0.013 + 2)]);
+  }
+  for (const ic of icicles) {
+    bottom.push([ic.x - 8, 28], [ic.x, ic.tip], [ic.x + 8, 28]);
+  }
+  bottom.sort((a, b) => a[0] - b[0]);
+  const bottomRtl = [...bottom].reverse();
 
-      {/* Sparkles */}
-      <path d="M58 5.2 l1.1 2.6 2.6 1.1 -2.6 1.1 -1.1 2.6 -1.1 -2.6 -2.6 -1.1 2.6 -1.1 Z" fill="#ffffff" opacity="0.95" />
-      <path d="M88 10.4 l0.8 1.9 1.9 0.8 -1.9 0.8 -0.8 1.9 -0.8 -1.9 -1.9 -0.8 1.9 -0.8 Z" fill="#ffffff" opacity="0.85" />
-      <circle cx="38" cy="11" r="1.15" fill="#ffffff" opacity="0.9" />
-      <circle cx="112" cy="19" r="1" fill="#ffffff" opacity="0.8" />
-    </svg>
-  );
+  const cap =
+    `M${top[0][0]},${top[0][1]} ${smooth(top)} ` +
+    `C${w + 1},27 ${w - 3},33 ${w - 9},35 ` + // right corner wrap + drip
+    `C${w - 13},32 ${w - 14},30 ${bottomRtl[0][0].toFixed(1)},${bottomRtl[0][1].toFixed(1)} ` +
+    `${smooth(bottomRtl)} ` +
+    `C14,30 13,32 9,35 C3,33 ${-1},27 0,21 Z`;
+
+  const topLine = `M${top[0][0]},${top[0][1] + 2} ${smooth(top.map(([x, y]) => [x, y + 2]))}`;
+  const bottomLine =
+    `M${bottom[0][0].toFixed(1)},${bottom[0][1].toFixed(1)} ${smooth(bottom)}`;
+  return { cap, topLine, bottomLine, icicles };
 }
 
 export default function NavbarSnow() {
+  const ref = useRef(null);
+  const [w, setW] = useState(0);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const update = () => setW(el.clientWidth);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const cap = w >= 220 ? buildCap(w) : null;
+
   return (
-    <div aria-hidden="true" className="navbar-snow-piles">
-      <SnowPile className="navbar-snow-pile navbar-snow-pile-left" />
-      <SnowPile className="navbar-snow-pile navbar-snow-pile-centre" />
-      <SnowPile className="navbar-snow-pile navbar-snow-pile-right" flip />
+    <div ref={ref} aria-hidden="true" className="navbar-snow-piles">
+      {cap && (
+        <svg
+          className="navbar-snow-cap"
+          viewBox={`0 0 ${w} ${H}`}
+          preserveAspectRatio="none"
+          fill="none"
+        >
+          <defs>
+            <linearGradient id="navbar-snowcap-body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="38%" stopColor="#f3f8ff" />
+              <stop offset="72%" stopColor="#d9e7fa" />
+              <stop offset="100%" stopColor="#a9c4e9" />
+            </linearGradient>
+            <clipPath id="navbar-snowcap-clip">
+              <path d={cap.cap} />
+            </clipPath>
+            <filter id="navbar-snowcap-soft" x="-5%" y="-40%" width="110%" height="180%">
+              <feGaussianBlur stdDeviation="1.6" />
+            </filter>
+          </defs>
+
+          <path
+            d={cap.cap}
+            fill="url(#navbar-snowcap-body)"
+            stroke="rgba(130,165,220,0.5)"
+            strokeWidth="0.7"
+          />
+          <g clipPath="url(#navbar-snowcap-clip)">
+            {/* Blue-grey underside shading along the hanging edge */}
+            <path
+              d={cap.bottomLine}
+              stroke="rgba(110,152,214,0.75)"
+              strokeWidth="7"
+              filter="url(#navbar-snowcap-soft)"
+            />
+            {/* White ridge highlight along the top */}
+            <path
+              d={cap.topLine}
+              stroke="rgba(255,255,255,0.95)"
+              strokeWidth="4"
+              filter="url(#navbar-snowcap-soft)"
+            />
+            {/* Belly creases */}
+            {[0.22, 0.55, 0.85].map((f) => (
+              <path
+                key={f}
+                d={`M${(w * f).toFixed(1)},15 C${(w * f + 5).toFixed(1)},19 ${(w * f + 5).toFixed(1)},22 ${(w * f).toFixed(1)},25`}
+                stroke="rgba(148,180,226,0.45)"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            ))}
+            {/* Icicle shading */}
+            {cap.icicles.map((ic) => (
+              <path
+                key={ic.x}
+                d={`M${ic.x.toFixed(1)},27 L${ic.x.toFixed(1)},${(ic.tip - 2).toFixed(1)}`}
+                stroke="rgba(140,175,225,0.55)"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            ))}
+            {/* Sparkles */}
+            {[0.18, 0.42, 0.68, 0.9].map((f, i) => (
+              <circle
+                key={f}
+                cx={(w * f).toFixed(1)}
+                cy={13 + (i % 2) * 4}
+                r="1.1"
+                fill="#ffffff"
+                opacity="0.9"
+              />
+            ))}
+          </g>
+        </svg>
+      )}
     </div>
   );
 }

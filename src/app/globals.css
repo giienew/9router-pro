@@ -1343,10 +1343,11 @@ html[data-accent="violet"] .overview-hero {
   background-image: linear-gradient(150deg, #7C3AED, #C026D3 55%, #4C1D95);
 }
 
-/* Temporary Christmas navbar snow (owner 2026-12-23): three volumetric
-   snow piles resting on the navbar top edge (NavbarSnow.js SVG — crest
-   highlight, shaded belly, contact shadow), like snow settled on a
-   Christmas button. Navbar only; original theme untouched, rendered
+/* Temporary Christmas navbar snow (owner 2026-12-23): one continuous
+   snow cap draped over the navbar top edge (NavbarSnow.js SVG — wraps
+   the rounded corners, hangs down the front face with icicle drips and
+   blue-grey underside shading), like the snow caps in the owner's
+   reference. Navbar only; original theme untouched, rendered
    Dec 20-26 only (Header.js), so removing this block + that component
    restores the exact original. */
 .dashboard-shell header.navbar-snow {
@@ -1358,28 +1359,16 @@ html[data-accent="violet"] .overview-hero {
   z-index: 6;
   pointer-events: none;
 }
-.navbar-snow-pile {
+.navbar-snow-cap {
   position: absolute;
-  top: -13px;
-  width: 104px;
-  height: 22px;
+  left: 0;
+  right: 0;
+  top: -14px;
+  width: 100%;
+  height: 42px;
+  display: block;
   overflow: visible;
-  filter: drop-shadow(0 2px 2px rgba(10, 18, 38, 0.28));
-}
-.navbar-snow-pile-left { left: 10px; }
-.navbar-snow-pile-centre {
-  left: 50%;
-  width: 122px;
-  height: 26px;
-  top: -15px;
-  transform: translateX(-50%);
-}
-.navbar-snow-pile-right { right: 10px; }
-@media (max-width: 640px) {
-  .navbar-snow-pile { width: 86px; height: 19px; top: -10px; }
-  .navbar-snow-pile-left { left: 4px; }
-  .navbar-snow-pile-centre { width: 100px; height: 22px; top: -12px; }
-  .navbar-snow-pile-right { right: 4px; }
+  filter: drop-shadow(0 3px 3px rgba(8, 15, 35, 0.35));
 }
 
 /* Falling snow (see ChristmasSnow.js), after the FreeFrontend "CSS
