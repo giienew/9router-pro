@@ -44,6 +44,7 @@ vi.mock("@/lib/localDb", () => ({
   applyVariantSampling: (body) => body,
   resolveBriefLevel: async () => null,
   recordRtkSavings: async () => {},
+  getKeyFold: async () => false,
   checkKeyQuota: async () => ({ blocked: false, used: 0, quota: { limit: 0, windowHours: 24 } }),
   getKeyLimits: async () => null,
   getKeyUsageInWindow: async () => 0,
