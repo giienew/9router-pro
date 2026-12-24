@@ -29,6 +29,13 @@ vi.mock("@/lib/localDb", () => ({
   deleteKeyIpPolicy: async () => {},
   normalizeIpEntry: (v) => v,
   getKeyFold: async () => false,
+  checkKeyModelQuota: async () => ({ blocked: false }),
+  getKeyModelQuotas: async () => null,
+  getAllKeyModelQuotas: async () => ({}),
+  setKeyModelQuotas: async () => null,
+  deleteKeyModelQuotas: async () => {},
+  cleanKeyModelQuotas: () => null,
+  getKeyModelQuotaUsage: async () => [],
   setKeyFold: async (_id, v) => v,
   deleteKeyFold: async () => {},
 }));
