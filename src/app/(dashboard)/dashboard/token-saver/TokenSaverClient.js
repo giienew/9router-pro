@@ -520,9 +520,13 @@ export default function TokenSaverClient() {
             onChange={() => handleRtkEnabled(!rtkEnabled)}
           />
         </div>
-                <div className="py-4 border-b border-border">
-          <p className="font-medium">Fold huge tool output <span className="text-xs font-normal text-text-muted">(per API key, opt-in)</span></p>
-          <p className="text-sm text-text-muted mt-1">Enable per key in Endpoint → Edit key → Fold. Digest keeps head/tail + error anchors. For lossless unfold, use <a href="https://github.com/GaryChen21/unbloat" target="_blank" rel="noreferrer" className="text-primary underline hover:opacity-80">unbloat</a> client-side in your agent.</p>
+        <div className="flex items-center justify-between py-4 border-b border-border gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">Fold — hemat token output gede</p>
+            <p className="text-sm text-text-muted mt-1">Log/tool di atas 12k jadi ringkasan. Error tetap kelihatan.</p>
+            <p className="text-xs text-text-muted mt-1">Cara pakai: Endpoint → Edit key → nyalakan Fold → Save. Key baru juga bisa langsung di Create key.</p>
+          </div>
+          <a href="/dashboard/endpoint" className="shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:opacity-80">Atur di Endpoint</a>
         </div>
 <div className="flex items-center justify-between py-4 gap-4 flex-wrap">
           <div className="min-w-0 flex-1">

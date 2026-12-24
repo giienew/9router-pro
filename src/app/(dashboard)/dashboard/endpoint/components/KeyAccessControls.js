@@ -119,7 +119,7 @@ export function KeyAccessSummary({ apiKey }) {
   const quotaOver = !!quota?.enabled && quotaUsed >= quota.limit;
   const limitsText = limitsSummary(limits);
   // Only active policies get a chip; nothing set = one quiet chip.
-  if (!access.restricted && !quota?.enabled && !limitsText) {
+  if (!access.restricted && !quota?.enabled && !limitsText && !apiKey.foldEnabled) {
     return <Chip icon="lock_open">All models · No limits</Chip>;
   }
   return (
@@ -133,12 +133,14 @@ export function KeyAccessSummary({ apiKey }) {
         </Chip>
       )}
       {limitsText && <Chip icon="speed" tone="active">{limitsText}</Chip>}
+      {!!apiKey.foldEnabled && <Chip icon="compress" tone="active">Fold on</Chip>}
     </>
   );
 }
 
 KeyAccessSummary.propTypes = {
   apiKey: PropTypes.shape({
+    foldEnabled: PropTypes.bool,
     access: PropTypes.shape({ restricted: PropTypes.bool, allow: PropTypes.arrayOf(PropTypes.string) }),
     quota: PropTypes.shape({ enabled: PropTypes.bool, limit: PropTypes.number, windowHours: PropTypes.number, costLimit: PropTypes.number, resetAt: PropTypes.string, absolute: PropTypes.bool }),
     quotaUsed: PropTypes.number,
@@ -498,9 +500,9 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
           {/* Fold (unbloat-inspired, opt-in per key, default off) */}
           <div className="mt-4 border-t border-border-subtle pt-4">
             <GroupLabel right={<Toggle size="sm" checked={!!apiKey.foldEnabled} onChange={(checked) => onDraftChange?.({ foldEnabled: checked })} />}>
-              Fold huge tool output
+              Fold — hemat token output gede
             </GroupLabel>
-            <p className="mt-1 text-xs text-text-muted">Tool results over 12k chars become a digest (head/tail + error anchors). More accurate than RTK, slightly less saving. Off by default.</p>
+            <p className="mt-1 text-xs text-text-muted">Log/tool di atas 12k jadi ringkasan. Error tetap kelihatan.</p>
           </div>
         </div>
       )}

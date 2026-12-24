@@ -42,6 +42,7 @@ export default function APIPageClient({ machineId }) {
     quotaWindow: 24,
     quotaCostLimit: "",
     expiresAt: "",
+    foldEnabled: false,
     limits: { scope: "key", rpm: "", tpm: "", rph: "", rpd: "", maxConcurrent: "" },
   });
   const [newKeyDraft, setNewKeyDraft] = useState(emptyKeyDraft);
@@ -763,6 +764,10 @@ export default function APIPageClient({ machineId }) {
                 ...(Number.isFinite(costLimit) && costLimit > 0 ? { costLimit } : {}),
               }))) failedSettings.push("Token quota");
             }
+          }
+          if (newKeyDraft.foldEnabled) {
+            const r = await fetch(`/api/keys/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ foldEnabled: true }) }).catch(() => null);
+            if (!r?.ok) failedSettings.push("Fold");
           }
           if (newKeyDraft.expiresAt) {
             if (!(await handleUpdateKeyExpiry(id, `${newKeyDraft.expiresAt}T23:59:59.999Z`))) failedSettings.push("Expiry");
@@ -1825,6 +1830,15 @@ export default function APIPageClient({ machineId }) {
               </div>
               </>
             )}
+
+            {/* Fold — same toggle as Edit key */}
+            <div className="mt-4 border-t border-border-subtle pt-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-text-main">Fold — hemat token output gede</span>
+                <Toggle size="sm" checked={newKeyDraft.foldEnabled} onChange={(checked) => setNewKeyDraft((d) => ({ ...d, foldEnabled: checked }))} />
+              </div>
+              <p className="mt-1 text-xs text-text-muted">Log/tool di atas 12k jadi ringkasan. Error tetap kelihatan.</p>
+            </div>
 
             {/* Expiry */}
             <div className="mt-4 border-t border-border-subtle pt-3">
