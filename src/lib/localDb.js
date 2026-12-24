@@ -35,6 +35,7 @@ export {
   resetKeyQuota, isLifetimeQuota,
   getKeyLimits, getAllKeyLimits, setKeyLimits, deleteKeyLimits, cleanKeyLimits,
   getKeyIpPolicy, getAllKeyIpPolicies, setKeyIpPolicy, deleteKeyIpPolicy, cleanKeyIpPolicy, keyIpVerdict, normalizeIpEntry,
+  getKeyFold, getAllKeyFolds, setKeyFold, deleteKeyFold,
   getMitmAlias, setMitmAliasAll,
   getPricing, getPricingForModel, updatePricing, resetPricing, resetAllPricing,
   exportDb, importDb,

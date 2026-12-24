@@ -806,6 +806,7 @@ export default function APIPageClient({ machineId }) {
       quota: key.quota || null,
       limits: key.limits || null,
       expiresAt: key.expiresAt || null,
+      foldEnabled: !!key.foldEnabled,
     });
   };
 
@@ -837,6 +838,7 @@ export default function APIPageClient({ machineId }) {
     if (JSON.stringify(editDraft.quota ?? null) !== JSON.stringify(editTarget.quota ?? null)) body.quota = editDraft.quota;
     if (JSON.stringify(editDraft.limits ?? null) !== JSON.stringify(editTarget.limits ?? null)) body.limits = editDraft.limits;
     if ((editDraft.expiresAt || null) !== (editTarget.expiresAt || null)) body.expiresAt = editDraft.expiresAt;
+    if (!!editDraft.foldEnabled !== !!editTarget.foldEnabled) body.foldEnabled = !!editDraft.foldEnabled;
     const custom = editDraft.customKey.trim();
     if (custom !== "") body.customKey = custom;
     if (!Object.keys(body).length) { closeEditModal(); return; }
@@ -1985,7 +1987,7 @@ export default function APIPageClient({ machineId }) {
               </div>
             </div>
             <KeyAccessControls
-              apiKey={{ ...editTarget, name: editDraft.name, access: editDraft.access, quota: editDraft.quota, limits: editDraft.limits, expiresAt: editDraft.expiresAt }}
+              apiKey={{ ...editTarget, name: editDraft.name, access: editDraft.access, quota: editDraft.quota, limits: editDraft.limits, expiresAt: editDraft.expiresAt, foldEnabled: editDraft.foldEnabled }}
               draft
               onDraftChange={(patch) => setEditDraft((d) => ({ ...d, ...patch }))}
             />

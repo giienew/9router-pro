@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, getAllKeyQuotas, getKeysUsageBatch, getAllKeyLimits, getKeyQuota, getKeyLimits, setKeyQuota, setKeyLimits, getAllKeyIpPolicies } from "@/lib/localDb";
+import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, getAllKeyQuotas, getKeysUsageBatch, getAllKeyLimits, getKeyQuota, getKeyLimits, setKeyQuota, setKeyLimits, getAllKeyIpPolicies, getAllKeyFolds } from "@/lib/localDb";
 import { getAdapter } from "@/lib/db/driver.js";
 import { recordQuotaPressure } from "@/lib/trustEvents.js";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
@@ -19,6 +19,7 @@ export async function GET() {
       const quotas = await getAllKeyQuotas();
       const allLimits = await getAllKeyLimits();
       const allIpPolicies = await getAllKeyIpPolicies();
+      const allFolds = await getAllKeyFolds();
       const dailyCaps = await getAllDailyCaps();
       // One usageHistory scan aggregates every key (quotaUsed / tpmUsed /
       // dailySpentUsd / lastUsedAt / lastIp) — the old per-key loop ran a
@@ -56,6 +57,7 @@ export async function GET() {
         key.dailyCapUsd = dailyCaps[key.id] ?? null;
         key.dailySpentUsd = key.dailyCapUsd ? Math.round(u.dailySpentUsd * 100) / 100 : 0;
         key.ipPolicy = allIpPolicies[key.id] || null;
+        key.foldEnabled = !!allFolds[key.id];
         key.lastUsedAt = u.lastUsedAt;
         key.lastIp = u.lastIp;
       }

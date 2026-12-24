@@ -273,7 +273,7 @@ We benchmarked Pro against [9router-go](https://github.com/luqman-v1/9router-go)
 
 - **Stack** — Next.js 16 / React 19, one app, one SQLite file, optional Go sidecar.
 - **API** — OpenAI-compatible `/v1/chat/completions` and `/v1/models`, plus dashboard `/api` routes.
-- **Token saving** — RTK and Headroom token savers built in, plus snapshot-cached injection resolution on the hot path.
+- **Token saving** — RTK and Headroom token savers built in, plus per-key opt-in **Fold** for huge tool results (digest concept inspired by [unbloat](https://github.com/GaryChen21/unbloat), MIT) and snapshot-cached injection resolution on the hot path.
 - **Release discipline** — every release is deployed and checked live before it ships; update notifications follow this repo's releases.
 
 ---

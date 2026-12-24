@@ -495,6 +495,13 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
               )}
             </div>
           </div>
+          {/* Fold (unbloat-inspired, opt-in per key, default off) */}
+          <div className="mt-4 border-t border-border-subtle pt-4">
+            <GroupLabel right={<Toggle size="sm" checked={!!apiKey.foldEnabled} onChange={(checked) => onDraftChange?.({ foldEnabled: checked })} />}>
+              Fold huge tool output
+            </GroupLabel>
+            <p className="mt-1 text-xs text-text-muted">Tool results over 12k chars become a digest (head/tail + error anchors). More accurate than RTK, slightly less saving. Off by default.</p>
+          </div>
         </div>
       )}
 
@@ -520,6 +527,7 @@ KeyAccessControls.propTypes = {
     id: PropTypes.string.isRequired,
     name: PropTypes.string,
     expiresAt: PropTypes.string,
+    foldEnabled: PropTypes.bool,
     access: PropTypes.shape({ restricted: PropTypes.bool, allow: PropTypes.arrayOf(PropTypes.string) }),
     quota: PropTypes.shape({ enabled: PropTypes.bool, limit: PropTypes.number, windowHours: PropTypes.number, costLimit: PropTypes.number, resetAt: PropTypes.string, absolute: PropTypes.bool }),
     quotaUsed: PropTypes.number,

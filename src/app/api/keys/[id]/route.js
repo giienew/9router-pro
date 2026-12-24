@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { deleteApiKey, getApiKeyById, getApiKeyByKey, getApiKeys, updateApiKey, getKeyQuota, setKeyQuota, deleteKeyQuota, getKeyUsageInWindow, getKeyRequestsToday, getKeyLimits, setKeyLimits, deleteKeyLimits, getKeyIpPolicy, setKeyIpPolicy, deleteKeyIpPolicy, normalizeIpEntry } from "@/lib/localDb";
+import { deleteApiKey, getApiKeyById, getApiKeyByKey, getApiKeys, updateApiKey, getKeyQuota, setKeyQuota, deleteKeyQuota, getKeyUsageInWindow, getKeyRequestsToday, getKeyLimits, setKeyLimits, deleteKeyLimits, getKeyIpPolicy, setKeyIpPolicy, deleteKeyIpPolicy, normalizeIpEntry, getKeyFold, setKeyFold, deleteKeyFold } from "@/lib/localDb";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { generateApiKeyWithMachine, prefixOfStandardKey, validateCustomKey } from "@/shared/utils/apiKey";
@@ -23,6 +23,7 @@ export async function GET(request, { params }) {
     // the note in ../route.js); quota enforcement uses the presented key
     // and is unaffected.
     key.ipPolicy = await getKeyIpPolicy(id);
+    key.foldEnabled = await getKeyFold(id);
     const savedLimits = await getKeyLimits(id);
     key.limitsUsage = {
       ...getKeyLimitUsage(id),
@@ -41,7 +42,7 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { isActive, access, quota, limits, ipPolicy, expiresAt, name, regenerate, customKey } = body;
+    const { isActive, access, quota, limits, ipPolicy, foldEnabled, expiresAt, name, regenerate, customKey } = body;
 
     const existing = await getApiKeyById(id);
     if (!existing) {
@@ -166,6 +167,7 @@ export async function PUT(request, { params }) {
     } else {
       updated.ipPolicy = await getKeyIpPolicy(id);
     }
+    updated.foldEnabled = foldEnabled !== undefined ? await setKeyFold(id, foldEnabled === true) : await getKeyFold(id);
     updated.limitsUsage = {
       ...getKeyLimitUsage(id),
       tpmUsed: savedLimits?.tpm ? await getKeyUsageInWindow(updated.key, 1 / 60) : 0,

@@ -13,7 +13,7 @@ import { getAppVersion } from "./version.js";
 // older backup never wipes newer data (prompt injections, quotas, brief
 // modes) it knows nothing of. tokenSaverStats is statistics rather than
 // configuration, but it rides along so a restore keeps the savings history.
-const EXTRA_KV_SCOPES = ["promptInjections", "promptPresets", "keyQuotas", "keyLimits", "keyIpPolicy", "disabledModels", "briefMode", "tokenSaverStats", "promptInjectStats"];
+const EXTRA_KV_SCOPES = ["promptInjections", "promptPresets", "keyQuotas", "keyLimits", "keyIpPolicy", "keyFold", "disabledModels", "briefMode", "tokenSaverStats", "promptInjectStats"];
 
 // Which backup section group each KV scope belongs to (selective backup).
 const KV_SCOPE_GROUPS = {
@@ -22,6 +22,7 @@ const KV_SCOPE_GROUPS = {
   keyQuotas: "apiKeys",
   keyLimits: "apiKeys",
   keyIpPolicy: "apiKeys",
+  keyFold: "apiKeys",
   disabledModels: "settings",
   briefMode: "settings",
   tokenSaverStats: "settings",
@@ -110,6 +111,7 @@ export {
   getKeyIpPolicy, getAllKeyIpPolicies, setKeyIpPolicy, deleteKeyIpPolicy,
   cleanKeyIpPolicy, keyIpVerdict, normalizeIpEntry,
 } from "./repos/keyIpPolicyRepo.js";
+export { getKeyFold, getAllKeyFolds, setKeyFold, deleteKeyFold } from "./repos/keyFoldRepo.js";
 
 // Brief Mode (Pro) + Token Saver savings stats (Pro)
 export {

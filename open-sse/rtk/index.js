@@ -3,6 +3,7 @@
 import { RAW_CAP, MIN_COMPRESS_SIZE, NORMALIZE_MIN_CHARS } from "./constants.js";
 import { autoDetectFilter } from "./autodetect.js";
 import { safeApply } from "./applyFilter.js";
+import { foldText } from "./fold.js";
 
 // Upstream normalize stage: remove bytes that were never displayed (ANSI
 // styling, \r progress redraws, trailing blanks). Every transform is inert.
@@ -60,13 +61,13 @@ function buildToolNameMap(items) {
 }
 
 // Compress tool_result content in-place. Returns stats or null if disabled/failed.
-export function compressMessages(body, enabled) {
+export function compressMessages(body, enabled, opts = {}) {
   if (!enabled) return null;
   if (!body) return null;
 
   // Kiro format: conversationState.history + conversationState.currentMessage
   if (body.conversationState) {
-    return compressKiroFormat(body, enabled);
+    return compressKiroFormat(body, enabled, opts);
   }
 
   // Support both OpenAI/Claude "messages" and OpenAI Responses "input"
@@ -86,12 +87,12 @@ export function compressMessages(body, enabled) {
       if (msg.type === "function_call_output") {
         const toolName = toolNames.get(msg.call_id);
         if (typeof msg.output === "string") {
-          msg.output = compressText(msg.output, stats, "openai-responses-string", toolName);
+          msg.output = compressText(opts, msg.output, stats, "openai-responses-string", toolName);
         } else if (Array.isArray(msg.output)) {
           for (let k = 0; k < msg.output.length; k++) {
             const part = msg.output[k];
             if (part && part.type === "input_text" && typeof part.text === "string") {
-              part.text = compressText(part.text, stats, "openai-responses-array", toolName);
+              part.text = compressText(opts, part.text, stats, "openai-responses-array", toolName);
             }
           }
         }
@@ -100,7 +101,7 @@ export function compressMessages(body, enabled) {
 
       // Shape 1: OpenAI tool message — { role:"tool", content: "string" }
       if (msg.role === "tool" && typeof msg.content === "string") {
-        msg.content = compressText(msg.content, stats, "openai-tool", toolNames.get(msg.tool_call_id));
+        msg.content = compressText(opts, msg.content, stats, "openai-tool", toolNames.get(msg.tool_call_id));
         continue;
       }
 
@@ -112,7 +113,7 @@ export function compressMessages(body, enabled) {
         for (let k = 0; k < msg.content.length; k++) {
           const part = msg.content[k];
           if (part && part.type === "text" && typeof part.text === "string") {
-            part.text = compressText(part.text, stats, "openai-tool-array", toolName);
+            part.text = compressText(opts, part.text, stats, "openai-tool-array", toolName);
           }
         }
         continue;
@@ -127,13 +128,13 @@ export function compressMessages(body, enabled) {
         const toolName = toolNames.get(block.tool_use_id);
         if (typeof block.content === "string") {
           // Shape 2: claude string form
-          block.content = compressText(block.content, stats, "claude-string", toolName);
+          block.content = compressText(opts, block.content, stats, "claude-string", toolName);
         } else if (Array.isArray(block.content)) {
           // Shape 3: claude array form — compress each text part
           for (let k = 0; k < block.content.length; k++) {
             const part = block.content[k];
             if (part && part.type === "text" && typeof part.text === "string") {
-              part.text = compressText(part.text, stats, "claude-array", toolName);
+              part.text = compressText(opts, part.text, stats, "claude-array", toolName);
             }
           }
         }
@@ -147,7 +148,7 @@ export function compressMessages(body, enabled) {
 }
 
 // Compress Kiro format: conversationState.history[].userInputMessage.userInputMessageContext.toolResults[].content[].text
-function compressKiroFormat(body, enabled) {
+function compressKiroFormat(body, enabled, opts = {}) {
   const stats = { bytesBefore: 0, bytesAfter: 0, hits: [] };
   try {
     const state = body.conversationState;
@@ -166,7 +167,7 @@ function compressKiroFormat(body, enabled) {
         const toolName = toolNames.get(tr.toolUseId);
         for (const part of tr.content) {
           if (part && typeof part.text === "string") {
-            part.text = compressText(part.text, stats, "kiro-tool-result", toolName);
+            part.text = compressText(opts, part.text, stats, "kiro-tool-result", toolName);
           }
         }
       }
@@ -190,7 +191,7 @@ function buildKiroToolNameMap(messages) {
   return map;
 }
 
-function compressText(text, stats, shape, toolName) {
+function compressText(opts, text, stats, shape, toolName) {
   const bytesIn = text.length;
   stats.bytesBefore += bytesIn;
 
@@ -203,6 +204,17 @@ function compressText(text, stats, shape, toolName) {
   if (isReadTool(toolName)) {
     stats.bytesAfter += bytesIn;
     return text;
+  }
+
+  // Fold (opt-in per key): huge non-Read results become a deterministic
+  // digest instead of an RTK filter. Falls through to RTK when no digest.
+  if (opts.fold) {
+    const folded = foldText(text);
+    if (folded) {
+      stats.bytesAfter += folded.length;
+      stats.hits.push({ shape, filter: "fold", saved: bytesIn - folded.length });
+      return folded;
+    }
   }
 
   // Normalise only when the tool is known and is not a Read; an unknown tool
