@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { deleteApiKey, getApiKeyById, getApiKeyByKey, getApiKeys, updateApiKey, getKeyQuota, setKeyQuota, deleteKeyQuota, getKeyUsageInWindow, getKeyRequestsToday, getKeyLimits, setKeyLimits, deleteKeyLimits, getKeyIpPolicy, setKeyIpPolicy, deleteKeyIpPolicy, normalizeIpEntry, getKeyFold, setKeyFold, deleteKeyFold } from "@/lib/localDb";
+import { deleteApiKey, getApiKeyById, getApiKeyByKey, getApiKeys, updateApiKey, getKeyQuota, setKeyQuota, deleteKeyQuota, getKeyUsageInWindow, getKeyRequestsToday, getKeyLimits, setKeyLimits, deleteKeyLimits, getKeyIpPolicy, setKeyIpPolicy, deleteKeyIpPolicy, normalizeIpEntry, getKeyFold, setKeyFold, deleteKeyFold, getKeyModelQuotas, setKeyModelQuotas, deleteKeyModelQuotas, cleanKeyModelQuotas, getKeyModelQuotaUsage } from "@/lib/localDb";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { generateApiKeyWithMachine, prefixOfStandardKey, validateCustomKey } from "@/shared/utils/apiKey";
@@ -24,6 +24,8 @@ export async function GET(request, { params }) {
     // and is unaffected.
     key.ipPolicy = await getKeyIpPolicy(id);
     key.foldEnabled = await getKeyFold(id);
+    const mq = await getKeyModelQuotas(id);
+    key.modelQuotas = mq ? await getKeyModelQuotaUsage(key.key, mq) : null;
     const savedLimits = await getKeyLimits(id);
     key.limitsUsage = {
       ...getKeyLimitUsage(id),
@@ -42,7 +44,7 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { isActive, access, quota, limits, ipPolicy, foldEnabled, expiresAt, name, regenerate, customKey } = body;
+    const { isActive, access, quota, limits, ipPolicy, foldEnabled, modelQuotas, expiresAt, name, regenerate, customKey } = body;
 
     const existing = await getApiKeyById(id);
     if (!existing) {
@@ -67,6 +69,9 @@ export async function PUT(request, { params }) {
       }
     }
 
+    if (modelQuotas !== undefined && modelQuotas !== null && !cleanKeyModelQuotas(modelQuotas)) {
+      return NextResponse.json({ error: "modelQuotas must be [{ model, limit, windowHours }] or null" }, { status: 400 });
+    }
     const updateData = {};
     // opt10: only fields actually present are touched — undefined leaves the
     // stored value alone, so the older access/quota/limits/expiry/isActive
@@ -168,6 +173,8 @@ export async function PUT(request, { params }) {
       updated.ipPolicy = await getKeyIpPolicy(id);
     }
     updated.foldEnabled = foldEnabled !== undefined ? await setKeyFold(id, foldEnabled === true) : await getKeyFold(id);
+    const savedModelQuotas = modelQuotas !== undefined ? await setKeyModelQuotas(id, modelQuotas) : await getKeyModelQuotas(id);
+    updated.modelQuotas = savedModelQuotas ? await getKeyModelQuotaUsage(updated.key, savedModelQuotas) : null;
     updated.limitsUsage = {
       ...getKeyLimitUsage(id),
       tpmUsed: savedLimits?.tpm ? await getKeyUsageInWindow(updated.key, 1 / 60) : 0,
@@ -207,6 +214,8 @@ export async function DELETE(request, { params }) {
     await deleteKeyQuota(id).catch(() => {});
     await deleteKeyLimits(id).catch(() => {});
     await deleteKeyIpPolicy(id).catch(() => {});
+    await deleteKeyFold(id).catch(() => {});
+    await deleteKeyModelQuotas(id).catch(() => {});
     const { deleteDailyCap } = await import("@/lib/dailySpendCap.js");
     await deleteDailyCap(id).catch(() => {});
 

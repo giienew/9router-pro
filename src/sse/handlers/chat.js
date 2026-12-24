@@ -10,7 +10,7 @@ import {
 import { handleAntigravityQuotaError, clearAntigravityStrikes } from "../services/antigravityQuota.js";
 import { resolveComboMemberAttemptCap } from "../services/memberFailover.js";
 import { dispatchCombo, createVariantHelpers, withBreakerSuccess } from "../services/comboDispatch.js";
-import { getSettings, getApiKeyByKey, resolvePromptInjectionMeta, resolveVariantSampling, applyVariantSampling, resolveBriefLevel, recordRtkSavings, getKeyFold, getInjectVariants, getProviderConnections, recordPromptInjectFire, classifyInjectStack, getInjectKeyModelPrompts, getComboByName, cleanEntry } from "@/lib/localDb";
+import { getSettings, getApiKeyByKey, resolvePromptInjectionMeta, resolveVariantSampling, applyVariantSampling, resolveBriefLevel, recordRtkSavings, getKeyFold, getInjectVariants, getProviderConnections, recordPromptInjectFire, classifyInjectStack, getInjectKeyModelPrompts, getComboByName, cleanEntry, checkKeyModelQuota } from "@/lib/localDb";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
 import { parseAutoTarget, buildAutoCandidates, getLatencyByProviderCached, AUTO_EXPLORATION_SHARE } from "../services/autoRouting.js";
 import { getModelInfo, getComboModels, parseModel } from "../services/model.js";
@@ -397,6 +397,26 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       provider,
       model,
     );
+  }
+
+  // Per-key per-model token quota: e.g. gemini 1M and savant 500k on
+  // one buyer key. 429 here is a combo fallback signal, so an exhausted
+  // member is skipped for the next member; solo gets a clean 429.
+  if (apiKey) {
+    const keyRecord = await getApiKeyByKey(apiKey).catch(() => null);
+    if (keyRecord) {
+      const verdict = await checkKeyModelQuota(keyRecord.id, apiKey, provider, model, requestedModel || injectModelName || modelStr);
+      if (verdict.blocked) {
+        const q = verdict.quota;
+        log.warn("QUOTA", `Key "${keyRecord.name}" over model quota ${q.model} (${verdict.used}/${q.limit})`);
+        return unavailableResponse(
+          HTTP_STATUS.RATE_LIMITED,
+          `API key model quota exceeded for ${q.model} (${verdict.used}/${q.limit} tokens${q.windowHours ? ` in the last ${q.windowHours}h` : ""})`,
+          q.windowHours ? new Date(Date.now() + q.windowHours * 3600 * 1000).toISOString() : new Date(Date.now() + 3600 * 1000).toISOString(),
+          "model quota exhausted",
+        );
+      }
+    }
   }
 
   // Per-model rate limit (pro.29 item D): custom providers only.

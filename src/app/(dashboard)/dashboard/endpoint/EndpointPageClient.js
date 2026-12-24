@@ -21,7 +21,7 @@ import { useNotificationStore } from "@/store/notificationStore";
 import EndpointRow from "./components/EndpointRow";
 import StatusAlert from "./components/StatusAlert";
 import SecurityWarning from "./components/SecurityWarning";
-import KeyAccessControls, { KeyAccessSummary, LimitScopePicker } from "./components/KeyAccessControls";
+import KeyAccessControls, { KeyAccessSummary, LimitScopePicker, ModelQuotaRows } from "./components/KeyAccessControls";
 
 export default function APIPageClient({ machineId }) {
   const [keys, setKeys] = useState([]);
@@ -43,6 +43,7 @@ export default function APIPageClient({ machineId }) {
     quotaCostLimit: "",
     expiresAt: "",
     foldEnabled: false,
+    modelQuotas: [],
     limits: { scope: "key", rpm: "", tpm: "", rph: "", rpd: "", maxConcurrent: "" },
   });
   const [newKeyDraft, setNewKeyDraft] = useState(emptyKeyDraft);
@@ -735,6 +736,9 @@ export default function APIPageClient({ machineId }) {
       const limit = parseInt(newKeyDraft.quotaLimit, 10);
       if (!Number.isFinite(limit) || limit <= 0) { notify.error("Token quota limit must be filled with a positive number."); return; }
     }
+    if ((newKeyDraft.modelQuotas || []).some((r) => !String(r.model || "").trim() || !(Number(r.limit) > 0))) {
+      notify.error("Limit per model: isi nama model dan limit token positif, atau hapus barisnya."); return;
+    }
 
     try {
       const customKeyValue = (newKeyDraft.customKey || "").trim();
@@ -764,6 +768,10 @@ export default function APIPageClient({ machineId }) {
                 ...(Number.isFinite(costLimit) && costLimit > 0 ? { costLimit } : {}),
               }))) failedSettings.push("Token quota");
             }
+          }
+          if (newKeyDraft.modelQuotas?.length) {
+            const r = await fetch(`/api/keys/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ modelQuotas: newKeyDraft.modelQuotas }) }).catch(() => null);
+            if (!r?.ok) failedSettings.push("Limit per model");
           }
           if (newKeyDraft.foldEnabled) {
             const r = await fetch(`/api/keys/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ foldEnabled: true }) }).catch(() => null);
@@ -812,6 +820,7 @@ export default function APIPageClient({ machineId }) {
       limits: key.limits || null,
       expiresAt: key.expiresAt || null,
       foldEnabled: !!key.foldEnabled,
+      modelQuotas: key.modelQuotas || null,
     });
   };
 
@@ -836,6 +845,9 @@ export default function APIPageClient({ machineId }) {
     if (!editTarget || !editDraft) return;
     const trimmedName = editDraft.name.trim();
     if (!trimmedName) { notify.error("Nama key tidak boleh kosong"); return; }
+    if ((editDraft.modelQuotas || []).some((r) => !String(r.model || "").trim() || !(Number(r.limit) > 0))) {
+      notify.error("Limit per model: isi nama model dan limit token positif, atau hapus barisnya."); return;
+    }
     const normAccess = (a) => a || { restricted: false, allow: [] };
     const body = {};
     if (trimmedName !== editTarget.name) body.name = trimmedName;
@@ -844,6 +856,8 @@ export default function APIPageClient({ machineId }) {
     if (JSON.stringify(editDraft.limits ?? null) !== JSON.stringify(editTarget.limits ?? null)) body.limits = editDraft.limits;
     if ((editDraft.expiresAt || null) !== (editTarget.expiresAt || null)) body.expiresAt = editDraft.expiresAt;
     if (!!editDraft.foldEnabled !== !!editTarget.foldEnabled) body.foldEnabled = !!editDraft.foldEnabled;
+    const stripUsed = (rows) => (rows || []).map(({ used, ...r }) => r);
+    if (JSON.stringify(stripUsed(editDraft.modelQuotas)) !== JSON.stringify(stripUsed(editTarget.modelQuotas))) body.modelQuotas = editDraft.modelQuotas?.length ? stripUsed(editDraft.modelQuotas) : null;
     const custom = editDraft.customKey.trim();
     if (custom !== "") body.customKey = custom;
     if (!Object.keys(body).length) { closeEditModal(); return; }
@@ -1831,6 +1845,12 @@ export default function APIPageClient({ machineId }) {
               </>
             )}
 
+            {/* Limit per model — same rows as Edit key */}
+            <div className="mt-4 border-t border-border-subtle pt-3">
+              <span className="text-sm text-text-main">Limit per model</span>
+              <ModelQuotaRows value={newKeyDraft.modelQuotas} onChange={(rows) => setNewKeyDraft((d) => ({ ...d, modelQuotas: rows }))} />
+            </div>
+
             {/* Fold — same toggle as Edit key */}
             <div className="mt-4 border-t border-border-subtle pt-3">
               <div className="flex items-center justify-between gap-3">
@@ -2001,7 +2021,7 @@ export default function APIPageClient({ machineId }) {
               </div>
             </div>
             <KeyAccessControls
-              apiKey={{ ...editTarget, name: editDraft.name, access: editDraft.access, quota: editDraft.quota, limits: editDraft.limits, expiresAt: editDraft.expiresAt, foldEnabled: editDraft.foldEnabled }}
+              apiKey={{ ...editTarget, name: editDraft.name, access: editDraft.access, quota: editDraft.quota, limits: editDraft.limits, expiresAt: editDraft.expiresAt, foldEnabled: editDraft.foldEnabled, modelQuotas: editDraft.modelQuotas }}
               draft
               onDraftChange={(patch) => setEditDraft((d) => ({ ...d, ...patch }))}
             />

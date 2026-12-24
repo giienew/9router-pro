@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, getAllKeyQuotas, getKeysUsageBatch, getAllKeyLimits, getKeyQuota, getKeyLimits, setKeyQuota, setKeyLimits, getAllKeyIpPolicies, getAllKeyFolds } from "@/lib/localDb";
+import { getApiKeys, createApiKey, getApiKeyById, updateApiKey, getApiKeyByKey, getAllKeyQuotas, getKeysUsageBatch, getAllKeyLimits, getKeyQuota, getKeyLimits, setKeyQuota, setKeyLimits, getAllKeyIpPolicies, getAllKeyFolds, getAllKeyModelQuotas, setKeyModelQuotas, cleanKeyModelQuotas, getKeyModelQuotaUsage } from "@/lib/localDb";
 import { getAdapter } from "@/lib/db/driver.js";
 import { recordQuotaPressure } from "@/lib/trustEvents.js";
 import { getKeyLimitUsage } from "@/lib/keyRateLimiter.js";
@@ -20,6 +20,7 @@ export async function GET() {
       const allLimits = await getAllKeyLimits();
       const allIpPolicies = await getAllKeyIpPolicies();
       const allFolds = await getAllKeyFolds();
+      const allModelQuotas = await getAllKeyModelQuotas();
       const dailyCaps = await getAllDailyCaps();
       // One usageHistory scan aggregates every key (quotaUsed / tpmUsed /
       // dailySpentUsd / lastUsedAt / lastIp) — the old per-key loop ran a
@@ -58,6 +59,7 @@ export async function GET() {
         key.dailySpentUsd = key.dailyCapUsd ? Math.round(u.dailySpentUsd * 100) / 100 : 0;
         key.ipPolicy = allIpPolicies[key.id] || null;
         key.foldEnabled = !!allFolds[key.id];
+        key.modelQuotas = allModelQuotas[key.id] ? await getKeyModelQuotaUsage(key.key, allModelQuotas[key.id]) : null;
         key.lastUsedAt = u.lastUsedAt;
         key.lastIp = u.lastIp;
       }
@@ -204,6 +206,9 @@ export async function PATCH(request) {
     }
     // B7: bulk daily spend cap (USD, UTC calendar day). Positive number
     // sets it, explicit null clears it. 0/garbage must 400, never clear.
+    if (updates.modelQuotas !== undefined && updates.modelQuotas !== null && !cleanKeyModelQuotas(updates.modelQuotas)) {
+      return NextResponse.json({ error: "Bulk modelQuotas must be [{ model, limit, windowHours }] or null" }, { status: 400 });
+    }
     if (updates.dailyCapUsd !== undefined && updates.dailyCapUsd !== null && !isPosNum(updates.dailyCapUsd)) {
       return NextResponse.json({ error: "Bulk dailyCapUsd must be a positive number" }, { status: 400 });
     }
@@ -230,6 +235,9 @@ export async function PATCH(request) {
         if (updates.limits !== undefined) {
           if (updates.limits === null) await setKeyLimits(id, null);
           else await setKeyLimits(id, { ...(await getKeyLimits(id) || {}), ...updates.limits });
+        }
+        if (updates.modelQuotas !== undefined) {
+          await setKeyModelQuotas(id, updates.modelQuotas);
         }
         if (updates.dailyCapUsd !== undefined) {
           await setDailyCap(id, updates.dailyCapUsd === null ? null : Number(updates.dailyCapUsd));

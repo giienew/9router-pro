@@ -119,7 +119,7 @@ export function KeyAccessSummary({ apiKey }) {
   const quotaOver = !!quota?.enabled && quotaUsed >= quota.limit;
   const limitsText = limitsSummary(limits);
   // Only active policies get a chip; nothing set = one quiet chip.
-  if (!access.restricted && !quota?.enabled && !limitsText && !apiKey.foldEnabled) {
+  if (!access.restricted && !quota?.enabled && !limitsText && !apiKey.foldEnabled && !apiKey.modelQuotas?.length) {
     return <Chip icon="lock_open">All models · No limits</Chip>;
   }
   return (
@@ -133,6 +133,7 @@ export function KeyAccessSummary({ apiKey }) {
         </Chip>
       )}
       {limitsText && <Chip icon="speed" tone="active">{limitsText}</Chip>}
+      {!!apiKey.modelQuotas?.length && <Chip icon="model_training" tone="active">{`${apiKey.modelQuotas.length} model limit`}</Chip>}
       {!!apiKey.foldEnabled && <Chip icon="compress" tone="active">Fold on</Chip>}
     </>
   );
@@ -141,6 +142,7 @@ export function KeyAccessSummary({ apiKey }) {
 KeyAccessSummary.propTypes = {
   apiKey: PropTypes.shape({
     foldEnabled: PropTypes.bool,
+    modelQuotas: PropTypes.arrayOf(PropTypes.object),
     access: PropTypes.shape({ restricted: PropTypes.bool, allow: PropTypes.arrayOf(PropTypes.string) }),
     quota: PropTypes.shape({ enabled: PropTypes.bool, limit: PropTypes.number, windowHours: PropTypes.number, costLimit: PropTypes.number, resetAt: PropTypes.string, absolute: PropTypes.bool }),
     quotaUsed: PropTypes.number,
@@ -150,6 +152,32 @@ KeyAccessSummary.propTypes = {
     }),
   }).isRequired,
 };
+
+
+// Per-model token quotas: one row per model pattern, e.g. gemini 1M,
+// savant 500k. Bare word = substring match; provider/model = exact.
+export function ModelQuotaRows({ value, onChange }) {
+  const rows = Array.isArray(value) ? value : [];
+  const update = (i, patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <div>
+      {rows.map((row, i) => (
+        <div key={i} className="mt-2 flex flex-wrap items-center gap-2">
+          <input className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500" value={row.model || ""} placeholder="gemini / savant / provider/model" onChange={(e) => update(i, { model: e.target.value })} />
+          <input type="number" min="1" className="w-32 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500" value={row.limit ?? ""} placeholder="1000000" onChange={(e) => update(i, { limit: e.target.value === "" ? "" : Number(e.target.value) })} />
+          <select className="rounded-lg border border-border bg-bg px-2 py-1.5 text-xs text-text-main outline-none focus:border-brand-500" value={row.windowHours ?? 24} onChange={(e) => update(i, { windowHours: Number(e.target.value) })}>
+            {QUOTA_WINDOWS.map((w) => <option key={w.hours} value={w.hours}>{w.label}</option>)}
+          </select>
+          {Number.isFinite(Number(row.used)) && row.used !== undefined && <span className="text-[11px] tabular-nums text-text-muted">{fmt(row.used)} used</span>}
+          <button type="button" aria-label="Hapus limit model" className="rounded-md border border-border px-2 py-1 text-xs text-text-muted hover:text-red-500" onClick={() => onChange(rows.filter((_, j) => j !== i))}>Hapus</button>
+        </div>
+      ))}
+      <button type="button" className="mt-2 rounded-full border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium text-primary dark:border-white/15" onClick={() => onChange([...rows, { model: "", limit: "", windowHours: 24 }])}>+ Tambah model</button>
+      <p className="mt-1.5 text-[11px] text-text-muted">Contoh: gemini 1000000, savant 500000. Kata polos cocok sebagai bagian nama model.</p>
+    </div>
+  );
+}
+ModelQuotaRows.propTypes = { value: PropTypes.arrayOf(PropTypes.object), onChange: PropTypes.func.isRequired };
 
 export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict, onQuotaChange, onLimitsChange, onExpiryChange, draft = false, onDraftChange }) {
   const access = { restricted: !!apiKey.access?.restricted, allow: Array.isArray(apiKey.access?.allow) ? apiKey.access.allow : [] };
@@ -410,6 +438,12 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
             )}
           </div>
 
+          {/* Per-model token quotas */}
+          <div className="mt-4 border-t border-border-subtle pt-4">
+            <GroupLabel optional>Limit per model</GroupLabel>
+            <ModelQuotaRows value={apiKey.modelQuotas || []} onChange={(rows) => onDraftChange?.({ modelQuotas: rows.length ? rows : null })} />
+          </div>
+
           {/* Rate limits */}
           <div className="mt-4 border-t border-border-subtle pt-4">
             <GroupLabel
@@ -530,6 +564,7 @@ KeyAccessControls.propTypes = {
     name: PropTypes.string,
     expiresAt: PropTypes.string,
     foldEnabled: PropTypes.bool,
+    modelQuotas: PropTypes.arrayOf(PropTypes.object),
     access: PropTypes.shape({ restricted: PropTypes.bool, allow: PropTypes.arrayOf(PropTypes.string) }),
     quota: PropTypes.shape({ enabled: PropTypes.bool, limit: PropTypes.number, windowHours: PropTypes.number, costLimit: PropTypes.number, resetAt: PropTypes.string, absolute: PropTypes.bool }),
     quotaUsed: PropTypes.number,
