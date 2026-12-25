@@ -7,7 +7,7 @@ services:
     build:
       context: .
       args:
-        APP_VERSION: ${APP_VERSION:-0.5.109-pro.41}
+        APP_VERSION: ${APP_VERSION:-0.5.109-pro.42}
     image: 9router-pro:local
     container_name: 9router-pro
     restart: unless-stopped

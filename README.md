@@ -52,17 +52,16 @@ By **Gienetic × Kryzen Team**
 
 ---
 
-## 🆕 What's new in pro.41
+## 🆕 What's new in pro.42
 
-- **Kryzen Team Free** — community provider, **Supply by NasirXML**. Ready with zero setup: no key or base URL to enter, models auto-detected, total usage on the Quota page, and a clear message if supply runs out.
-- **JS + Go sidecar** — Node remains the brain; Go guards the hot chat path with pooling, SSE flushing, slow-client isolation, and a concurrency guard. Optional idle-sleep supervision drops idle memory to a few MB.
-- **Lighter everywhere** — Docker heap capped from the cgroup limit, `/api/health` no longer decrypts every connection, lazy-loaded charts, slimmer standalone build.
-- **9Router Pro strategy** — *Sticky Last Active Instant Failover*: the provider/key that last returned `200` keeps serving; on error, fail over instantly until something returns `200` again.
-- **15 new built-in providers with icons**, auto-detected models, and per-key quota wherever the upstream exposes a quota API — honestly labelled where it doesn't.
-- **Endpoint & Admin, refined** — shared or per-IP key limits, per-key IP allow/block lists, minimalist key cards, usage lines that follow each key's own setting.
-- **Auth & profile** — default password with forced first change, avatar + nickname in the navbar, profile popup, CLI password tools.
-- **Prometheus metrics** — `GET /api/metrics` (dashboard session, CLI token, or `METRICS_TOKEN` for scrapers): process memory, fleet/key/combo counts, breaker states, cache sizes, usage today, chat/cache counters. The Go sidecar exposes its own local-only `/metrics` with route/status counters and a latency histogram. Labels are fixed enums, so cardinality stays bounded at any fleet size.
-- **CLI hardened** — fixed `pro.N` update checks, unknown arguments no longer start a server, masked password/key input, correct doctor/setup port.
+- **Go Fase A** — the Go sidecar now serves dashboard static assets itself (immutable cache, gzip, ETag) and caches `/v1/models` per API key, so repeat catalog calls never touch Node and restricted keys never see another key's catalog. The Kryzen community proxy is rewritten in Go too, with the same limits and messages at a fraction of the memory.
+- **Fold — hemat token output gede** — opt-in per API key: huge tool/log output becomes a deterministic digest with error anchors preserved (inspired by [unbloat](https://github.com/GaryChen21/unbloat), MIT). Default off, one toggle in Create/Edit key, savings tracked in Token Saver.
+- **Per-model limits per API key** — token quota and/or RPM per model with an auto-detect model picker, so the popular model on a shared/bansos key cannot drain everything first. Exhausted models return a clean `429` and combos move to the next member.
+- **Vision/Audio Adapter, fixed everywhere** — the adapter pool always joins the chain (including Fusion panels), pool models you chose are never silently dropped, and a media request is never closed with a blind answer before every capable model has been tried. Consistent across built-in, custom, and community providers.
+- **Lighter UI** — per-card backdrop blur removed, analytics off the dashboard, no navigation prefetch storm, long-lived icon caching. Scroll stays smooth on low-end phones.
+- **Professional quota messages** — API-key quota/limit errors in clear Indonesian with readable numbers and next steps, for token/cost quotas, daily caps, RPM/RPH/RPD/TPM, per-IP and per-model limits.
+- **Kryzen Team Free, clearer** — combo picker shows all auto-detected Kryzen models, supply errors explain themselves and point to the supplier, and the provider page carries a **Kontak Nasir** button.
+- **Observability & cache safety** — Prometheus metrics for Node and the Go sidecar, and the exact response cache is scoped per API key so one buyer can never replay another buyer's response.
 
 <details>
 <summary><strong>The 15 new providers</strong></summary>
