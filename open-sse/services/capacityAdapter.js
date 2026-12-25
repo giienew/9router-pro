@@ -2,11 +2,18 @@
  * Capacity Adapter — global fallback pools of models per input-modality capability
  * (vision / pdf / audioInput / videoInput).
  *
- * The pool models are appended as extra fallback candidates behind whatever models
- * were already going to be tried (a combo's members, or a single target model).
- * combo.js's existing reorderByCapabilities then floats a capable pool model to the
- * front only when none of the original models can handle the request — so this
- * never overrides a combo that already has a member covering the capability.
+ * Pool models are user-chosen, so they are TRUSTED for the capability pool
+ * they sit in: capability tables are pattern guesses for custom/community/
+ * passthrough providers and must not silently drop a pool model the user
+ * deliberately picked (the dashboard badges undetected pool models instead,
+ * and chatCore does not strip media for a trusted pool attempt).
+ *
+ * Ordering for a hard-capability request: original models already judged
+ * capable first, then the pool, then original models judged incapable.
+ * combo.js drops that last group when any capable/pool candidate exists, so
+ * a blind member can never close an image/audio request with a 200 that
+ * never saw the media. With no capable/pool candidate at all the original
+ * list is untouched (availability + explanatory placeholder, as before).
  */
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { resolveProviderAlias } from "./model.js";
@@ -77,6 +84,12 @@ export function getActiveAdapterStrategy(requiredCapabilities, settings) {
   return "fallback";
 }
 
+export function modelSatisfiesHardCapabilities(modelStr, requiredCapabilities, resolveBacking = null) {
+  const hard = [...(requiredCapabilities || [])].filter((c) => HARD_CAPS.has(c));
+  if (hard.length === 0) return true;
+  return modelSatisfies(modelStr, hard, resolveBacking);
+}
+
 function modelSatisfies(modelStr, requiredHard, resolveBacking = null) {
   // A variant (bare custom name) carries no caps of its own — judge it by its
   // backing model. The resolver is supplied by the caller (chat handler),
@@ -94,20 +107,37 @@ function modelSatisfies(modelStr, requiredHard, resolveBacking = null) {
   return requiredHard.every((c) => caps[c] === true);
 }
 
-// Prepend capacity-adapter models as priority candidates when NONE of the
-// original models (combo members, or the single target model) can satisfy the
-// request's required capabilities. Adapter models go FIRST (priority); the
-// original models follow as fallback. Leaves `models` untouched when the
-// original list already covers it (combo.js's reorderByCapabilities handles
-// that case via autoSwitch).
-export function augmentModelsWithCapacityAdapter(models, requiredCapabilities, settings, resolveBacking = null) {
+// Insert capacity-adapter pool models into the candidate chain for a
+// hard-capability request. Only pools for the required capabilities join
+// (an audio pool must not pollute an image chain), and pool models are
+// trusted as-is — never filtered out by the capability tables. Order:
+// capable originals, pool, incapable originals (combo.js drops the last
+// group when a capable/pool candidate exists). A pool model judged
+// incapable is logged, not silently dropped.
+export function augmentModelsWithCapacityAdapter(models, requiredCapabilities, settings, resolveBacking = null, log = null) {
   const hard = [...(requiredCapabilities || [])].filter((c) => HARD_CAPS.has(c));
   if (hard.length === 0 || !Array.isArray(models) || models.length === 0) return models;
-  if (models.some((m) => modelSatisfies(m, hard, resolveBacking))) return models;
 
-  const pool = getCapacityAdapterModels(settings).filter((m) => !models.includes(m) && modelSatisfies(m, hard, resolveBacking));
+  const seen = new Set(models);
+  const pool = [];
+  for (const cap of CAPABILITY_KEYS) {
+    if (!hard.includes(cap)) continue;
+    const { enabled, models: poolModels } = getCapacityAdapterConfig(cap, settings);
+    if (!enabled) continue;
+    for (const m of poolModels) {
+      if (seen.has(m)) continue;
+      seen.add(m);
+      pool.push(m);
+      if (!modelSatisfies(m, hard, resolveBacking)) {
+        log?.warn?.("CHAT", `capacity adapter: pool model "${m}" is not detected as ${hard.join("+")} capable — trying it anyway (user-chosen pool)`);
+      }
+    }
+  }
   if (pool.length === 0) return models;
-  return [...pool, ...models];
+
+  const capable = models.filter((m) => modelSatisfies(m, hard, resolveBacking));
+  const incapable = models.filter((m) => !modelSatisfies(m, hard, resolveBacking));
+  return [...capable, ...pool, ...incapable];
 }
 
 const CHARS_PER_TOKEN = 4; // rough estimate; avoids pulling in a tokenizer dependency

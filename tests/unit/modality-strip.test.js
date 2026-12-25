@@ -100,6 +100,25 @@ describe("stripUnsupportedModalities", () => {
     expect(body.input[0].content.some((b) => b.type === "input_text" && /image omitted/.test(b.text))).toBe(true);
   });
 
+  it("responses: strips input_audio when audioInput:false", () => {
+    const body = { input: [{ role: "user", content: [
+      { type: "input_audio", input_audio: { data: "x", format: "wav" } },
+    ] }] };
+    stripUnsupportedModalities(body, FORMATS.OPENAI_RESPONSES, NO_AUDIO);
+    expect(body.input[0].content.some((b) => b.type === "input_audio")).toBe(false);
+    expect(body.input[0].content.some((b) => /audio omitted/.test(b.text || ""))).toBe(true);
+  });
+
+  it("openai messages: strips input_image/input_file spellings too", () => {
+    const body = { messages: [{ role: "user", content: [
+      { type: "input_image", image_url: "data:image/png;base64,x" },
+      { type: "input_file", file_data: "data:application/pdf;base64,x" },
+    ] }] };
+    stripUnsupportedModalities(body, FORMATS.OPENAI, { vision: false, audioInput: true, pdf: false });
+    expect(body.messages[0].content.some((b) => b.type === "input_image")).toBe(false);
+    expect(body.messages[0].content.some((b) => b.type === "input_file")).toBe(false);
+  });
+
   it("handles missing/empty body safely", () => {
     expect(stripUnsupportedModalities(null, FORMATS.OPENAI, NO_VISION)).toBe(false);
     expect(stripUnsupportedModalities({}, FORMATS.OPENAI, null)).toBe(false);

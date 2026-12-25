@@ -239,16 +239,17 @@ async function handleChatImpl(request, clientRawRequest = null, requestId = null
   // is judged by its backing model, and carries its bare name so its prompt fires.
   const { memberInjectName: soloInjectName, variantBacking: soloVariantBacking } =
     createVariantHelpers(await getInjectVariants().catch(() => ({})), modelStr);
-  const soloAugmented = await filterAdapterModels(keyAccess, augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings, soloVariantBacking), [modelStr]);
+  const soloAugmented = await filterAdapterModels(keyAccess, augmentModelsWithCapacityAdapter([modelStr], requiredCapabilities, settings, soloVariantBacking, log), [modelStr]);
   if (soloAugmented.length > 1) {
     const adapterAdded = soloAugmented.filter((m) => m !== modelStr);
+    const hardCaps = [...requiredCapabilities].filter((c) => ["vision", "pdf", "audioInput", "videoInput"].includes(c));
     log.info("CHAT", `Capacity adapter for [${[...requiredCapabilities].join(",")}] on "${modelStr}" → trying ${soloAugmented.join(", ")}`);
     return handleComboChat({
       body,
       models: soloAugmented,
       handleSingleModel: withCapacityAdapterStripping(
         withBreakerSuccess(
-          (b, m, signal) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, null, soloInjectName(m), resolveComboMemberAttemptCap(settings), signal),
+          (b, m, signal) => handleSingleModelChat(b, m, clientRawRequest, request, apiKey, null, soloInjectName(m), resolveComboMemberAttemptCap(settings), signal, null, null, 0, adapterAdded.includes(m) ? hardCaps : null),
           (m) => soloVariantBacking(m) || m,
         ),
         adapterAdded,
@@ -258,6 +259,8 @@ async function handleChatImpl(request, clientRawRequest = null, requestId = null
       comboName: modelStr,
       comboStrategy: getActiveAdapterStrategy(requiredCapabilities, settings),
       signal: request?.signal || null,
+      capabilityTrustedModels: adapterAdded,
+      resolveBacking: soloVariantBacking,
     });
   }
 
@@ -289,7 +292,7 @@ function withFlakyRetriesHeader(response, retries) {
 /**
  * Handle single model chat request
  */
-async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, requestedModel = null, injectModelName = null, comboMemberAttemptCap = null, abortSignal = null, pinnedConnectionId = null, comboPrompt = null, variantDepth = 0) {
+async function handleSingleModelChat(body, modelStr, clientRawRequest = null, request = null, apiKey = null, requestedModel = null, injectModelName = null, comboMemberAttemptCap = null, abortSignal = null, pinnedConnectionId = null, comboPrompt = null, variantDepth = 0, trustedCapabilities = null) {
   // Direct variant pick without a backing combo: a bare name that names a
   // variant routes straight to its backing model, with the variant name
   // carried so its prompt still fires. This covers both direct picks and
@@ -311,7 +314,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         // branch below (getComboModels) dispatches it; the variant name
         // is carried as injectModelName so its prompt still fires.
         const directCap = comboMemberAttemptCap ?? resolveComboMemberAttemptCap(await getSettings().catch(() => ({})));
-        return handleSingleModelChat({ ...body, model: backing }, backing, clientRawRequest, request, apiKey, requestedModel, modelStr, directCap, abortSignal, pinnedConnectionId, comboPrompt, variantDepth + 1);
+        return handleSingleModelChat({ ...body, model: backing }, backing, clientRawRequest, request, apiKey, requestedModel, modelStr, directCap, abortSignal, pinnedConnectionId, comboPrompt, variantDepth + 1, trustedCapabilities);
       }
       // A direct pick used to run through its single-member combo, so it
       // inherited the member attempt cap; without it the pick grinds the
@@ -320,7 +323,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       const directCap = comboMemberAttemptCap ?? resolveComboMemberAttemptCap(await getSettings().catch(() => ({})));
       // A combo member naming a variant keeps its combo's prompt through
       // the recursion into the backing model.
-      return handleSingleModelChat({ ...body, model: backing }, backing, clientRawRequest, request, apiKey, requestedModel, modelStr, directCap, abortSignal, pinnedConnectionId, comboPrompt, variantDepth);
+      return handleSingleModelChat({ ...body, model: backing }, backing, clientRawRequest, request, apiKey, requestedModel, modelStr, directCap, abortSignal, pinnedConnectionId, comboPrompt, variantDepth, trustedCapabilities);
     }
   }
   const modelInfo = await getModelInfo(modelStr);
@@ -377,6 +380,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         recordBreakerSuccess: false,
         comboPrompt: innerComboPrompt,
         variantDepth,
+        trustedCapabilities,
       });
     }
     log.warn("CHAT", "Invalid model format", { model: modelStr });
@@ -632,6 +636,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       providerThinking,
       // Per-provider user overrides (custom headers / connect timeout) from settings
       providerOverrides: (chatSettings.providerOverrides || {})[provider] || null,
+      trustedCapabilities,
       // Detect source format by endpoint + body
       sourceFormatOverride: request?.url ? detectFormatByEndpoint(new URL(request.url).pathname, body) : null,
       onCredentialsRefreshed: async (newCreds) => {

@@ -81,7 +81,7 @@ async function resolveReaEnabled(optIn) {
   }
 }
 
-export async function handleChatCore({ body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, foldEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, reaEnabled, promptInjects, briefLevel, onRtkStats, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, externalSignal, requestId = null, customPromptEnabled, customPrompt, customPromptPairs, reaAllowEnabled }) {
+export async function handleChatCore({ body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, foldEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, reaEnabled, promptInjects, briefLevel, onRtkStats, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, externalSignal, requestId = null, customPromptEnabled, customPrompt, customPromptPairs, reaAllowEnabled, trustedCapabilities = null }) {
   const { provider, model } = modelInfo;
   const requestStartTime = Date.now();
   // Stable per-session color so all lines of one CLI conversation share a tag
@@ -130,7 +130,16 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   // back to its declared Claude target).
   const targetFormat = useTransport?.format || modelTargetFormat || getTargetFormat(provider, credentials);
   if (useTransport && credentials) credentials.runtimeTransport = useTransport;
-  const stripList = getModelStrip(alias, model);
+  // Capacity-adapter trust: the user put this model in a capability pool,
+  // so media for those capabilities must reach it even when the caps
+  // tables (pattern guesses for custom/community providers) judge it
+  // incapable — otherwise the pool attempt strips the very image/audio
+  // it was switched in for. Explicit per-model strip[] entries for the
+  // trusted modality are likewise overridden for this attempt only.
+  const trustedCaps = new Set(trustedCapabilities || []);
+  const stripList = getModelStrip(alias, model).filter(
+    (t) => !(t === "image" && trustedCaps.has("vision")) && !(t === "audio" && trustedCaps.has("audioInput")),
+  );
 
   // Inject provider-level thinking config override (only if client hasn't set)
   // on/off → extended type (body.thinking), none/low/medium/high → effort type (body.reasoning_effort)
@@ -202,7 +211,8 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   // Auto-strip media blocks the model can't read (vision/audio/pdf) before translation.
   if (!passthrough) {
-    const caps = getCapabilitiesForModel(provider, model);
+    const caps = { ...getCapabilitiesForModel(provider, model) };
+    for (const cap of trustedCaps) caps[cap] = true;
     if (stripUnsupportedModalities(body, sourceFormat, caps)) {
       log?.debug?.("MODALITY", `stripped unsupported media for ${provider}/${model}`);
     }

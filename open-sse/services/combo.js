@@ -6,7 +6,7 @@ import { checkFallbackError, formatRetryAfter } from "./accountFallback.js";
 import { classifyClaudeError } from "../utils/claudeCloaking.js";
 import { unavailableResponse } from "../utils/error.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
-import { parseModel } from "./model.js";
+import { parseModel, resolveProviderAlias } from "./model.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { peekStreamForContent, reconstructStream, isNoRetryFinish, isErrorBannerText } from "./emptyFailover.js";
 import { SSE_HEADERS, SSE_DONE } from "../utils/sseConstants.js";
@@ -141,19 +141,33 @@ function flattenToolHistory(messages) {
     });
 }
 
-// Reorder combo models by capability fit. Stable; never drops a model (fallback intact).
-// Tier 0: satisfies all hard + all soft. Tier 1: all hard only. Tier 2: rest.
-export function reorderByCapabilities(models, required) {
+// Reorder combo models by capability fit. Stable; never drops a model
+// (handleComboChat decides dropping). Tier 0: satisfies all hard + all soft.
+// Tier 1: all hard only — including capacity-adapter pool models trusted
+// by the user for this capability (caps tables are guesses for custom/
+// community providers), so pool order the user set is preserved instead of
+// a judged-capable pool model jumping the queue. Tier 3: rest (incapable).
+// `options.trustedModels` = adapter pool models in this chain;
+// `options.resolveBacking` judges variant members by their backing model,
+// same as capacityAdapter does — without it a variant member was judged by
+// its bare name here while the adapter judged its backing, inconsistently.
+export function reorderByCapabilities(models, required, options = {}) {
   if (!required || required.size === 0 || !Array.isArray(models) || models.length <= 1) return models;
   const hard = [...required].filter((c) => HARD_CAPS.has(c));
   const soft = [...required].filter((c) => !HARD_CAPS.has(c));
+  const trusted = new Set(options.trustedModels || []);
+  const resolveBacking = options.resolveBacking || null;
 
   const tierOf = (m) => {
-    const slash = typeof m === "string" ? m.indexOf("/") : -1;
-    const provider = slash > 0 ? m.slice(0, slash) : "";
-    const model = slash > 0 ? m.slice(slash + 1) : m;
+    const routable = (resolveBacking && typeof m === "string" && !m.includes("/"))
+      ? (resolveBacking(m) || m)
+      : m;
+    const slash = typeof routable === "string" ? routable.indexOf("/") : -1;
+    const provider = slash > 0 ? resolveProviderAlias(routable.slice(0, slash)) : "";
+    const model = slash > 0 ? routable.slice(slash + 1) : routable;
     const caps = getCapabilitiesForModel(provider, model);
-    if (!hard.every((c) => caps[c] === true)) return 2;
+    const hardOk = hard.every((c) => caps[c] === true) || trusted.has(m);
+    if (!hardOk) return 3;
     return soft.every((c) => caps[c] === true) ? 0 : 1;
   };
 
@@ -220,6 +234,9 @@ export function detectRequiredCapabilities(body) {
     }
     // gemini parts: inlineData/fileData carry a mime
     addByMime(b.inlineData?.mimeType || b.fileData?.mimeType);
+    // Media nested in a tool result (Claude tool_result content blocks,
+    // OpenAI tool message content) is still media the model must read.
+    if (Array.isArray(b.content)) for (const inner of b.content) scanBlock(inner);
   };
 
   const scanContent = (content) => {
@@ -474,6 +491,12 @@ export async function handleComboChat({
   // whole combo for a caller that is already gone. Callers that pass
   // nothing keep the previous behavior exactly.
   signal = null,
+  // Capacity-adapter pool models in this chain, trusted for the request's
+  // hard capabilities even when the caps tables judge them incapable
+  // (custom/community/passthrough providers). `resolveBacking` judges
+  // variant members by their backing model, as the adapter does.
+  capabilityTrustedModels = [],
+  resolveBacking = null,
 }) {
   let rotatedModels = models;
   let activeStickyModel = null;
@@ -564,11 +587,43 @@ export async function handleComboChat({
   if (autoSwitch) {
     const required = detectRequiredCapabilities(body);
     if (required.size > 0) {
-      const reordered = reorderByCapabilities(rotatedModels, required);
+      const reordered = reorderByCapabilities(rotatedModels, required, {
+        trustedModels: capabilityTrustedModels,
+        resolveBacking,
+      });
       if (reordered[0] !== rotatedModels[0]) {
         log.info("COMBO", `auto-switch for [${[...required].join(",")}] → ${reordered[0]}`);
       }
       rotatedModels = reordered;
+
+      // Hard-capability request (image/audio/pdf/video in the current
+      // turn): a member judged incapable would strip the media and could
+      // close the request with a blind 200 that never saw it. When any
+      // capable or trusted pool candidate exists, incapable members do
+      // not run at all — if every candidate fails, the caller gets that
+      // failure, not a pretend answer. With no candidate at all the list
+      // is untouched (availability + explanatory placeholder).
+      const hard = [...required].filter((c) => HARD_CAPS.has(c));
+      if (hard.length > 0) {
+        const trusted = new Set(capabilityTrustedModels || []);
+        const isCandidate = (m) => {
+          if (trusted.has(m)) return true;
+          const routable = (resolveBacking && typeof m === "string" && !m.includes("/"))
+            ? (resolveBacking(m) || m)
+            : m;
+          const slash = typeof routable === "string" ? routable.indexOf("/") : -1;
+          const provider = slash > 0 ? resolveProviderAlias(routable.slice(0, slash)) : "";
+          const model = slash > 0 ? routable.slice(slash + 1) : routable;
+          const caps = getCapabilitiesForModel(provider, model);
+          return hard.every((c) => caps[c] === true);
+        };
+        const candidates = rotatedModels.filter(isCandidate);
+        if (candidates.length > 0 && candidates.length < rotatedModels.length) {
+          const dropped = rotatedModels.filter((m) => !isCandidate(m));
+          log.info("COMBO", `hard-capability [${hard.join(",")}]: skipping incapable member(s) [${dropped.join(", ")}] — capable/pool candidates [${candidates.join(", ")}]`);
+          rotatedModels = candidates;
+        }
+      }
     }
   }
   

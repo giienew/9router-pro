@@ -6,8 +6,9 @@ import {
 
 // Capacity pools may hold variants (bare custom names). A variant carries no
 // caps of its own, so it is judged by its backing model through a resolver
-// supplied by the caller; without one, a bare name keeps the old behavior
-// (generic caps: no vision) and never enters a capability pool.
+// supplied by the caller. Pool models are user-chosen and trusted: a variant
+// whose backing is judged incapable (or unresolvable) still enters the chain
+// instead of being silently dropped.
 const visionSettings = {
   capacityAdapter: {
     vision: { enabled: true, roundRobin: false, models: ["my-variant"] },
@@ -28,33 +29,36 @@ describe("capacity adapter with variant pool models", () => {
     expect(out).toEqual(["my-variant", "openai/gpt-3.5-turbo"]);
   });
 
-  it("drops the bare variant without a resolver (old behavior preserved)", () => {
+  it("keeps the bare variant without a resolver (pool is user-trusted)", () => {
     const out = augmentModelsWithCapacityAdapter(
       ["openai/gpt-3.5-turbo"],
       ["vision"],
       visionSettings,
     );
-    expect(out).toEqual(["openai/gpt-3.5-turbo"]);
+    expect(out).toEqual(["my-variant", "openai/gpt-3.5-turbo"]);
   });
 
-  it("drops a variant whose backing model lacks the capability", () => {
+  it("keeps a variant whose backing model lacks the capability, with a log", () => {
+    const warnings = [];
     const out = augmentModelsWithCapacityAdapter(
       ["openai/gpt-3.5-turbo"],
       ["vision"],
       visionSettings,
       toTextOnly,
+      { warn: (tag, msg) => warnings.push(msg) },
     );
-    expect(out).toEqual(["openai/gpt-3.5-turbo"]);
+    expect(out).toEqual(["my-variant", "openai/gpt-3.5-turbo"]);
+    expect(warnings.some((m) => m.includes("my-variant"))).toBe(true);
   });
 
-  it("leaves models untouched when the original already satisfies the cap", () => {
+  it("pool joins behind a capable original, ahead of incapable ones", () => {
     const out = augmentModelsWithCapacityAdapter(
-      ["openai/gpt-4o"],
+      ["openai/gpt-3.5-turbo", "openai/gpt-4o"],
       ["vision"],
       visionSettings,
       toVision,
     );
-    expect(out).toEqual(["openai/gpt-4o"]);
+    expect(out).toEqual(["openai/gpt-4o", "my-variant", "openai/gpt-3.5-turbo"]);
   });
 
   it("stripping trims by the backing model's window, not the generic default", () => {

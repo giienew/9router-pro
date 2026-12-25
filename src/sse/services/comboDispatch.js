@@ -19,7 +19,9 @@ import { filterAdapterModels } from "./keyAccess.js";
 import { recordProviderSuccess } from "./providerBreaker.js";
 import { parseModel } from "./model.js";
 import { handleComboChat, handleFusionChat } from "open-sse/services/combo.js";
-import { augmentModelsWithCapacityAdapter, withCapacityAdapterStripping } from "open-sse/services/capacityAdapter.js";
+import { augmentModelsWithCapacityAdapter, withCapacityAdapterStripping, modelSatisfiesHardCapabilities } from "open-sse/services/capacityAdapter.js";
+
+const HARD_CAPS = new Set(["vision", "pdf", "audioInput", "videoInput"]);
 
 // Per-combo member pins (P3-28): settings.comboMemberPins[combo][member]
 // names the connection that member should use. Stored value may be a bare
@@ -119,6 +121,10 @@ export async function dispatchCombo({
   // PATCH-ABCE (C): variant→combo resolution depth, threaded to member
   // calls so a variant/combo loop is caught (see chat.js).
   variantDepth = 0,
+  // Hard capabilities an outer adapter already trusts this combo for
+  // (the combo itself was picked from a pool). Members inherit the trust
+  // so chatCore does not strip the media before they see it.
+  trustedCapabilities = null,
 }) {
   const { memberInjectName, variantBacking } = createVariantHelpers(variants, variantFallbackName || comboName);
   const pinFor = memberPinFor(settings, comboName);
@@ -127,31 +133,67 @@ export async function dispatchCombo({
   const comboStrategy = await resolveComboStrategy(comboName, comboModels, settings, apiKey);
   const augmentedModels = await filterAdapterModels(
     keyAccess,
-    augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings, variantBacking),
+    augmentModelsWithCapacityAdapter(comboModels, requiredCapabilities, settings, variantBacking, log),
     comboModels,
   );
   const adapterAdded = augmentedModels.filter((m) => !comboModels.includes(m));
+  const hardCaps = [...(requiredCapabilities || [])].filter((c) => HARD_CAPS.has(c));
+  // Trust handed to a member attempt: pool models are trusted for the
+  // request's hard caps; original members only when an outer pool trusted
+  // this whole combo. chatCore uses it to not strip media the user
+  // declared this model can read.
+  const trustFor = (m) => {
+    const caps = new Set(trustedCapabilities || []);
+    if (adapterAdded.includes(m)) for (const c of hardCaps) caps.add(c);
+    return caps.size > 0 ? [...caps] : null;
+  };
   const { effectiveStrategy, orderedModels } = await applyCapacityStrategy({
     comboStrategy, models: augmentedModels, getCapacityConnections, variantBacking, log, comboName,
   });
 
   if (comboStrategy === "fusion") {
-    log?.info?.("CHAT", `Combo "${comboName}" with ${comboModels.length} models (strategy: fusion)`);
+    // Hard-capability request: the panel is the augmented chain filtered
+    // to capable/trusted models — blind panel members would answer
+    // without seeing the media and the judge would synthesize from
+    // blind answers. The judge likewise must be capable/trusted; a
+    // configured blind judge is replaced by the first panel candidate
+    // for this request only. Text fusion is untouched.
+    let panelModels = comboModels;
+    let judgeModel = comboStrategies[comboName]?.judgeModel;
+    if (hardCaps.length > 0) {
+      const candidates = augmentedModels.filter(
+        (m) => adapterAdded.includes(m) || modelSatisfiesHardCapabilities(m, hardCaps, variantBacking),
+      );
+      if (candidates.length > 0) {
+        panelModels = candidates;
+        const judgeOk = judgeModel && (
+          adapterAdded.includes(judgeModel) ||
+          modelSatisfiesHardCapabilities(judgeModel, hardCaps, variantBacking)
+        );
+        if (!judgeOk) judgeModel = candidates[0];
+        log?.info?.("CHAT", `Combo "${comboName}" fusion hard-capability [${hardCaps.join(",")}]: panel [${panelModels.join(", ")}] judge ${judgeModel}`);
+      }
+    }
+    log?.info?.("CHAT", `Combo "${comboName}" with ${panelModels.length} models (strategy: fusion)`);
     const panelFn = (b, m, isPanel, signal) =>
       handleSingleModel(
         b, m,
         isPanel ? stripPanelTools(clientRawRequest) : clientRawRequest,
-        request, apiKey, null, memberInjectName(m), cap(), signal, pinFor(m), comboPrompt, variantDepth,
+        request, apiKey, null, memberInjectName(m), cap(), signal, pinFor(m), comboPrompt, variantDepth, trustFor(m),
       );
     return handleFusionChat({
       body,
-      models: comboModels,
-      handleSingleModel: recordBreakerSuccess
-        ? withBreakerSuccess(panelFn, (m) => variantBacking(m) || m)
-        : panelFn,
+      models: panelModels,
+      handleSingleModel: withCapacityAdapterStripping(
+        recordBreakerSuccess
+          ? withBreakerSuccess(panelFn, (m) => variantBacking(m) || m)
+          : panelFn,
+        adapterAdded,
+        variantBacking,
+      ),
       log,
       comboName,
-      judgeModel: comboStrategies[comboName]?.judgeModel,
+      judgeModel,
       tuning: comboStrategies[comboName]?.fusionTuning,
     });
   }
@@ -160,7 +202,7 @@ export async function dispatchCombo({
   const comboCfg = comboStrategies[comboName] || {};
   log?.info?.("CHAT", `Combo "${comboName}" with ${orderedModels.length} models (strategy: ${comboStrategy}, sticky: ${comboStickyLimit})`);
   const rawInner = (b, m, signal) =>
-    handleSingleModel(b, m, clientRawRequest, request, apiKey, null, memberInjectName(m), cap(), signal, pinFor(m), comboPrompt, variantDepth);
+    handleSingleModel(b, m, clientRawRequest, request, apiKey, null, memberInjectName(m), cap(), signal, pinFor(m), comboPrompt, variantDepth, trustFor(m));
   // Pro sticky: the last member to return 200 in this request is the
   // winner handleComboChat commits to (attempts are sequential and it
   // stops at the first good response), so record it as next request's
@@ -192,5 +234,9 @@ export async function dispatchCombo({
       ? (b, m) => resolveSmartChoice({ body: b, models: m, routerModel: comboCfg.routerModel, log })
       : null,
     signal: request?.signal || null,
+    // Pool models are trusted candidates; an outer pool trusting this
+    // whole combo makes every member a candidate.
+    capabilityTrustedModels: trustedCapabilities?.length ? orderedModels : adapterAdded,
+    resolveBacking: variantBacking,
   });
 }

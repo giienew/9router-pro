@@ -30,17 +30,18 @@ function capForMime(mime) {
 // OpenAI chat content block -> required capability (null = plain text/other, keep).
 function capForOpenAIBlock(block) {
   const t = block?.type;
-  if (t === "image_url" || t === "image") return "vision";
-  if (t === "input_audio" || t === "audio_url") return "audioInput";
-  if (t === "file") return "pdf";
+  if (t === "image_url" || t === "image" || t === "input_image") return "vision";
+  if (t === "input_audio" || t === "audio_url" || t === "audio") return "audioInput";
+  if (t === "file" || t === "input_file" || t === "document") return "pdf";
   return null;
 }
 
 // Claude content block -> required capability.
 function capForClaudeBlock(block) {
   const t = block?.type;
-  if (t === "image") return "vision";
-  if (t === "document") return "pdf";
+  if (t === "image" || t === "image_url" || t === "input_image") return "vision";
+  if (t === "audio" || t === "input_audio" || t === "audio_url") return "audioInput";
+  if (t === "document" || t === "file" || t === "input_file") return "pdf";
   return null;
 }
 
@@ -100,7 +101,9 @@ function stripResponses(body, caps) {
     if (!Array.isArray(item.content)) return;
     const removed = new Set();
     item.content = item.content.filter((b) => {
-      const cap = b?.type === "input_image" ? "vision" : b?.type === "input_file" ? "pdf" : null;
+      const cap = b?.type === "input_image" || b?.type === "image_url" || b?.type === "image" ? "vision"
+        : b?.type === "input_audio" || b?.type === "audio_url" || b?.type === "audio" ? "audioInput"
+        : b?.type === "input_file" || b?.type === "file" || b?.type === "document" ? "pdf" : null;
       if (cap && caps[cap] === false) { removed.add(cap); return false; }
       return true;
     });

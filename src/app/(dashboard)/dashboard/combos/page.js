@@ -1134,6 +1134,14 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="truncate">{model}</span>
                       <CapacityBadges caps={getCaps?.(model)} />
+                      {getCaps?.(model)?.[cap.key] !== true && (
+                        <span
+                          className="rounded bg-amber-500/10 px-1.5 py-0.5 font-sans text-[10px] font-medium text-amber-600 dark:text-amber-400"
+                          title={`Not detected as ${cap.label}-capable. It will still be tried — you put it in this pool.`}
+                        >
+                          not detected {cap.label} · still tried
+                        </span>
+                      )}
                       {model === DEFAULT_FALLBACK_MODEL && (
                         <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-sans text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
                           free default
