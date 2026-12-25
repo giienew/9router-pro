@@ -154,26 +154,36 @@ KeyAccessSummary.propTypes = {
 };
 
 
-// Per-model token quotas: one row per model pattern, e.g. gemini 1M,
-// savant 500k. Bare word = substring match; provider/model = exact.
+// Per-model limits: one row per model pattern, token limit and/or RPM,
+// e.g. gemini 1M token + 10 rpm, savant 500k token. Bare word = substring
+// match; provider/model = exact.
 export function ModelQuotaRows({ value, onChange }) {
   const rows = Array.isArray(value) ? value : [];
   const update = (i, patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <div>
+      {rows.length > 0 && (
+        <div className="mt-2 flex items-center gap-2 text-[11px] text-text-muted">
+          <span className="min-w-0 flex-1">model</span>
+          <span className="w-28 sm:w-32">token</span>
+          <span className="w-20">rpm</span>
+        </div>
+      )}
       {rows.map((row, i) => (
         <div key={i} className="mt-2 flex flex-wrap items-center gap-2">
           <input className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500" value={row.model || ""} placeholder="gemini / savant / provider/model" onChange={(e) => update(i, { model: e.target.value })} />
-          <input type="number" min="1" className="w-32 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500" value={row.limit ?? ""} placeholder="1000000" onChange={(e) => update(i, { limit: e.target.value === "" ? "" : Number(e.target.value) })} />
+          <input type="number" min="1" aria-label="Limit token" title="Limit token" className="w-28 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500 sm:w-32" value={row.limit ?? ""} placeholder="token" onChange={(e) => update(i, { limit: e.target.value === "" ? "" : Number(e.target.value) })} />
+          <input type="number" min="1" aria-label="Limit RPM" title="Limit RPM (request per menit)" className="w-20 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500" value={row.rpm ?? ""} placeholder="rpm" onChange={(e) => update(i, { rpm: e.target.value === "" ? "" : Number(e.target.value) })} />
           <select className="rounded-lg border border-border bg-bg px-2 py-1.5 text-xs text-text-main outline-none focus:border-brand-500" value={row.windowHours ?? 24} onChange={(e) => update(i, { windowHours: Number(e.target.value) })}>
             {QUOTA_WINDOWS.map((w) => <option key={w.hours} value={w.hours}>{w.label}</option>)}
           </select>
-          {Number.isFinite(Number(row.used)) && row.used !== undefined && <span className="text-[11px] tabular-nums text-text-muted">{fmt(row.used)} used</span>}
+          {!!row.limit && row.used !== undefined && <span className="text-[11px] tabular-nums text-text-muted">{fmt(row.used)} used</span>}
+          {!!row.rpm && row.rpmUsed !== undefined && <span className="text-[11px] tabular-nums text-text-muted">{fmt(row.rpmUsed)}/min</span>}
           <button type="button" aria-label="Hapus limit model" className="rounded-md border border-border px-2 py-1 text-xs text-text-muted hover:text-red-500" onClick={() => onChange(rows.filter((_, j) => j !== i))}>Hapus</button>
         </div>
       ))}
-      <button type="button" className="mt-2 rounded-full border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium text-primary dark:border-white/15" onClick={() => onChange([...rows, { model: "", limit: "", windowHours: 24 }])}>+ Tambah model</button>
-      <p className="mt-1.5 text-[11px] text-text-muted">Contoh: gemini 1000000, savant 500000. Kata polos cocok sebagai bagian nama model.</p>
+      <button type="button" className="mt-2 rounded-full border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium text-primary dark:border-white/15" onClick={() => onChange([...rows, { model: "", limit: "", rpm: "", windowHours: 24 }])}>+ Tambah model</button>
+      <p className="mt-1.5 text-[11px] text-text-muted">Contoh: gemini 1000000 token · 10 rpm. Isi token, rpm, atau dua-duanya. Kata polos cocok di nama model.</p>
     </div>
   );
 }
@@ -438,7 +448,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict,
             )}
           </div>
 
-          {/* Per-model token quotas */}
+          {/* Per-model limits (token and/or RPM) */}
           <div className="mt-4 border-t border-border-subtle pt-4">
             <GroupLabel optional>Limit per model</GroupLabel>
             <ModelQuotaRows value={apiKey.modelQuotas || []} onChange={(rows) => onDraftChange?.({ modelQuotas: rows.length ? rows : null })} />

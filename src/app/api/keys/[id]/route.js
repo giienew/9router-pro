@@ -25,7 +25,7 @@ export async function GET(request, { params }) {
     key.ipPolicy = await getKeyIpPolicy(id);
     key.foldEnabled = await getKeyFold(id);
     const mq = await getKeyModelQuotas(id);
-    key.modelQuotas = mq ? await getKeyModelQuotaUsage(key.key, mq) : null;
+    key.modelQuotas = mq ? await getKeyModelQuotaUsage(key.key, mq, id) : null;
     const savedLimits = await getKeyLimits(id);
     key.limitsUsage = {
       ...getKeyLimitUsage(id),
@@ -70,7 +70,7 @@ export async function PUT(request, { params }) {
     }
 
     if (modelQuotas !== undefined && modelQuotas !== null && !cleanKeyModelQuotas(modelQuotas)) {
-      return NextResponse.json({ error: "modelQuotas must be [{ model, limit, windowHours }] or null" }, { status: 400 });
+      return NextResponse.json({ error: "modelQuotas must be [{ model, limit, rpm, windowHours }] or null" }, { status: 400 });
     }
     const updateData = {};
     // opt10: only fields actually present are touched — undefined leaves the
@@ -174,7 +174,7 @@ export async function PUT(request, { params }) {
     }
     updated.foldEnabled = foldEnabled !== undefined ? await setKeyFold(id, foldEnabled === true) : await getKeyFold(id);
     const savedModelQuotas = modelQuotas !== undefined ? await setKeyModelQuotas(id, modelQuotas) : await getKeyModelQuotas(id);
-    updated.modelQuotas = savedModelQuotas ? await getKeyModelQuotaUsage(updated.key, savedModelQuotas) : null;
+    updated.modelQuotas = savedModelQuotas ? await getKeyModelQuotaUsage(updated.key, savedModelQuotas, id) : null;
     updated.limitsUsage = {
       ...getKeyLimitUsage(id),
       tpmUsed: savedLimits?.tpm ? await getKeyUsageInWindow(updated.key, 1 / 60) : 0,

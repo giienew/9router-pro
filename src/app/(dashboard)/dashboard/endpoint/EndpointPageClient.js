@@ -736,8 +736,8 @@ export default function APIPageClient({ machineId }) {
       const limit = parseInt(newKeyDraft.quotaLimit, 10);
       if (!Number.isFinite(limit) || limit <= 0) { notify.error("Token quota limit must be filled with a positive number."); return; }
     }
-    if ((newKeyDraft.modelQuotas || []).some((r) => !String(r.model || "").trim() || !(Number(r.limit) > 0))) {
-      notify.error("Limit per model: isi nama model dan limit token positif, atau hapus barisnya."); return;
+    if ((newKeyDraft.modelQuotas || []).some((r) => !String(r.model || "").trim() || (!(Number(r.limit) > 0) && !(Number(r.rpm) > 0)))) {
+      notify.error("Limit per model: isi nama model dan limit token/rpm positif, atau hapus barisnya."); return;
     }
 
     try {
@@ -845,8 +845,8 @@ export default function APIPageClient({ machineId }) {
     if (!editTarget || !editDraft) return;
     const trimmedName = editDraft.name.trim();
     if (!trimmedName) { notify.error("Nama key tidak boleh kosong"); return; }
-    if ((editDraft.modelQuotas || []).some((r) => !String(r.model || "").trim() || !(Number(r.limit) > 0))) {
-      notify.error("Limit per model: isi nama model dan limit token positif, atau hapus barisnya."); return;
+    if ((editDraft.modelQuotas || []).some((r) => !String(r.model || "").trim() || (!(Number(r.limit) > 0) && !(Number(r.rpm) > 0)))) {
+      notify.error("Limit per model: isi nama model dan limit token/rpm positif, atau hapus barisnya."); return;
     }
     const normAccess = (a) => a || { restricted: false, allow: [] };
     const body = {};
@@ -856,7 +856,7 @@ export default function APIPageClient({ machineId }) {
     if (JSON.stringify(editDraft.limits ?? null) !== JSON.stringify(editTarget.limits ?? null)) body.limits = editDraft.limits;
     if ((editDraft.expiresAt || null) !== (editTarget.expiresAt || null)) body.expiresAt = editDraft.expiresAt;
     if (!!editDraft.foldEnabled !== !!editTarget.foldEnabled) body.foldEnabled = !!editDraft.foldEnabled;
-    const stripUsed = (rows) => (rows || []).map(({ used, ...r }) => r);
+    const stripUsed = (rows) => (rows || []).map(({ used, rpmUsed, ...r }) => r);
     if (JSON.stringify(stripUsed(editDraft.modelQuotas)) !== JSON.stringify(stripUsed(editTarget.modelQuotas))) body.modelQuotas = editDraft.modelQuotas?.length ? stripUsed(editDraft.modelQuotas) : null;
     const custom = editDraft.customKey.trim();
     if (custom !== "") body.customKey = custom;

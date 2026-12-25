@@ -38,6 +38,7 @@ export {
   getKeyFold, getAllKeyFolds, setKeyFold, deleteKeyFold,
   getKeyModelQuotas, getAllKeyModelQuotas, setKeyModelQuotas, deleteKeyModelQuotas,
   cleanKeyModelQuotas, matchModelQuotaPattern, getKeyModelQuotaUsage, checkKeyModelQuota,
+  checkModelRpm, admitKeyModelRequest,
   getMitmAlias, setMitmAliasAll,
   getPricing, getPricingForModel, updatePricing, resetPricing, resetAllPricing,
   exportDb, importDb,

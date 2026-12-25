@@ -8,6 +8,7 @@ const fx = vi.hoisted(() => ({
     { id: "c1", name: "Main", models: ["openai/model-a", "openai/model-b"] },
   ],
   keys: {},
+  admitModel: null,
 }));
 const mocks = vi.hoisted(() => ({
   getProviderCredentials: vi.fn(),
@@ -46,6 +47,7 @@ vi.mock("@/lib/localDb", () => ({
   recordRtkSavings: async () => {},
   getKeyFold: async () => false,
   checkKeyModelQuota: async () => ({ blocked: false }),
+  admitKeyModelRequest: async (_id, _k, _p, model) => (fx.admitModel ? fx.admitModel(model) : { blocked: false }),
   getKeyModelQuotas: async () => null,
   getAllKeyModelQuotas: async () => ({}),
   setKeyModelQuotas: async () => null,
@@ -106,6 +108,7 @@ const post = (path, body, k, extra = {}) => new Request(`http://localhost${path}
 
 beforeEach(() => {
   vi.clearAllMocks();
+  fx.admitModel = null;
   fx.keys = {
     "sk-open": { id: "o", name: "open", isActive: true, access: { restricted: false, allow: [] } },
     "sk-combo": { id: "c", name: "combo", isActive: true, access: { restricted: true, allow: ["Main"] } },
@@ -172,6 +175,18 @@ describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handle
     expect(text).toContain("from-model-b");
     const tried = mocks.handleChatCore.mock.calls.map(([a]) => a.modelInfo.model);
     expect(tried).toEqual(["model-a", "model-b"]);
+  });
+  it("per-model rpm: solo model over its rpm gets 429, combo moves to the next member", async () => {
+    fx.admitModel = (model) => (model === "model-a"
+      ? { blocked: true, kind: "rpm", quota: { model: "model-a", rpm: 2 }, used: 2, limit: 2, retryAfterSec: 30 }
+      : { blocked: false });
+    const solo = await chat("openai/model-a", "sk-open");
+    expect(solo.status).toBe(429);
+    expect(await solo.text()).toContain("model rate limit exceeded");
+    expect(mocks.handleChatCore).not.toHaveBeenCalled();
+    const combo = await chat("Main", "sk-open");
+    expect(combo.status).toBe(200);
+    expect(await combo.text()).toContain("from-model-b");
   });
   it("bypass check: a restricted key sent as x-goog-api-key on the Gemini-compatible route is still restricted", async () => {
     const res = await geminiRoute.POST(

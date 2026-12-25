@@ -119,6 +119,36 @@ export function getKeyLimitUsage(keyId, now = Date.now()) {
   return out;
 }
 
+// Per-key per-model RPM (9Router Pro): same in-memory minute window as the
+// per-key rpm above, bucketed by (key, model pattern). The leading \0 keeps
+// these buckets out of getKeyLimitUsage, which sums keyId / keyId\0ip only.
+export function modelRpmBucket(keyId, pattern) {
+  return `\0model\0${keyId}\0${String(pattern || "").trim().toLowerCase()}`;
+}
+
+export function peekModelRpm(bucket, rpm, now = Date.now()) {
+  if (!bucket || !rpm) return { blocked: false };
+  const e = state.get(bucket);
+  if (!e) return { blocked: false, used: 0, limit: rpm };
+  prune(e, now);
+  return windowVerdict(e, { rpm }, "rpm", MIN_MS, "rpm", now)
+    || { blocked: false, used: countWithin(e, now, MIN_MS), limit: rpm };
+}
+
+export function recordModelRpm(bucket, now = Date.now()) {
+  if (!bucket) return;
+  const e = entry(bucket);
+  prune(e, now);
+  e.times.push(now);
+}
+
+export function getModelRpmUsed(bucket, now = Date.now()) {
+  const e = state.get(bucket);
+  if (!e) return 0;
+  prune(e, now);
+  return countWithin(e, now, MIN_MS);
+}
+
 export function __resetKeyRateLimiter() {
   state.clear();
 }

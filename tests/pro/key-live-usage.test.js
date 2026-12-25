@@ -30,6 +30,7 @@ vi.mock("@/lib/localDb", () => ({
   normalizeIpEntry: (v) => v,
   getKeyFold: async () => false,
   checkKeyModelQuota: async () => ({ blocked: false }),
+  admitKeyModelRequest: async () => ({ blocked: false }),
   getKeyModelQuotas: async () => null,
   getAllKeyModelQuotas: async () => ({}),
   setKeyModelQuotas: async () => null,

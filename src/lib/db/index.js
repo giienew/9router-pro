@@ -116,6 +116,7 @@ export { getKeyFold, getAllKeyFolds, setKeyFold, deleteKeyFold } from "./repos/k
 export {
   getKeyModelQuotas, getAllKeyModelQuotas, setKeyModelQuotas, deleteKeyModelQuotas,
   cleanKeyModelQuotas, matchModelQuotaPattern, getKeyModelQuotaUsage, checkKeyModelQuota,
+  checkModelRpm, admitKeyModelRequest,
 } from "./repos/keyModelQuotaRepo.js";
 
 // Brief Mode (Pro) + Token Saver savings stats (Pro)

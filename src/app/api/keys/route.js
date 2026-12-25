@@ -59,7 +59,7 @@ export async function GET() {
         key.dailySpentUsd = key.dailyCapUsd ? Math.round(u.dailySpentUsd * 100) / 100 : 0;
         key.ipPolicy = allIpPolicies[key.id] || null;
         key.foldEnabled = !!allFolds[key.id];
-        key.modelQuotas = allModelQuotas[key.id] ? await getKeyModelQuotaUsage(key.key, allModelQuotas[key.id]) : null;
+        key.modelQuotas = allModelQuotas[key.id] ? await getKeyModelQuotaUsage(key.key, allModelQuotas[key.id], key.id) : null;
         key.lastUsedAt = u.lastUsedAt;
         key.lastIp = u.lastIp;
       }
@@ -207,7 +207,7 @@ export async function PATCH(request) {
     // B7: bulk daily spend cap (USD, UTC calendar day). Positive number
     // sets it, explicit null clears it. 0/garbage must 400, never clear.
     if (updates.modelQuotas !== undefined && updates.modelQuotas !== null && !cleanKeyModelQuotas(updates.modelQuotas)) {
-      return NextResponse.json({ error: "Bulk modelQuotas must be [{ model, limit, windowHours }] or null" }, { status: 400 });
+      return NextResponse.json({ error: "Bulk modelQuotas must be [{ model, limit, rpm, windowHours }] or null" }, { status: 400 });
     }
     if (updates.dailyCapUsd !== undefined && updates.dailyCapUsd !== null && !isPosNum(updates.dailyCapUsd)) {
       return NextResponse.json({ error: "Bulk dailyCapUsd must be a positive number" }, { status: 400 });
