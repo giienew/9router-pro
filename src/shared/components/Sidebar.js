@@ -190,7 +190,7 @@ export default function Sidebar({ onClose }) {
 
         {/* Logo */}
         <div className="px-6 py-4 flex flex-col gap-2">
-          <Link href="/dashboard" className="flex items-center gap-3">
+          <Link prefetch={false} href="/dashboard" className="flex items-center gap-3">
             <img src="/logo-pro-v4.png" alt="9Router Pro" className="size-12 rounded-[12px]" />
             <div className="flex flex-col">
               <h1 className="text-lg font-semibold tracking-tight text-text-main">
@@ -239,7 +239,7 @@ export default function Sidebar({ onClose }) {
         {/* Navigation */}
         <nav className="flex-1 min-h-0 px-4 py-2 space-y-0.5 overflow-y-auto overscroll-contain custom-scrollbar">
           {mainNavItems.map((item) => (
-            <Link
+            <Link prefetch={false}
               key={item.href}
               href={item.href}
               onClick={onClose}
@@ -294,7 +294,7 @@ export default function Sidebar({ onClose }) {
             {mediaOpen && (
               <div className="pl-4">
                 {MEDIA_PROVIDER_KINDS.filter((k) => VISIBLE_MEDIA_KINDS.includes(k.id)).map((kind) => (
-                  <Link
+                  <Link prefetch={false}
                     key={kind.id}
                     href={`/dashboard/media-providers/${kind.id}`}
                     onClick={onClose}
@@ -309,7 +309,7 @@ export default function Sidebar({ onClose }) {
                     <span className="text-sm">{kind.label}</span>
                   </Link>
                 ))}
-                <Link
+                <Link prefetch={false}
                   key={COMBINED_WEB_ITEM.id}
                   href={COMBINED_WEB_ITEM.href}
                   onClick={onClose}
@@ -327,7 +327,7 @@ export default function Sidebar({ onClose }) {
             )}
 
             {systemItems.map((item) => (
-              <Link
+              <Link prefetch={false}
                 key={item.href}
                 href={item.href}
                 onClick={onClose}
@@ -355,7 +355,7 @@ export default function Sidebar({ onClose }) {
             {debugItems.map((item) => {
               const show = item.href !== "/dashboard/translator" || enableTranslator;
               return show ? (
-                <Link
+                <Link prefetch={false}
                   key={item.href}
                   href={item.href}
                   onClick={onClose}
@@ -381,7 +381,7 @@ export default function Sidebar({ onClose }) {
             })}
 
             {/* Settings */}
-            <Link
+            <Link prefetch={false}
               href="/dashboard/profile"
               onClick={onClose}
               className={cn(
@@ -441,7 +441,7 @@ export default function Sidebar({ onClose }) {
             </a>
 
             {/* About */}
-            <Link
+            <Link prefetch={false}
               href="/dashboard/about"
               onClick={onClose}
               className={cn(

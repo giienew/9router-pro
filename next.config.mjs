@@ -31,6 +31,17 @@ const nextConfig = {
   },
   outputFileTracingRoot: tracingRoot,
   poweredByHeader: false,
+  compress: true,
+  async headers() {
+    // Public icons/logos are versioned by filename in practice; long cache
+    // keeps repeat dashboard loads off the network on slow phones.
+    const cache = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
+    return [
+      { source: "/providers/:path*", headers: cache },
+      { source: "/icons/:path*", headers: cache },
+      { source: "/:file(logo.*|favicon.*|kryzen.*|banner.*)", headers: cache },
+    ];
+  },
   // Cap the in-memory ISR/fetch cache (Next default 50MB) — Docker users on
   // small VPSes reported 2-3GB RSS; every retained MB counts there.
   cacheMaxMemorySize: 32 * 1024 * 1024,

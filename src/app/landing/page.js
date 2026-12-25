@@ -8,10 +8,12 @@ import HowItWorks from "./components/HowItWorks";
 import Features from "./components/Features";
 import GetStarted from "./components/GetStarted";
 import Footer from "./components/Footer";
+import { GoogleAnalytics } from "@next/third-parties/google";
 
 export default function LandingPage() {
   return (
     <div className="relative text-white font-sans overflow-x-hidden antialiased selection:bg-[#f97815] selection:text-[#181411]">
+      <GoogleAnalytics gaId={"G-LC959F603F"} />
       <AnimatedBackground />
 
       <div className="relative z-10">

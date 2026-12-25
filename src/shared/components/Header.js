@@ -375,7 +375,7 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
                   </span>
                 )}
                 {crumb.href ? (
-                  <Link
+                  <Link prefetch={false}
                     href={crumb.href}
                     className="text-text-muted hover:text-primary transition-colors truncate"
                   >
