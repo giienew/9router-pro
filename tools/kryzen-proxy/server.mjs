@@ -275,7 +275,7 @@ const LIMIT_MESSAGES = {
   rate: "Terlalu banyak permintaan. Mohon tunggu sebentar, lalu coba lagi.",
   "ip-day-req": "Batas permintaan harian untuk alamat IP ini telah tercapai. Mohon coba lagi besok.",
   "ip-day-tokens": "Batas token harian untuk alamat IP ini telah tercapai. Mohon coba lagi besok.",
-  "global-day-tokens": "Supply komunitas Kryzen Team Free hari ini telah habis. Mohon tunggu hingga bantuan supply berikutnya tersedia, lalu coba lagi. Terima kasih atas pengertian Anda.",
+  "global-day-tokens": "Supply komunitas Kryzen Team Free hari ini telah habis. Mohon tunggu hingga bantuan supply berikutnya tersedia, lalu coba lagi. Silakan hubungi Nasir di 0823-5303-5070 selaku supplier key yang menangani provider Kryzen. Terima kasih atas pengertian Anda.",
   concurrency: "Terlalu banyak permintaan bersamaan. Mohon tunggu sebentar, lalu coba lagi.",
 };
 

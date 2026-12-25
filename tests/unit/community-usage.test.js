@@ -38,6 +38,8 @@ describe("kryzen supply-empty error response", () => {
       });
     }
     expect(KRYZEN_SUPPLY_EMPTY_MESSAGE).toContain("supply key sedang kosong");
+    expect(KRYZEN_SUPPLY_EMPTY_MESSAGE).toContain("hubungi Nasir di 0823-5303-5070");
+    expect(KRYZEN_SUPPLY_EMPTY_MESSAGE).toContain("supplier key yang menangani provider Kryzen");
   });
   it("client request errors keep the original message", () => {
     expect(executor.parseError({ status: 400 }, "bad request").message).toBe("bad request");

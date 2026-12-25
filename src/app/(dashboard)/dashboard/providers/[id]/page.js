@@ -1460,6 +1460,18 @@ export default function ProviderDetailPage() {
                   <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Free</span>
                 </div>
                 <p className="mt-1 truncate text-xs text-text-muted">Bantuan Komunitas · Supply by NasirXML</p>
+                {providerInfo.id === "kryzen-team" && (
+                  <a
+                    href="https://wa.me/6282353035070"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-green-500/10 px-3 py-1.5 text-xs font-medium text-green-600 transition-colors hover:bg-green-500/20 dark:text-green-400"
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">chat</span>
+                    Kontak Nasir
+                    <span className="font-normal opacity-80">0823-5303-5070</span>
+                  </a>
+                )}
               </>
             ) : (
             <div className="flex items-center gap-3 flex-wrap">

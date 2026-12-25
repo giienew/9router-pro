@@ -71,4 +71,14 @@ describe("kryzen team community provider", () => {
     expect(about).toContain("/logo-pro-v4.png");
     expect(about).toContain("/kryzen-team-logo.webp");
   });
+
+  it("detail page shows Kontak Nasir WhatsApp button for Kryzen only", () => {
+    const detail = read("src/app/(dashboard)/dashboard/providers/[id]/page.js");
+    expect(detail).toContain('providerInfo.id === "kryzen-team"');
+    expect(detail).toContain("Kontak Nasir");
+    expect(detail).toContain("https://wa.me/6282353035070");
+    expect(detail).toContain("0823-5303-5070");
+    const proxy = read("tools/kryzen-proxy/server.mjs");
+    expect(proxy).toContain("hubungi Nasir di 0823-5303-5070");
+  });
 });

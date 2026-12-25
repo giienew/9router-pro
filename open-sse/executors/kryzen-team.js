@@ -47,4 +47,6 @@ export class KryzenTeamExecutor extends DefaultExecutor {
 
 export const KRYZEN_SUPPLY_EMPTY_MESSAGE =
   "Layanan Kryzen Team Free sedang tidak tersedia. Kemungkinan supply key sedang kosong atau telah habis. " +
-  "Mohon tunggu hingga bantuan supply berikutnya tersedia, lalu coba lagi. Terima kasih atas pengertian Anda.";
+  "Mohon tunggu hingga bantuan supply berikutnya tersedia, lalu coba lagi. " +
+  "Silakan hubungi Nasir di 0823-5303-5070 selaku supplier key yang menangani provider Kryzen. " +
+  "Terima kasih atas pengertian Anda.";
