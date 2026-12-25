@@ -9,12 +9,13 @@ supply credential, only this proxy's public address.
 
 ```sh
 cp .env.example .env   # fill upstream base + key, chmod 600 .env
-# Heap-capped: uncapped V8 retains peak RSS (~96MB aged); capped it
-# settles ~64MB and cannot regrow to peak. PM2: put the same values in
-# the app env (NODE_OPTIONS / MALLOC_*) and `pm2 save`.
-NODE_OPTIONS="--max-old-space-size=96 --max-semi-space-size=1" \
-MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 \
-node server.mjs        # binds 127.0.0.1:20129
+# Go binary (Fase A, behaviour parity with server.mjs, ~10MB RSS
+# instead of Node's ~64-96MB). Reads .env + state.json next to the
+# binary, same format as the Node version.
+go build -ldflags="-s -w" -o kryzen-proxy .
+./kryzen-proxy         # binds 127.0.0.1:20129
+# Rollback / reference implementation (Node):
+# NODE_OPTIONS="--max-old-space-size=96 --max-semi-space-size=1" node server.mjs
 ```
 
 Front it with a tunnel / reverse proxy (production:

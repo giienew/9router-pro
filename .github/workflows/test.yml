@@ -35,6 +35,27 @@ jobs:
       - name: Test
         run: npm test
 
+  # Go sidecar + Kryzen proxy: vet + unit tests (static serving,
+  # per-key models cache isolation, supply-proxy limits/redaction).
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+      - name: Vet + test go-sidecar
+        working-directory: tools/go-sidecar
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Vet + test kryzen-proxy
+        working-directory: tools/kryzen-proxy
+        run: |
+          go vet ./...
+          go test ./...
+
   # Easypanel/Docker users build from the Dockerfile; pro.40 shipped an
   # Alpine base whose musl build died on lightningcss because the lockfile
   # only pins gnu native bindings. Build the image in CI so that path can

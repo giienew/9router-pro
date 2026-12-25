@@ -7,9 +7,16 @@ flushing, slow-client backpressure isolation, and a concurrency guard
 that answers `503 + Retry-After` instead of piling a burst onto the Node
 event loop.
 
-It does **not** replace the router and it does not make the dashboard
-lighter; total RAM grows by the sidecar's own footprint (~10 MB). What it
-buys is steadier chat streaming under many concurrent / slow clients.
+Fase A: it also serves dashboard static assets (`/_next/static/*`
+immutable + gzip, `public/` icons/logos) straight from the standalone
+build on disk and caches `GET /v1/models` per caller (cache key is a
+hash of the API key + client IP, so restricted keys never see each
+other's catalog; 30s TTL, only 200s cached, stale-if-error up to 5m).
+Static and cache hits never touch Node — including not waking a
+sleeping one. It does **not** replace the router; total RAM grows by
+the sidecar's own footprint (~10 MB). What it buys is steadier chat
+streaming under many concurrent / slow clients and asset/models
+traffic off the Node event loop.
 If it is not running, clients use the Node port directly — that is the
 fallback, and nothing else changes.
 
@@ -42,6 +49,10 @@ never leak publicly.
 | `SIDECAR_UPSTREAM` | `http://127.0.0.1:20127` | Node router |
 | `SIDECAR_MAX_INFLIGHT` | `256` | concurrent chat requests |
 | `SIDECAR_QUEUE_WAIT` | `5s` | wait for a slot before 503 |
+| `SIDECAR_STATIC_DIR` | auto-detect | standalone root holding `.next/static` + `public` (cwd, exe dir, `.next/standalone`, `/app`); unset/invalid = static off, proxy fallback |
+| `SIDECAR_MODELS_CACHE_TTL` | `30s` | per-key `/v1/models` cache TTL (`0` disables) |
+| `SIDECAR_MEM_LIMIT_MB` | `64` | soft Go heap cap (`0` = Go default) |
+| `SIDECAR_GOGC` | Go default | optional GC percent (e.g. `50`) |
 
 `GET /healthz` reports sidecar + upstream health. `GET /metrics`
 (local-only) serves Prometheus text: request counters by route group
@@ -75,7 +86,11 @@ request), in-memory sticky routing resets, and busy API-selling
 instances rarely idle long enough to sleep. Best for personal /
 small-VPS installs. Leave unset when PM2/systemd already manages Node.
 
-Build small: `go build -ldflags="-s -w" -o 9router-sidecar .` (~5.9MB).
+Build small: `go build -ldflags="-s -w" -o 9router-sidecar .` (~6MB).
+The Docker image ships the binary at `/usr/local/bin/9router-sidecar`
+with `SIDECAR_STATIC_DIR=/app` preset; it is not auto-started — front
+Node with it explicitly (listen on the public port, upstream Node on
+an internal port) or keep the default Node entrypoint.
 
 **Sleep-mode caveats (read before enabling):** PM2/systemd must manage
 the Go binary only — if it also manages Node it will resurrect it and

@@ -39,6 +39,15 @@ COPY . ./
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
+# Go sidecar binary (optional hot path: static assets, /v1/models
+# cache, chat guard). Shipped in the image so Docker/Easypanel users
+# can front Node with it; not auto-started — Node stays the default
+# entrypoint exactly as before.
+FROM golang:1.23-bookworm AS sidecar-builder
+WORKDIR /src
+COPY tools/go-sidecar/ ./
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /9router-sidecar .
+
 FROM ${NODE_IMAGE} AS runner
 ARG APP_VERSION
 WORKDIR /app
@@ -51,6 +60,7 @@ ENV PORT=20127
 ENV HOSTNAME=0.0.0.0
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV DATA_DIR=/app/data
+ENV SIDECAR_STATIC_DIR=/app
 
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/static ./.next/static
@@ -79,6 +89,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       gosu ffmpeg wget ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=sidecar-builder /9router-sidecar /usr/local/bin/9router-sidecar
 COPY docker-entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 

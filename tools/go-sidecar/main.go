@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +44,8 @@ type config struct {
 	// (~10MB) instead of Node+sidecar. Cold start costs one Node boot
 	// (~1-2s) on the waking request. Background token refresh pauses
 	// while asleep and resumes on wake; in-memory sticky state resets.
+	staticDir    string
+	modelsTTL    time.Duration
 	nodeCmd      string
 	nodeDir      string
 	idleTimeout  time.Duration
@@ -77,11 +80,17 @@ func loadConfig() (config, error) {
 	if err != nil || startTimeout <= 0 {
 		return config{}, fmt.Errorf("invalid SIDECAR_NODE_START_TIMEOUT")
 	}
+	modelsTTL, err := time.ParseDuration(envOr("SIDECAR_MODELS_CACHE_TTL", "30s"))
+	if err != nil || modelsTTL < 0 {
+		return config{}, fmt.Errorf("invalid SIDECAR_MODELS_CACHE_TTL")
+	}
 	return config{
 		listen:       envOr("SIDECAR_LISTEN", "127.0.0.1:20130"),
 		upstream:     up,
 		maxInflight:  maxInflight,
 		queueWait:    queueWait,
+		staticDir:    envOr("SIDECAR_STATIC_DIR", ""),
+		modelsTTL:    modelsTTL,
 		nodeCmd:      envOr("SIDECAR_NODE_CMD", ""),
 		nodeDir:      envOr("SIDECAR_NODE_DIR", ""),
 		idleTimeout:  idleTimeout,
@@ -103,14 +112,18 @@ func isHotPath(p string) bool {
 }
 
 type sidecar struct {
-	cfg      config
-	proxy    *httputil.ReverseProxy
-	sem      chan struct{}
-	inflight atomic.Int64
-	total    atomic.Uint64
-	shed     atomic.Uint64
-	errors   atomic.Uint64
-	started  time.Time
+	cfg        config
+	proxy      *httputil.ReverseProxy
+	transport  *http.Transport
+	staticRoot string
+	gz         *gzipCache
+	models     *modelsCache
+	sem        chan struct{}
+	inflight   atomic.Int64
+	total      atomic.Uint64
+	shed       atomic.Uint64
+	errors     atomic.Uint64
+	started    time.Time
 
 	// Prometheus counters. Labels are fixed enums (route group x status
 	// class) so cardinality never grows with models, keys or paths.
@@ -262,20 +275,36 @@ func (s *sidecar) reapLoop() {
 func newSidecar(cfg config) *sidecar {
 	transport := &http.Transport{
 		Proxy: nil, // upstream is loopback; never honour proxy env here
-		DialContext: (&net.Dialer{
+		DialContext: newDNSCacheDialer(&net.Dialer{
 			Timeout:   5 * time.Second,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		MaxIdleConns:        512,
 		MaxIdleConnsPerHost: 512,
-		IdleConnTimeout:     90 * time.Second,
+		IdleConnTimeout:     120 * time.Second,
 		// Streaming bodies must not be buffered or recompressed.
 		DisableCompression:    true,
 		ResponseHeaderTimeout: 0, // first token can legitimately take minutes
 		ExpectContinueTimeout: time.Second,
-		ForceAttemptHTTP2:     false, // Node upstream is HTTP/1.1
+		// HTTP/2 only negotiates over TLS ALPN, so this is inert for
+		// the normal http:// loopback Node and a win for an https
+		// upstream. TLS sessions resume from the client cache.
+		ForceAttemptHTTP2: true,
+		TLSClientConfig: &tls.Config{
+			MinVersion:         tls.VersionTLS12,
+			ClientSessionCache: tls.NewLRUClientSessionCache(128),
+		},
+		TLSHandshakeTimeout: 10 * time.Second,
 	}
-	s := &sidecar{cfg: cfg, sem: make(chan struct{}, cfg.maxInflight), started: time.Now(), reqCounts: make(map[string]uint64)}
+	s := &sidecar{
+		cfg: cfg, transport: transport,
+		staticRoot: resolveStaticRoot(cfg.staticDir),
+		gz:         &gzipCache{},
+		models:     newModelsCache(),
+		sem:        make(chan struct{}, cfg.maxInflight),
+		started:    time.Now(),
+		reqCounts:  make(map[string]uint64),
+	}
 	s.proxy = &httputil.ReverseProxy{
 		Transport:     transport,
 		FlushInterval: -1, // flush every write: SSE tokens leave immediately
@@ -343,6 +372,23 @@ func (s *sidecar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w = sw
 	defer func() { s.recordRequest(r.URL.Path, sw.status, time.Since(start)) }()
 	s.total.Add(1)
+	// Fase A fast paths: static assets and a fresh /v1/models cache
+	// entry answer from Go alone — no Node wake, no concurrency slot,
+	// and lastActive is untouched so idle-sleep still engages.
+	if s.serveStatic(w, r) {
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/v1/models" && s.cfg.modelsTTL > 0 {
+		if e := s.models.get(modelsCacheKey(r)); e != nil && time.Since(e.at) < s.cfg.modelsTTL {
+			writeModelsEntry(w, e, "HIT")
+			return
+		}
+		s.activeReq.Add(1)
+		defer s.activeReq.Add(-1)
+		if s.serveModels(w, r) {
+			return
+		}
+	}
 	s.activeReq.Add(1)
 	s.lastActive.Store(time.Now().UnixNano())
 	defer func() {
@@ -473,6 +519,8 @@ func routeGroup(path string) string {
 		return "api"
 	case strings.HasPrefix(path, "/dashboard"):
 		return "dashboard"
+	case strings.HasPrefix(path, "/_next/static/"):
+		return "static"
 	default:
 		return "other"
 	}
@@ -528,7 +576,7 @@ func (s *sidecar) metrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_inflight Hot-path requests currently holding a concurrency slot.\n# TYPE ninerouter_sidecar_inflight gauge\nninerouter_sidecar_inflight %d\n", s.inflight.Load())
 	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_max_inflight Configured concurrency guard limit.\n# TYPE ninerouter_sidecar_max_inflight gauge\nninerouter_sidecar_max_inflight %d\n", s.cfg.maxInflight)
 	fmt.Fprintf(&b, "# HELP ninerouter_sidecar_requests_total Proxied requests by route group and status class.\n# TYPE ninerouter_sidecar_requests_total counter\n")
-	for _, route := range []string{"chat", "models", "api", "dashboard", "other"} {
+	for _, route := range []string{"chat", "models", "api", "dashboard", "static", "other"} {
 		for _, class := range []string{"2xx", "3xx", "4xx", "5xx"} {
 			fmt.Fprintf(&b, "ninerouter_sidecar_requests_total{route=%q,status_class=%q} %d\n", route, class, counts[route+"|"+class])
 		}
@@ -553,6 +601,11 @@ func main() {
 	if mb, err := strconv.Atoi(envOr("SIDECAR_MEM_LIMIT_MB", "64")); err == nil && mb > 0 {
 		debug.SetMemoryLimit(int64(mb) << 20)
 	}
+	// Optional GC tuning (SIDECAR_GOGC, e.g. 50 = collect earlier,
+	// smaller heap, slightly more CPU). Unset keeps the Go default.
+	if pct, err := strconv.Atoi(envOr("SIDECAR_GOGC", "")); err == nil && pct > 0 {
+		debug.SetGCPercent(pct)
+	}
 	cfg, err := loadConfig()
 	if err != nil {
 		log.Fatal(err)
@@ -576,8 +629,8 @@ func main() {
 		_ = srv.Shutdown(ctx)
 		sc.stopNode("sidecar shutdown")
 	}()
-	log.Printf("go-sidecar listening on %s -> %s (max inflight %d)",
-		cfg.listen, cfg.upstream, cfg.maxInflight)
+	log.Printf("go-sidecar listening on %s -> %s (max inflight %d, static root %q, models cache %s)",
+		cfg.listen, cfg.upstream, cfg.maxInflight, sc.staticRoot, cfg.modelsTTL)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
