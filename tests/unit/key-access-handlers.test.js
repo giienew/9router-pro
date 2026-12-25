@@ -182,7 +182,7 @@ describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handle
       : { blocked: false });
     const solo = await chat("openai/model-a", "sk-open");
     expect(solo.status).toBe(429);
-    expect(await solo.text()).toContain("model rate limit exceeded");
+    expect(await solo.text()).toContain("Batas request API key Anda untuk model model-a telah tercapai");
     expect(mocks.handleChatCore).not.toHaveBeenCalled();
     const combo = await chat("Main", "sk-open");
     expect(combo.status).toBe(200);
