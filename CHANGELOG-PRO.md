@@ -4,6 +4,35 @@ Pro releases are tagged `v<upstream>-pro.<n>` (e.g. `v0.5.104-pro.2`) and
 published as GitHub releases in this repo. The dashboard's update checker
 follows these releases.
 
+## v0.5.109-pro.42
+
+- **Go Fase A**: the Go sidecar now serves dashboard static assets itself (immutable cache, gzip, ETag, range) and caches `/v1/models` per API key (hash-scoped, restricted keys never see another key's catalog), so repeat catalog calls never touch Node. The Kryzen community proxy is rewritten in Go with the same per-IP/global limits, persistent counters, and professional supply messages at a fraction of the memory. Sidecar pool tuning: HTTP/2 via ALPN, TLS session cache, DNS cache, larger idle pool.
+- **Fold — hemat token output gede**: opt-in per API key, default off, one toggle in Create/Edit key. Huge non-Read, non-error tool/log output over 12k chars becomes a deterministic digest with head/tail and error anchors preserved (concept credited to GaryChen21/unbloat, MIT); RTK is not replaced, savings show in Token Saver, and the Token Saver page recommends unbloat client-side for lossless unfold.
+- **Per-model limits per API key**: token quota and/or RPM per model in Create/Edit key, with an auto-detect model picker (search and tap, multi-select) and manual patterns still supported. Exhausted models return a clean `429` and combos move to the next member; other models on the same key are unaffected.
+- **Vision/Audio Adapter fixed everywhere**: the adapter pool always joins the chain — including Fusion panels and judge — pool models you chose are never silently dropped (a "not detected · still tried" badge explains capability guessing instead), and a media request is never closed with a blind answer before every capable model has been tried. Consistent across built-in, custom, passthrough, and community providers, and across OpenAI/Claude/Responses/Gemini media shapes. Restrict-access keys still cannot use pool models outside their allowlist.
+- **Lighter UI**: per-card backdrop blur removed (the main scroll-jank source on low-end phones), analytics off the dashboard, navigation prefetch storm removed, long-lived icon/logo caching, reduced-motion respected.
+- **Professional quota messages**: API-key quota/limit errors in clear Indonesian with readable thousand-separated numbers and next steps — token/cost quotas, daily spend cap, RPM/RPH/RPD/TPM, concurrency, per-IP scope, and per-model limits.
+- **Kryzen Team Free, clearer**: the combo picker shows all auto-detected Kryzen models (4, not 1), supply errors explain themselves and point to the supplier, and the provider page carries a **Kontak Nasir** button (the number itself is not displayed in the UI).
+- **Observability & cache safety**: Prometheus metrics for Node (`/api/metrics`, dashboard/CLI auth or `METRICS_TOKEN`) and the Go sidecar (local-only), and the exact response cache is scoped per API key so one buyer can never replay another buyer's response.
+
+## v0.5.109-pro.41
+
+- **JS + Go sidecar**: an optional Go sidecar takes the hot public path in front of Node (connection pooling, immediate SSE flushing, slow-client isolation, concurrency guard), while Node stays the auth/quota/combo/prompt-injection brain. The health endpoint no longer loads and decrypts every connection per hit. Docker memory is capped (`mem_limit: 1g`, heap sized from the cgroup limit) so containers no longer eat 2–3 GB.
+- **Kryzen Team Free**: community provider in the Bantuan Komunitas category, ready with no user input, credit **Supply by NasirXML**, auto-detected models, usage on the Provider Quota page, and a professional Indonesian message when the shared supply is empty or exhausted. The supply key lives only in a server-side proxy env — never in shipped code.
+- **15 new built-in providers** with icons: Freepi, Malibu, Maikaverse, Bansos Gratis, Ascnd, QzRouter, 100M Seek, 60db, CanTrustAI, Easy GonkaAI, OneOver, Oxion, Poenix, Regolo, SmartsProxy. Adding a base URL that already exists attaches to the existing provider instead of creating a duplicate card; per-key quota is read from the upstream API where one exists.
+- **Sticky Last Active Instant Failover**: the combo/provider/key that last returned 200 stays sticky; on error it moves immediately through the others until one returns 200. Always last in every strategy dropdown, same order everywhere, themed custom dropdowns instead of native grey selects.
+- **Keys & Admin**: key-limit scope **Semua (per key)** vs **Per IP**, Admin per-key IP allowlist/blocklist, minimalist Endpoint API Keys with a usage line under each key name, and Today counts read from the usage database so they survive restarts.
+- **First login & profile**: default password `9routerpro` works from localhost or your domain with a forced change on first login; avatar + nickname in the header with a profile popup. Prompt Injection page titles are consistently uppercase with Export/Import on the Templates row.
+- **CLI hardening**: audit fixes for update-version parsing, unknown arguments no longer starting/killing the server, masked password/API-key prompts, doctor/setup port, `--no-browser`, and clean SIGTERM handling.
+- **Available Models honesty**: check/cross indicators appear only after a model test — neutral before, green on success, red on failure, grey when disabled.
+
+## v0.5.109-pro.40
+
+- **Custom models back in pickers**: custom models were missing from typed-kind model pickers (combo editor and friends); they now appear alongside built-in models again.
+- **Provider stability**: exhausted-quota accounts park for an hour instead of taking rate-limit backoff, Groq 413s back off and 402 credit wording parks for the billing day, the duplicate OpenCode inner-429 retry layer is removed (the outer loop owns retries), executor retry sleeps cancel on client disconnect, and an all-fail combo carries the member `Retry-After` while invalid dates are dropped.
+- **Auth hardening**: first-run claim is local-only and a placeholder `INITIAL_PASSWORD` is ignored instead of becoming a real password.
+- **Lighter tarball**: no build-home secrets in the published package, font preload, and dead dependencies dropped.
+
 ## v0.5.109-pro.39
 
 - **Image generation no longer 500s on success**: the image handler referenced an undefined `clientMeta`, so any image request that succeeded without reported token usage (sdwebui/comfyui and friends) threw after upstream had already generated — client got a 500 and the usage row was lost. Fixed at the signature and both call sites; usage recording hardened.
@@ -12,6 +41,21 @@ follows these releases.
 - **Combo advisor restored**: the missing `comboAdvisor` module is implemented again (chat-model detection, dedupe, free stack, tiered draft, dry-run).
 - **Catalog/pricing drift audited file by file** (499/499 tests in the drift group green): three upstream-port regressions reverted — Antigravity tier rows that return 404 are gone again, Cloudflare Workers AI registry is back to the live-verified model set, and a duplicate gemini-4 pricing pattern that shadowed the Pro row was removed. Version/UA pins are now shared constants so bumps stop drifting tests.
 - Dead `REQUIRE_API_KEY` line and default secret scrubbed from `.env.example` (the real switch is the dashboard setting). Gemini Live STT test fixture/protocol and several stale test assertions corrected; rtk lossy filters stay disabled by design, tests now assert that.
+
+## v0.5.109-pro.38
+
+- **Legacy/corrupt DB rows no longer 500** the provider and proxy-pool endpoints; a fresh-install key reveal works, and the publish gate now audits a clean tarball before release.
+
+## v0.5.109-pro.37
+
+- **API key reveal done right**: copy/show goes through a reveal route while list payloads stay masked, regenerate refreshes the reveal cache, and masked keys can no longer be imported. Plaintext key import is hashed and enveloped.
+- **Prompt Injection import/export** restored to its original header position, with import guards and no scroll-snap yanking the page to the top. Icon subset regenerated so every glyph renders.
+- Upstream ori v0.6.3 providers ported. (pro.36 was a withdrawn pre-release — do not use it; pro.37 supersedes it.)
+
+## v0.5.109-pro.35
+
+- **Full menu audit**: Admin key/IP management, auto-detect models, and combo failover budgets, verified page by page on phone and laptop.
+- **Zai GLM Coding OAuth fixed end to end**: validated inline secret (never the masked one), copy-endpoint host/path variants, JWT credential fallback, fresh-key minting when the copy endpoint is absent, and expired ZCode flows restart with a clear message.
 
 ## v0.5.109-pro.34
 

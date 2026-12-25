@@ -94,7 +94,7 @@ releases for the latest `v0.5.109-pro.N` version.
 - Dependencies install with `npm ci` from the committed `package-lock.json`
   (falls back to `npm install` if the lockfile is absent).
 - `APP_VERSION` build arg stamps the image label:
-  `docker build --build-arg APP_VERSION=0.5.109-pro.39 -t 9router-pro .`
+  `docker build --build-arg APP_VERSION=0.5.109-pro.42 -t 9router-pro .`
 - Regional mirror: `--build-arg NPM_REGISTRY=...`
 - The image carries a `HEALTHCHECK` against `/api/health` (503 when the DB
   is down or a provider breaker is open).
