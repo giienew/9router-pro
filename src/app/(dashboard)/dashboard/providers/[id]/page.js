@@ -1469,7 +1469,6 @@ export default function ProviderDetailPage() {
                   >
                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">chat</span>
                     Kontak Nasir
-                    <span className="font-normal opacity-80">0823-5303-5070</span>
                   </a>
                 )}
               </>

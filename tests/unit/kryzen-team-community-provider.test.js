@@ -77,7 +77,7 @@ describe("kryzen team community provider", () => {
     expect(detail).toContain('providerInfo.id === "kryzen-team"');
     expect(detail).toContain("Kontak Nasir");
     expect(detail).toContain("https://wa.me/6282353035070");
-    expect(detail).toContain("0823-5303-5070");
+    expect(detail).not.toContain("0823-5303-5070");
     const proxy = read("tools/kryzen-proxy/server.mjs");
     expect(proxy).toContain("hubungi Nasir di 0823-5303-5070");
   });
