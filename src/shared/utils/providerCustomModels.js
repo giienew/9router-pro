@@ -26,6 +26,24 @@ export function modelMatchesKind(model, kindFilter, serviceKinds) {
   return false;
 }
 
+// Merge a passthrough provider's auto-detected live catalogue into the
+// picker rows already built from aliases/custom/registry models. The
+// provider page renders detected models as Available Models, so the
+// combo picker must offer the same set — Kryzen Team Free showed 4
+// available models but only its 1 registry seed in Add Model to Combo.
+export function mergeDetectedPickerModels(combined = [], detected = [], alias) {
+  const seen = new Set(combined.map((m) => m.value));
+  const extra = [];
+  for (const model of detected || []) {
+    if (!model?.id || typeof model.id !== "string") continue;
+    const value = `${alias}/${model.id}`;
+    if (seen.has(value)) continue;
+    seen.add(value);
+    extra.push({ id: model.id, name: model.name || model.id, value });
+  }
+  return extra.length ? [...combined, ...extra] : combined;
+}
+
 export function getProviderCustomModelRows({
   customModels = [],
   modelAliases = {},

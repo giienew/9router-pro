@@ -12,7 +12,8 @@ import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS,
 import { parseSearchQuery, matchesSearch } from "@/shared/utils/modelSearchFilter";
 import { nodePrefixById, displayBacking } from "@/shared/utils/friendlyBacking";
 import { getDeactivatedProviderIds } from "@/shared/utils/connectionStatus";
-import { modelMatchesKind } from "@/shared/utils/providerCustomModels";
+import { modelMatchesKind, mergeDetectedPickerModels } from "@/shared/utils/providerCustomModels";
+import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 
 // Provider order: OAuth first, then Free Tier, then API Key (matches dashboard/providers)
 const PROVIDER_ORDER = [
@@ -302,6 +303,41 @@ export default function ModelSelectModal({
     })
     .filter(Boolean), [modelAliases]);
 
+  // Passthrough providers auto-detect their live catalogue on the
+  // provider page (Available Models); fetch the same catalogue here so
+  // the picker offers every available model, not just registry seeds
+  // (Kryzen Team Free: 4 available, 1 seed). Community lanes resolve
+  // server-side so the supply endpoint never reaches the client.
+  const [autoDetectedByProvider, setAutoDetectedByProvider] = useState({});
+  const autoDetectIdsKey = useMemo(() => {
+    if (kindFilter) return "";
+    const activeIds = new Set(filteredActiveProviders.map((p) => p.provider));
+    return Object.entries(allProviders)
+      .filter(([id, info]) => info.passthroughModels && (info.community || info.modelsFetcher)
+        && (info.noAuth || activeIds.has(id)) && !deactivatedProviderIds.has(id))
+      .map(([id]) => id).sort().join("|");
+  }, [allProviders, filteredActiveProviders, deactivatedProviderIds, kindFilter]);
+
+  useEffect(() => {
+    const ids = autoDetectIdsKey ? autoDetectIdsKey.split("|") : [];
+    if (!isOpen || ids.length === 0) return undefined;
+    let cancelled = false;
+    Promise.all(ids.map(async (id) => {
+      const info = allProviders[id];
+      try {
+        if (info.community) {
+          const res = await fetch(`/api/providers/${id}/community-models`, { cache: "no-store" });
+          const data = res.ok ? await res.json() : null;
+          return [id, Array.isArray(data?.models) ? data.models : []];
+        }
+        return [id, await fetchSuggestedModels(info.modelsFetcher)];
+      } catch { return [id, []]; }
+    })).then((entries) => {
+      if (!cancelled) setAutoDetectedByProvider(Object.fromEntries(entries));
+    });
+    return () => { cancelled = true; };
+  }, [isOpen, autoDetectIdsKey, allProviders]);
+
   // Group models by provider with priority order
   const groupedModels = useMemo(() => {
     const groups = {};
@@ -423,7 +459,9 @@ export default function ModelSelectModal({
             .filter((m) => !getModelKind(m) || getModelKind(m) === "llm")
             .map((m) => ({ id: m.id, name: m.name, value: `${alias}/${m.id}`, kind: getModelKind(m) }))
             .filter((m) => !seen.has(m.value));
-          combined = [...registeredLlms, ...aliasModels.filter((m) => !registeredLlms.some((registered) => registered.value === m.value)), ...hardcoded];
+          combined = mergeDetectedPickerModels(
+            [...registeredLlms, ...aliasModels.filter((m) => !registeredLlms.some((registered) => registered.value === m.value)), ...hardcoded],
+            autoDetectedByProvider[providerId], alias);
         }
 
         if (combined.length > 0) {
@@ -595,7 +633,7 @@ export default function ModelSelectModal({
     });
 
     return groups;
-  }, [filteredActiveProviders, aliasEntries, allProviders, providerNodes, customModels, disabledModels, kindFilter, effectiveConnections, deactivatedProviderIds, cursorModels, clineModels, clinepassModels, zedModels]);
+  }, [filteredActiveProviders, aliasEntries, allProviders, providerNodes, customModels, disabledModels, kindFilter, effectiveConnections, deactivatedProviderIds, cursorModels, clineModels, clinepassModels, zedModels, autoDetectedByProvider]);
 
   // Parse search query into structured query (regex, positive tokens, negative tokens)
   const parsedQuery = useMemo(() => parseSearchQuery(searchQuery), [searchQuery]);

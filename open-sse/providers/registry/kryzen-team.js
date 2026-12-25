@@ -6,7 +6,7 @@
 // open-sse/providers/index.js + the virtual no-auth connection in
 // src/sse/services/auth.js. Models auto-detect from the upstream
 // /models feed (passthroughModels + live feed in /v1/models); the one
-// seed below keeps the lane listed while the upstream is unreachable.
+// seeds below keep the lane listed while the upstream is unreachable.
 export default {
   id: "kryzen-team",
   alias: "kryzen",
@@ -34,5 +34,8 @@ export default {
   },
   models: [
     { id: "subq-savant-1.4-uncensored", name: "SubQ Savant 1.4 Uncensored" },
+    { id: "subq-savant-1.5-uncensored", name: "subq-savant-1.5-uncensored" },
+    { id: "sb/subq-savant-1.4", name: "sb/subq-savant-1.4" },
+    { id: "sb/subq-savant-1.5", name: "sb/subq-savant-1.5" },
   ],
 };
