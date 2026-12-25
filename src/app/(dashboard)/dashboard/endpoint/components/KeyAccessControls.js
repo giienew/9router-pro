@@ -160,6 +160,39 @@ KeyAccessSummary.propTypes = {
 export function ModelQuotaRows({ value, onChange }) {
   const rows = Array.isArray(value) ? value : [];
   const update = (i, patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // Auto-detect picker: the same ModelSelectModal the combo editor uses,
+  // so every connected/auto-detected model (Kryzen's 4 included) is one
+  // tap away instead of typing provider/model by hand. Manual typing
+  // stays for bare patterns like "gemini"/"savant". Picking adds a row
+  // (or fills the row the picker was opened from); unpicking removes it.
+  const [picker, setPicker] = useState(null); // null | { row: number | null }
+  const [activeProviders, setActiveProviders] = useState([]);
+  const [modelAliases, setModelAliases] = useState({});
+  const openPicker = async (row) => {
+    setPicker({ row });
+    try {
+      const [providersRes, aliasRes] = await Promise.all([fetch("/api/providers?lite=1"), fetch("/api/models/alias")]);
+      if (providersRes.ok) setActiveProviders((await providersRes.json()).connections || []);
+      if (aliasRes.ok) setModelAliases((await aliasRes.json()).aliases || {});
+    } catch (error) {
+      console.log("Error loading picker data:", error);
+    }
+  };
+  const pickModel = (model) => {
+    const picked = String(model?.value || "").trim();
+    if (!picked) return;
+    if (picker?.row != null && rows[picker.row]) {
+      update(picker.row, { model: picked });
+      setPicker(null);
+      return;
+    }
+    if (rows.some((r) => String(r.model || "").toLowerCase() === picked.toLowerCase())) return;
+    onChange([...rows, { model: picked, limit: "", rpm: "", windowHours: 24 }]);
+  };
+  const unpickModel = (model) => {
+    const picked = String(model?.value || "").toLowerCase();
+    onChange(rows.filter((r) => String(r.model || "").toLowerCase() !== picked));
+  };
   return (
     <div>
       {rows.length > 0 && (
@@ -171,7 +204,12 @@ export function ModelQuotaRows({ value, onChange }) {
       )}
       {rows.map((row, i) => (
         <div key={i} className="mt-2 flex flex-wrap items-center gap-2">
-          <input className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500" value={row.model || ""} placeholder="gemini / savant / provider/model" onChange={(e) => update(i, { model: e.target.value })} />
+          <span className="relative min-w-0 flex-1">
+            <input className="w-full rounded-lg border border-border bg-bg py-1.5 pl-2.5 pr-8 font-mono text-xs text-text-main outline-none focus:border-brand-500" value={row.model || ""} placeholder="gemini / savant / provider/model" onChange={(e) => update(i, { model: e.target.value })} />
+            <button type="button" aria-label="Pilih model terdeteksi" title="Pilih model terdeteksi" className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-text-muted hover:text-primary" onClick={() => openPicker(i)}>
+              <span className="material-symbols-outlined block leading-none" style={{ fontSize: "16px" }}>search</span>
+            </button>
+          </span>
           <input type="number" min="1" aria-label="Limit token" title="Limit token" className="w-28 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500 sm:w-32" value={row.limit ?? ""} placeholder="token" onChange={(e) => update(i, { limit: e.target.value === "" ? "" : Number(e.target.value) })} />
           <input type="number" min="1" aria-label="Limit RPM" title="Limit RPM (request per menit)" className="w-20 rounded-lg border border-border bg-bg px-2.5 py-1.5 font-mono text-xs text-text-main outline-none focus:border-brand-500" value={row.rpm ?? ""} placeholder="rpm" onChange={(e) => update(i, { rpm: e.target.value === "" ? "" : Number(e.target.value) })} />
           <select className="rounded-lg border border-border bg-bg px-2 py-1.5 text-xs text-text-main outline-none focus:border-brand-500" value={row.windowHours ?? 24} onChange={(e) => update(i, { windowHours: Number(e.target.value) })}>
@@ -182,8 +220,24 @@ export function ModelQuotaRows({ value, onChange }) {
           <button type="button" aria-label="Hapus limit model" className="rounded-md border border-border px-2 py-1 text-xs text-text-muted hover:text-red-500" onClick={() => onChange(rows.filter((_, j) => j !== i))}>Hapus</button>
         </div>
       ))}
-      <button type="button" className="mt-2 rounded-full border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium text-primary dark:border-white/15" onClick={() => onChange([...rows, { model: "", limit: "", rpm: "", windowHours: 24 }])}>+ Tambah model</button>
-      <p className="mt-1.5 text-[11px] text-text-muted">Contoh: gemini 1000000 token · 10 rpm. Isi token, rpm, atau dua-duanya. Kata polos cocok di nama model.</p>
+      <span className="mt-2 flex flex-wrap gap-1.5">
+        <button type="button" className="rounded-full border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium text-primary dark:border-white/15" onClick={() => openPicker(null)}>+ Pilih model (auto-detect)</button>
+        <button type="button" className="rounded-full border border-dashed border-black/15 px-2.5 py-1 text-xs font-medium text-text-muted dark:border-white/15" onClick={() => onChange([...rows, { model: "", limit: "", rpm: "", windowHours: 24 }])}>+ Tambah manual</button>
+      </span>
+      <p className="mt-1.5 text-[11px] text-text-muted">Pilih model yang terdeteksi, atau ketik pola manual. Contoh: gemini 1000000 token · 10 rpm. Isi token, rpm, atau dua-duanya. Kata polos cocok di nama model.</p>
+      {picker && (
+        <ModelSelectModal
+          isOpen
+          onClose={() => setPicker(null)}
+          onSelect={pickModel}
+          onDeselect={unpickModel}
+          activeProviders={activeProviders}
+          modelAliases={modelAliases}
+          title="Pilih model untuk limit"
+          addedModelValues={rows.map((r) => r.model).filter(Boolean)}
+          closeOnSelect={picker.row != null}
+        />
+      )}
     </div>
   );
 }

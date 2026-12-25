@@ -24,6 +24,8 @@ describe("key model quotas", () => {
     assert.equal(matchModelQuotaPattern("kryzen/subq-savant-1.4-uncensored", "kryzen", "subq-savant-1.4-uncensored"), true);
     assert.equal(matchModelQuotaPattern("kryzen/other", "kryzen", "subq-savant-1.4-uncensored"), false);
     assert.equal(matchModelQuotaPattern("*/gemini-*", "google", "gemini-3-pro"), true);
+    // Auto-detect picker stores alias/model; exact match via requested model.
+    assert.equal(matchModelQuotaPattern("kryzen/sb/subq-savant-1.5", "kryzen", "sb/subq-savant-1.5", "kryzen/sb/subq-savant-1.5"), true);
   });
   it("rpm: token, rpm, or both; neither is dropped; rpm capped", () => {
     assert.deepEqual(cleanKeyModelQuotas([
