@@ -18,6 +18,7 @@
 // src/app/api/keys/route.js.
 import { makeKv } from "./db/helpers/kvStore.js";
 import { getKeyCostInWindow } from "./db/repos/keyQuotaRepo.js";
+import { keyDailyCapMessage } from "./keyLimitMessages.js";
 
 const capsKv = makeKv("keyDailyCaps");
 
@@ -104,5 +105,5 @@ export async function checkDailyCap(keyId, rawKey, now = new Date()) {
 }
 
 export function dailyCapExceededMessage(spent, cap, day) {
-  return `API key daily spend cap exceeded ($${Number(spent).toFixed(2)}/$${Number(cap).toFixed(2)} spent today${day ? ` (${day} UTC)` : ""})`;
+  return keyDailyCapMessage(spent, cap, day);
 }

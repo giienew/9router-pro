@@ -27,12 +27,13 @@ import { errorResponse } from "open-sse/utils/error.js";
 import * as log from "../utils/logger.js";
 import { emitQuotaWebhook } from "@/lib/webhookEvents.js";
 import { enforceBlockedIp } from "@/lib/spamAbuse.js";
+import { keyTokenQuotaMessage, keyCostQuotaMessage, keyRateLimitMessage, keyTpmLimitMessage } from "@/lib/keyLimitMessages.js";
 
 const LIMIT_MESSAGES = {
-  rpm: (v) => `API key rate limit exceeded (${v.used}/${v.limit} requests in the last minute${v.scope === "ip" ? " for your IP" : ""})`,
-  rph: (v) => `API key rate limit exceeded (${v.used}/${v.limit} requests in the last hour)`,
-  rpd: (v) => `API key rate limit exceeded (${v.used}/${v.limit} requests in the last 24 hours)`,
-  concurrency: (v) => `API key concurrency limit exceeded (${v.limit} requests already in flight)`,
+  rpm: (v) => keyRateLimitMessage("rpm", v),
+  rph: (v) => keyRateLimitMessage("rph", v),
+  rpd: (v) => keyRateLimitMessage("rpd", v),
+  concurrency: (v) => keyRateLimitMessage("concurrency", v),
 };
 
 // Returns { response } when the key is blocked, { release, keyRecord,
@@ -72,7 +73,7 @@ export async function admitKey(request) {
         const tpmUsed = await getKeyUsageInWindow(rawKey, 1 / 60, undefined, undefined, ip);
         if (tpmUsed >= limits.tpm) {
           log.warn("LIMIT", `Key "${keyRecord.name}" over TPM (${tpmUsed}/${limits.tpm})`);
-          return { response: errorResponse(429, `API key rate limit exceeded (${tpmUsed}/${limits.tpm} tokens in the last minute)`, { "Retry-After": "60" }) };
+          return { response: errorResponse(429, keyTpmLimitMessage(tpmUsed, limits.tpm), { "Retry-After": "60" }) };
         }
       }
       const verdict = peekKeyLimits(keyRecord.id, limits, Date.now(), ip);
@@ -98,10 +99,10 @@ export async function admitKey(request) {
       if (release) release();
       if (quota.costBlocked) {
         log.warn("QUOTA", `Key "${keyRecord.name}" over cost quota ($${quota.costUsed}/${quota.quota.costLimit} in the last ${quota.quota.windowHours}h)`);
-        return { response: errorResponse(429, `API key cost quota exceeded ($${quota.costUsed}/$${quota.quota.costLimit} in the last ${quota.quota.windowHours}h)`) };
+        return { response: errorResponse(429, keyCostQuotaMessage(quota.costUsed, quota.quota.costLimit, quota.quota.windowHours)) };
       }
       log.warn("QUOTA", `Key "${keyRecord.name}" over quota (${quota.used}/${quota.quota.limit})`);
-      return { response: errorResponse(429, `API key token quota exceeded (${quota.used}/${quota.quota.limit} tokens in the last ${quota.quota.windowHours}h)`) };
+      return { response: errorResponse(429, keyTokenQuotaMessage(quota.used, quota.quota.limit, quota.quota.windowHours)) };
     }
     // Daily spend cap (pro.32 B7): calendar-day (UTC) USD cap, independent
     // of the rolling-window quota above. Fail-open inside checkDailyCap —

@@ -30,6 +30,7 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import { detectFormatByEndpoint } from "open-sse/translator/formats.js";
 import { resolveSessionIdentity } from "open-sse/utils/sessionManager.js";
 import { isCustomProviderId, resolvePerModelRateLimit, resolvePerModelScope, tryAcquirePerModelRateLimit } from "@/lib/perModelRateLimit.js";
+import { keyModelRpmMessage, keyModelQuotaMessage, perModelRateLimitMessage } from "@/lib/keyLimitMessages.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { getProjectIdForConnection } from "open-sse/services/projectId.js";
@@ -413,17 +414,17 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
           log.warn("LIMIT", `Key "${keyRecord.name}" over model rpm ${q.model} (${verdict.used}/${q.rpm})`);
           return unavailableResponse(
             HTTP_STATUS.RATE_LIMITED,
-            `API key model rate limit exceeded for ${q.model} (${verdict.used}/${q.rpm} requests in the last minute)`,
+            keyModelRpmMessage(q.model, verdict.used, q.rpm),
             new Date(Date.now() + (verdict.retryAfterSec || 60) * 1000).toISOString(),
-            "model rpm exceeded",
+            `coba lagi dalam ${verdict.retryAfterSec || 60} detik`,
           );
         }
         log.warn("QUOTA", `Key "${keyRecord.name}" over model quota ${q.model} (${verdict.used}/${q.limit})`);
         return unavailableResponse(
           HTTP_STATUS.RATE_LIMITED,
-          `API key model quota exceeded for ${q.model} (${verdict.used}/${q.limit} tokens${q.windowHours ? ` in the last ${q.windowHours}h` : ""})`,
+          keyModelQuotaMessage(q.model, verdict.used, q.limit, q.windowHours),
           q.windowHours ? new Date(Date.now() + q.windowHours * 3600 * 1000).toISOString() : new Date(Date.now() + 3600 * 1000).toISOString(),
-          "model quota exhausted",
+          "coba lagi setelah quota ter-reset",
         );
       }
     }
@@ -454,9 +455,9 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         log.warn("CHAT", `[${provider}/${model}] per-model rate limit: ${verdict.used}/${verdict.limit} per ${windowSec}s — retry after ${verdict.retryAfterSec}s`);
         return unavailableResponse(
           HTTP_STATUS.RATE_LIMITED,
-          `[${provider}/${model}] Per-model rate limit exceeded (${verdict.used}/${verdict.limit} per ${windowSec}s)`,
+          perModelRateLimitMessage(provider, model, verdict.used, verdict.limit, windowSec),
           new Date(verdict.resetAtMs).toISOString(),
-          `reset after ${verdict.retryAfterSec}s`,
+          `coba lagi dalam ${verdict.retryAfterSec} detik`,
         );
       }
     }

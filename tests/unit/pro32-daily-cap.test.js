@@ -96,7 +96,7 @@ describe("daily spend cap", () => {
     const over = await admission.admitKey(fakeRequest(key.key));
     expect(over?.response?.status).toBe(429);
     const text = await over.response.text();
-    expect(text).toMatch(/daily spend cap/i);
+    expect(text).toMatch(/Batas pengeluaran harian API key Anda telah tercapai/);
 
     const key2 = await db.createApiKey("daily-cap-admit-ok", "m-daily-cap-admit-ok");
     await dailyCap.setDailyCap(key2.id, 10);
