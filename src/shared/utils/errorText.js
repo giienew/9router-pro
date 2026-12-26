@@ -10,3 +10,14 @@ export function errorText(data, fallback = "An error occurred") {
   }
   return fallback;
 }
+
+// A fetch() that never reached the server (server stopped, connection
+// dropped) rejects with a bare TypeError "Failed to fetch" — showing that
+// raw reads like an app bug. Name the real cause and the check instead.
+export function fetchErrorText(error, fallback = "An error occurred") {
+  const msg = String(error?.message || "");
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+    return "Server tidak terjangkau — pastikan 9Router masih berjalan, lalu coba lagi.";
+  }
+  return msg || fallback;
+}

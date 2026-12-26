@@ -2,7 +2,7 @@
 // shape and the new { error: { code, message } } shape, and never renders
 // "[object Object]".
 import { describe, it, expect } from "vitest";
-import { errorText } from "../../src/shared/utils/errorText.js";
+import { errorText, fetchErrorText } from "../../src/shared/utils/errorText.js";
 
 describe("errorText", () => {
   it("reads the new object shape", () => {
@@ -25,5 +25,19 @@ describe("errorText", () => {
     expect(errorText({ error: { code: "x_failed", message: "" } }, "Fallback")).toBe("Fallback");
     const rendered = errorText({ error: { code: "x_failed", message: "Boom" } }, "Fallback");
     expect(rendered).not.toContain("[object Object]");
+  });
+});
+
+describe("fetchErrorText", () => {
+  it("names an unreachable server instead of raw Failed to fetch", () => {
+    expect(fetchErrorText(new TypeError("Failed to fetch"), "Fallback"))
+      .toContain("Server tidak terjangkau");
+    expect(fetchErrorText(new TypeError("Load failed"), "Fallback"))
+      .toContain("Server tidak terjangkau");
+  });
+
+  it("keeps other error messages and the fallback", () => {
+    expect(fetchErrorText(new Error("Boom"), "Fallback")).toBe("Boom");
+    expect(fetchErrorText(null, "Fallback")).toBe("Fallback");
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { errorText } from "@/shared/utils/errorText";
+import { errorText, fetchErrorText } from "@/shared/utils/errorText";
 import Link from "next/link";
 import PropTypes from "prop-types";
 import { Card, Button, Input, Modal, CardSkeleton, Toggle, ConfirmModal, ModelSelectModal, Tooltip } from "@/shared/components";
@@ -805,7 +805,7 @@ export default function APIPageClient({ machineId }) {
       }
     } catch (error) {
       console.log("Error creating key:", error);
-      notify.error(error?.message || "Failed to create API key");
+      notify.error(fetchErrorText(error, "Failed to create API key"));
     }
   };
 
@@ -883,7 +883,7 @@ export default function APIPageClient({ machineId }) {
       }
     } catch (error) {
       console.log("Error updating key:", error);
-      notify.error(error?.message || "Failed to update API key");
+      notify.error(fetchErrorText(error, "Failed to update API key"));
     }
     setEditSaving(false);
   };
@@ -918,7 +918,7 @@ export default function APIPageClient({ machineId }) {
           }
         } catch (error) {
           console.log("Error regenerating key:", error);
-          notify.error(error?.message || "Failed to regenerate API key");
+          notify.error(fetchErrorText(error, "Failed to regenerate API key"));
         }
       }
     });
