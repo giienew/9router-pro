@@ -1,6 +1,6 @@
 {
   "name": "9router-pro",
-  "version": "0.5.109-pro.42",
+  "version": "0.5.109-pro.43",
   "bin": {
     "9router-pro": "./cli/cli.js"
   },

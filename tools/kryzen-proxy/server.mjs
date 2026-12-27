@@ -26,7 +26,7 @@
 //   KRYZEN_PROXY_RPM           per-IP requests/minute      (30)
 //   KRYZEN_PROXY_IP_DAY_REQ    per-IP requests/day         (1000)
 //   KRYZEN_PROXY_IP_DAY_TOKENS per-IP tokens/day           (10_000_000)
-//   KRYZEN_PROXY_DAY_TOKENS    global tokens/day           (300_000_000)
+//   KRYZEN_PROXY_DAY_TOKENS    global tokens/day           (unlimited; supplier controls quota)
 //   KRYZEN_PROXY_MAX_INFLIGHT  global concurrent chats     (64)
 //   KRYZEN_PROXY_MAX_INFLIGHT_IP per-IP concurrent chats   (8)
 //   KRYZEN_PROXY_TRUST_XFF     "1" only behind a trusted reverse
@@ -85,7 +85,7 @@ const PORT = envLimit("PORT", 20129, { min: 1, max: 65535 });
 const RPM = envLimit("KRYZEN_PROXY_RPM", 30);
 const IP_DAY_REQ = envLimit("KRYZEN_PROXY_IP_DAY_REQ", 1000);
 const IP_DAY_TOKENS = envLimit("KRYZEN_PROXY_IP_DAY_TOKENS", 10_000_000);
-const DAY_TOKENS = envLimit("KRYZEN_PROXY_DAY_TOKENS", 300_000_000);
+const DAY_TOKENS = envLimit("KRYZEN_PROXY_DAY_TOKENS", Number.MAX_SAFE_INTEGER);
 const MAX_INFLIGHT = envLimit("KRYZEN_PROXY_MAX_INFLIGHT", 64);
 const MAX_INFLIGHT_IP = envLimit("KRYZEN_PROXY_MAX_INFLIGHT_IP", 8);
 const TRUST_XFF = /^(1|true|yes)$/i.test(process.env.KRYZEN_PROXY_TRUST_XFF || "");

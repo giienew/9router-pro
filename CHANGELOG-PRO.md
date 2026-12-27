@@ -4,6 +4,13 @@ Pro releases are tagged `v<upstream>-pro.<n>` (e.g. `v0.5.104-pro.2`) and
 published as GitHub releases in this repo. The dashboard's update checker
 follows these releases.
 
+## v0.5.109-pro.43
+
+- **Kryzen Team Free supply no longer cut by our own cap**: the community proxy's global daily token cap (300M/day) is now unlimited by default — the supplier controls quota on their own router, and a second cap in front of theirs only cut supply early. Per-IP anti-abuse limits stay (30/min, 1,000 requests/day, 10M tokens/day); set `KRYZEN_PROXY_DAY_TOKENS` to re-enable a global cap.
+- **Default Model is optional when adding an API key**: compatible/custom providers no longer force a default model in Single or Bulk Add. Leave it blank to auto-detect all models from the provider; fill it only to pin a connection default. The label now says "(optional)" everywhere.
+- **Change Log stays current**: the dashboard Change Log modal source carries pro.40–pro.43 with a guard test that fails CI when the top entry lags the shipped version.
+- **Clearer key errors**: creating/editing a key while the local server is unreachable now says the server is unreachable instead of a raw "Failed to fetch".
+
 ## v0.5.109-pro.42
 
 - **Go Fase A**: the Go sidecar now serves dashboard static assets itself (immutable cache, gzip, ETag, range) and caches `/v1/models` per API key (hash-scoped, restricted keys never see another key's catalog), so repeat catalog calls never touch Node. The Kryzen community proxy is rewritten in Go with the same per-IP/global limits, persistent counters, and professional supply messages at a fraction of the memory. Sidecar pool tuning: HTTP/2 via ALPN, TLS session cache, DNS cache, larger idle pool.

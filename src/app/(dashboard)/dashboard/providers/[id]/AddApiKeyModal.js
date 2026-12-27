@@ -163,7 +163,6 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
       // Non-ollama providers require a name
       if (!formData.name) return;
     }
-    if (isCompatible && !formData.defaultModel.trim()) return;
 
     setSaving(true);
     try {
@@ -188,7 +187,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
       await onSave({
         name: formData.name || (isOllamaLocal ? "Ollama Local" : ""),
         apiKey: formData.apiKey,
-        defaultModel: isCompatible ? formData.defaultModel.trim() : undefined,
+        defaultModel: isCompatible && formData.defaultModel.trim() ? formData.defaultModel.trim() : undefined,
         priority: formData.priority,
         proxyPoolId: formData.proxyPoolId,
         testStatus: isValid ? "active" : "unknown",
@@ -200,10 +199,9 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   };
 
   // Bulk must satisfy the same per-provider requirements as single add —
-  // it used to skip them, saving connections with no default model
-  // (compatible), no Azure endpoint/deployment, or no Cloudflare account.
+  // it used to skip them, saving connections with no Azure
+  // endpoint/deployment or no Cloudflare account.
   const bulkRequirementError = (plan) => {
-    if (isCompatible && !formData.defaultModel.trim()) return "Default Model is required for compatible providers.";
     if (isAzure && (!azureData.azureEndpoint.trim() || !azureData.deployment.trim() || !azureData.organization.trim())) {
       return "Azure Endpoint, Deployment Name, and Organization are required.";
     }
@@ -270,7 +268,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             apiKey: entry.apiKey,
             baseName: entry.baseName,
             autoAllocateName: true,
-            ...(isCompatible ? { defaultModel: formData.defaultModel.trim() } : {}),
+            ...(isCompatible && formData.defaultModel.trim() ? { defaultModel: formData.defaultModel.trim() } : {}),
             priority: formData.priority,
             proxyPoolId: formData.proxyPoolId,
             testStatus: isValid ? "active" : "unknown",
@@ -501,10 +499,10 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             {/* Same requirements as single add, applied to every bulk line. */}
             {isCompatible && (
               <Input
-                label="Default Model"
+                label="Default Model (optional)"
                 value={formData.defaultModel}
                 onChange={(e) => setFormData({ ...formData, defaultModel: e.target.value })}
-                placeholder={isAnthropic ? "claude-3-5-sonnet-latest" : "gpt-4o-mini"}
+                placeholder="Leave blank to auto-detect models"
               />
             )}
             {isAzure && (
@@ -553,7 +551,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               />
             </div>
             <div className="flex gap-2">
-              <Button onClick={handleBulkSubmit} fullWidth disabled={saving || !bulkText.trim() || (isCompatible && !formData.defaultModel.trim()) || (isAzure && (!azureData.azureEndpoint.trim() || !azureData.deployment.trim() || !azureData.organization.trim()))}>
+              <Button onClick={handleBulkSubmit} fullWidth disabled={saving || !bulkText.trim() || (isAzure && (!azureData.azureEndpoint.trim() || !azureData.deployment.trim() || !azureData.organization.trim()))}>
                 {saving ? (bulkProgress ? `Adding ${bulkProgress.done}/${bulkProgress.total}...` : "Adding...") : "Add All Keys"}
               </Button>
               <Button onClick={onClose} variant="ghost" fullWidth disabled={saving}>Cancel</Button>
@@ -629,10 +627,10 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         )}
         {isCompatible && (
           <Input
-            label="Default Model"
+            label="Default Model (optional)"
             value={formData.defaultModel}
             onChange={(e) => setFormData({ ...formData, defaultModel: e.target.value })}
-            placeholder={isAnthropic ? "claude-3-5-sonnet-latest" : "gpt-4o-mini"}
+            placeholder="Leave blank to auto-detect models"
           />
         )}
         {isOllamaLocal && (
@@ -650,7 +648,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         )}
         {isCompatible && (
           <p className="text-xs text-text-muted">
-            Enter the model ID exactly as your compatible endpoint expects it. This model will be saved as the connection default.
+            Optional. Leave blank to auto-detect all models from this provider, or enter a model ID to save it as the connection default.
           </p>
         )}
         {isCloudflareAi && (
@@ -771,7 +769,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         </p>
 
         <div className="flex gap-2">
-          <Button onClick={handleSubmit} fullWidth disabled={saving || (!isOllamaLocal && (!formData.name || !apiKeySatisfied())) || (isCompatible && !formData.defaultModel.trim()) || (isAzure && (!azureData.azureEndpoint || !azureData.deployment || !azureData.organization)) || (isCloudflareAi && !cloudflareData.accountId)}>
+          <Button onClick={handleSubmit} fullWidth disabled={saving || (!isOllamaLocal && (!formData.name || !apiKeySatisfied())) || (isAzure && (!azureData.azureEndpoint || !azureData.deployment || !azureData.organization)) || (isCloudflareAi && !cloudflareData.accountId)}>
             {saving ? (validating ? "Checking..." : "Saving...") : "Save"}
           </Button>
           <Button onClick={onClose} variant="ghost" fullWidth>

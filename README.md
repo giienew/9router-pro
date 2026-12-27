@@ -52,6 +52,13 @@ By **Gienetic × Kryzen Team**
 
 ---
 
+## 🆕 What's new in pro.43
+
+- **Kryzen Team Free supply, uncut** — the community proxy's global daily cap is unlimited by default; the supplier controls quota on their own router. Per-IP anti-abuse limits stay.
+- **Default Model optional** — adding an API key (Single or Bulk) to a compatible/custom provider no longer forces a default model. Blank = auto-detect all provider models.
+- **Change Log current + guarded** — the dashboard modal always shows the shipped version first, enforced by a CI test.
+- **Clearer errors** — an unreachable local server during key create/edit says so plainly instead of "Failed to fetch".
+
 ## 🆕 What's new in pro.42
 
 - **Go Fase A** — the Go sidecar now serves dashboard static assets itself (immutable cache, gzip, ETag) and caches `/v1/models` per API key, so repeat catalog calls never touch Node and restricted keys never see another key's catalog. The Kryzen community proxy is rewritten in Go too, with the same limits and messages at a fraction of the memory.

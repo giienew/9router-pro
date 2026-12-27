@@ -27,8 +27,11 @@ supply or a direct upstream key).
 
 ## Limits (env-tunable)
 
-Per-IP requests/minute, per-IP daily requests + tokens, and a global
-daily token cap protect the donated supply. Admission reserves an
+Per-IP requests/minute and per-IP daily requests + tokens protect the
+donated supply. The global daily token cap is unlimited by default —
+the supplier controls quota on their own router, and a second cap here
+would cut supply before theirs (set `KRYZEN_PROXY_DAY_TOKENS` to
+re-enable one). Admission reserves an
 estimated token amount against the caps and bounds concurrent chats
 (per-IP + global), so a burst cannot overshoot the daily caps before
 usage settles. Invalid numeric env values fall back to the defaults

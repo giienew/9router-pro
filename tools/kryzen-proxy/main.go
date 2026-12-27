@@ -138,7 +138,10 @@ func loadConfig() (config, error) {
 		rpm:           envLimit("KRYZEN_PROXY_RPM", 30, 1, 1<<62),
 		ipDayReq:      envLimit("KRYZEN_PROXY_IP_DAY_REQ", 1000, 1, 1<<62),
 		ipDayTokens:   envLimit("KRYZEN_PROXY_IP_DAY_TOKENS", 10_000_000, 1, 1<<62),
-		dayTokens:     envLimit("KRYZEN_PROXY_DAY_TOKENS", 300_000_000, 1, 1<<62),
+		// Global cap defaults to unlimited: the supplier controls quota on
+		// their own router; a second cap here cuts supply before theirs.
+		// Set KRYZEN_PROXY_DAY_TOKENS to re-enable a global daily cap.
+		dayTokens:     envLimit("KRYZEN_PROXY_DAY_TOKENS", 1<<62, 1, 1<<62),
 		maxInflight:   int(envLimit("KRYZEN_PROXY_MAX_INFLIGHT", 64, 1, 1<<62)),
 		maxInflightIP: int(envLimit("KRYZEN_PROXY_MAX_INFLIGHT_IP", 8, 1, 1<<62)),
 		trustXFF:      regexp.MustCompile(`(?i)^(1|true|yes)$`).MatchString(os.Getenv("KRYZEN_PROXY_TRUST_XFF")),
